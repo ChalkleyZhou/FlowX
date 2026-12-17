@@ -189,6 +189,7 @@ describe('ExternalIntegrationsService', () => {
         aliyunAccountId: null,
         yunxiaoUserIdentifier: 'legacy-member-identifier',
         flowxUserId: 'flowx-user-1',
+        flowxUser: { displayName: '张三', account: 'zhangsan' },
       },
     ]);
     organizationMemberFindMany.mockResolvedValue([
@@ -205,6 +206,7 @@ describe('ExternalIntegrationsService', () => {
           userId: 'yunxiao-user-1',
           aliyunAccountId: 'aliyun-account-1',
           flowxUserId: 'flowx-user-1',
+          flowxUserDisplayName: '张三',
         }],
         identityScope: 'project',
       });
@@ -218,6 +220,7 @@ describe('ExternalIntegrationsService', () => {
         aliyunAccountId: true,
         yunxiaoUserIdentifier: true,
         flowxUserId: true,
+        flowxUser: { select: { displayName: true, account: true } },
       },
     });
   });

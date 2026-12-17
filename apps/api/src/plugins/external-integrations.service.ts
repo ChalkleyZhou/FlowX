@@ -189,21 +189,31 @@ export class ExternalIntegrationsService {
           aliyunAccountId: true,
           yunxiaoUserIdentifier: true,
           flowxUserId: true,
+          flowxUser: { select: { displayName: true, account: true } },
         },
       }),
     ]);
-    const mappingByIdentifier = new Map<string, string>();
+    const mappingByIdentifier = new Map<string, { id: string; displayName: string }>();
     for (const mapping of mappings) {
+      const flowxUser = {
+        id: mapping.flowxUserId,
+        displayName: mapping.flowxUser.displayName || mapping.flowxUser.account || mapping.flowxUserId,
+      };
       for (const identifier of [mapping.aliyunAccountId, mapping.yunxiaoUserId, mapping.yunxiaoMemberId, mapping.yunxiaoUserIdentifier]) {
-        if (identifier) mappingByIdentifier.set(identifier, mapping.flowxUserId);
+        if (identifier) mappingByIdentifier.set(identifier, flowxUser);
       }
     }
     const resolvedMembers = members.map((member) => ({
       ...member,
-      flowxUserId: [member.aliyunAccountId, member.userId, member.memberId, member.identifier]
+      flowxUser: [member.aliyunAccountId, member.userId, member.memberId, member.identifier]
         .filter((identifier): identifier is string => Boolean(identifier))
         .map((identifier) => mappingByIdentifier.get(identifier))
-        .find((flowxUserId): flowxUserId is string => Boolean(flowxUserId)) ?? null,
+        .find((flowxUser): flowxUser is { id: string; displayName: string } => Boolean(flowxUser)) ?? null,
+    }));
+    const responseMembers = resolvedMembers.map(({ flowxUser, ...member }) => ({
+      ...member,
+      flowxUserId: flowxUser?.id ?? null,
+      flowxUserDisplayName: flowxUser?.displayName ?? null,
     }));
     this.logger.log(JSON.stringify({
       event: 'YUNXIAO_MEMBER_MAPPING_RESOLUTION',
@@ -211,8 +221,8 @@ export class ExternalIntegrationsService {
       projectId: normalizedProjectId,
       cloudMemberCount: members.length,
       mappingCount: mappings.length,
-      resolvedCount: resolvedMembers.filter((member) => Boolean(member.flowxUserId)).length,
-      unresolvedCount: resolvedMembers.filter((member) => !member.flowxUserId).length,
+      resolvedCount: responseMembers.filter((member) => Boolean(member.flowxUserId)).length,
+      unresolvedCount: responseMembers.filter((member) => !member.flowxUserId).length,
       mappings: mappings.slice(0, 50).map((mapping) => ({
         yunxiaoMemberId: mapping.yunxiaoMemberId,
         yunxiaoUserId: mapping.yunxiaoUserId,
@@ -220,20 +230,21 @@ export class ExternalIntegrationsService {
         yunxiaoUserIdentifier: mapping.yunxiaoUserIdentifier,
         flowxUserId: mapping.flowxUserId,
       })),
-      members: resolvedMembers.slice(0, 50).map((member) => ({
+      members: responseMembers.slice(0, 50).map((member) => ({
         displayName: member.displayName,
         identifier: member.identifier ?? null,
         userId: member.userId,
         memberId: member.memberId,
         aliyunAccountId: member.aliyunAccountId,
         flowxUserId: member.flowxUserId,
+        flowxUserDisplayName: member.flowxUserDisplayName,
       })),
     }));
     return {
       projectId: normalizedProjectId,
       yunxiaoOrganizationIdentifier,
       identityScope: 'project' as const,
-      members: resolvedMembers,
+      members: responseMembers,
     };
   }
 

@@ -1274,6 +1274,7 @@ export interface YunxiaoProjectMember {
   roleName: string | null;
   roleId: string | null;
   flowxUserId: string | null;
+  flowxUserDisplayName?: string | null;
 }
 
 export interface YunxiaoProjectMembersResponse {

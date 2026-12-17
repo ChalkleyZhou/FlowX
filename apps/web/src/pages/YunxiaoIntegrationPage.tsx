@@ -322,6 +322,7 @@ export function YunxiaoIntegrationPage() {
                             <td className="w-72 px-3 py-2">
                               <PagedSelect value={mappingDrafts[getMemberKey(member)] === UNMAPPED_VALUE ? '' : mappingDrafts[getMemberKey(member)] ?? ''}
                                 onValueChange={value => setMappingDrafts(current => ({...current,[getMemberKey(member)]:value || UNMAPPED_VALUE}))}
+                                selectedLabel={member.flowxUserDisplayName ?? undefined}
                                 label="选择关联的 FlowX 用户" placeholder="未关联" allowClear emptyLabel="未关联" disabled={saving || !isAdmin}
                                 loadPage={async query => {const result = await api.getOrganizationMembers(query);return {...result,items:result.items.map(item => ({id:item.id,name:item.displayName}))};}} />
                             </td>
