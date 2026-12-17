@@ -204,7 +204,7 @@ export class ExternalIntegrationsService {
       identityScope: 'project' as const,
       members: members.map((member) => ({
         ...member,
-        flowxUserId: [member.aliyunAccountId, member.userId, member.memberId]
+        flowxUserId: [member.aliyunAccountId, member.userId, member.memberId, member.identifier]
           .filter((identifier): identifier is string => Boolean(identifier))
           .map((identifier) => mappingByIdentifier.get(identifier))
           .find((flowxUserId): flowxUserId is string => Boolean(flowxUserId)) ?? null,

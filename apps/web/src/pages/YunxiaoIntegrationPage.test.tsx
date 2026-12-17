@@ -96,6 +96,7 @@ describe('YunxiaoIntegrationPage', () => {
       projectId: 'project-1',
       yunxiaoOrganizationIdentifier: 'yunxiao-org-1',
       members: [{
+        identifier: 'legacy-member-identifier',
         memberId: 'yunxiao-member-1',
         userId: 'yunxiao-user-1',
         aliyunAccountId: 'aliyun-account-1',

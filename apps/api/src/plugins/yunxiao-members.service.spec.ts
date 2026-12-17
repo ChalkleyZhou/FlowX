@@ -24,7 +24,7 @@ describe('YunxiaoMembersService', () => {
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ data: { id: 'member-1', userId: 'user-1', userName: '张三' } }) })
       .mockResolvedValueOnce({ ok: true, json: async () => ({ binds: [{ bindType: 'aliyunAccount', bindId: 'aliyun-1' }] }) });
     const result = await createService({ YUNXIAO_PERSONAL_ACCESS_TOKEN: 'token' }).getOrganizationMember('org-1', 'user-1');
-    expect(result).toMatchObject({ memberId: 'member-1', userId: 'user-1', displayName: '张三', aliyunAccountId: 'aliyun-1' });
+    expect(result).toMatchObject({ identifier: 'user-1', memberId: 'member-1', userId: 'user-1', displayName: '张三', aliyunAccountId: 'aliyun-1' });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(String(fetchMock.mock.calls[0][0])).toContain('members:readByUser?userId=user-1');
     expect(fetchMock.mock.calls.some(call => String(call[0]).includes('/projects/'))).toBe(false);
@@ -74,6 +74,7 @@ describe('YunxiaoMembersService', () => {
 
     await expect(service.listProjectMembers('org-1', 'project-1')).resolves.toEqual([
       {
+            identifier: 'legacy-member-identifier',
         memberId: 'yunxiao-member-1',
         userId: 'yunxiao-user-1',
         aliyunAccountId: 'aliyun-account-1',

@@ -172,6 +172,7 @@ describe('ExternalIntegrationsService', () => {
     findFirst.mockResolvedValue({ yunxiaoOrganizationIdentifier: 'yunxiao-org-1' });
     listProjectMembers.mockResolvedValue([{
       memberId: 'yunxiao-member-1',
+      identifier: 'legacy-member-identifier',
       userId: 'yunxiao-user-1',
       aliyunAccountId: 'aliyun-account-1',
       dingTalkId: null,
@@ -183,10 +184,10 @@ describe('ExternalIntegrationsService', () => {
     }]);
     mappingFindMany.mockResolvedValue([
       {
-        yunxiaoMemberId: 'yunxiao-member-1',
-        yunxiaoUserId: 'yunxiao-user-1',
-        aliyunAccountId: 'aliyun-account-1',
-        yunxiaoUserIdentifier: 'aliyun-account-1',
+        yunxiaoMemberId: null,
+        yunxiaoUserId: null,
+        aliyunAccountId: null,
+        yunxiaoUserIdentifier: 'legacy-member-identifier',
         flowxUserId: 'flowx-user-1',
       },
     ]);
@@ -200,6 +201,7 @@ describe('ExternalIntegrationsService', () => {
         yunxiaoOrganizationIdentifier: 'yunxiao-org-1',
         members: [{
           memberId: 'yunxiao-member-1',
+          identifier: 'legacy-member-identifier',
           userId: 'yunxiao-user-1',
           aliyunAccountId: 'aliyun-account-1',
           flowxUserId: 'flowx-user-1',

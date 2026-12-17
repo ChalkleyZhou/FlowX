@@ -115,7 +115,7 @@ export function YunxiaoIntegrationPage() {
 
   const normalizedMemberSearch = memberSearch.trim().toLocaleLowerCase();
   const visibleProjectMembers = normalizedMemberSearch
-    ? projectMembers.filter((member) => [member.displayName, member.displayRealName, member.userId]
+    ? projectMembers.filter((member) => [member.displayName, member.displayRealName, member.userId, member.identifier]
       .filter((value): value is string => Boolean(value))
       .some((value) => value.toLocaleLowerCase().includes(normalizedMemberSearch)))
     : projectMembers;
@@ -134,6 +134,7 @@ export function YunxiaoIntegrationPage() {
         yunxiaoMemberId: member.memberId,
         yunxiaoUserId: member.userId,
         aliyunAccountId: member.aliyunAccountId,
+        yunxiaoUserIdentifier: member.identifier ?? undefined,
         yunxiaoDisplayName: member.displayName,
         flowxUserId,
       });

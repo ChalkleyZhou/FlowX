@@ -6,6 +6,8 @@ import YunxiaoClient, {
 import { $OpenApiUtil } from '@alicloud/openapi-core';
 
 export type YunxiaoProjectMember = {
+  /** 云效项目成员接口的旧身份标识，历史映射仍可能使用该字段。 */
+  identifier?: string | null;
   memberId: string | null;
   userId: string | null;
   aliyunAccountId: string | null;
@@ -211,6 +213,7 @@ export class YunxiaoMembersService {
           return null;
         }
         return {
+          identifier: this.pickString(member.identifier, member.userId),
           memberId: null,
           userId: this.pickString(member.userId, member.identifier),
           aliyunAccountId: null,

@@ -1263,6 +1263,7 @@ export interface YunxiaoUnmatchedRecipient {
 }
 
 export interface YunxiaoProjectMember {
+  identifier?: string | null;
   memberId: string | null;
   userId: string | null;
   aliyunAccountId: string | null;
