@@ -677,9 +677,9 @@ export const api = {
     request<{ deletedCount: number }>('/integrations/yunxiao/unmatched-recipients', {
       method: 'DELETE',
     }),
-  getYunxiaoProjectMembers: (projectId: string, userId: string) =>
+  getYunxiaoProjectMembers: (projectId: string) =>
     request<YunxiaoProjectMembersResponse>(
-      `/integrations/yunxiao/members?projectId=${encodeURIComponent(projectId)}&userId=${encodeURIComponent(userId)}`,
+      `/integrations/yunxiao/members?projectId=${encodeURIComponent(projectId)}`,
     ),
   updateYunxiaoMemberMapping: (payload: {
     yunxiaoMemberId: string | null;

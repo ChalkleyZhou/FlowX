@@ -168,21 +168,19 @@ describe('ExternalIntegrationsService', () => {
     });
   });
 
-  it('按明确userId查询单个云效组织身份，不加载全员列表', async () => {
+  it('加载全部云效项目成员并复用已有身份映射', async () => {
     findFirst.mockResolvedValue({ yunxiaoOrganizationIdentifier: 'yunxiao-org-1' });
-    getOrganizationMember.mockResolvedValue(
-      {
-        memberId: 'yunxiao-member-1',
-        userId: 'yunxiao-user-1',
-        aliyunAccountId: 'aliyun-account-1',
-        dingTalkId: null,
-        displayName: '云效张三',
-        displayRealName: null,
-        stamp: null,
-        roleName: '项目成员',
-        roleId: 'member',
-      },
-    );
+    listProjectMembers.mockResolvedValue([{
+      memberId: 'yunxiao-member-1',
+      userId: 'yunxiao-user-1',
+      aliyunAccountId: 'aliyun-account-1',
+      dingTalkId: null,
+      displayName: '云效张三',
+      displayRealName: null,
+      stamp: null,
+      roleName: '项目成员',
+      roleId: 'member',
+    }]);
     mappingFindMany.mockResolvedValue([
       {
         yunxiaoMemberId: 'yunxiao-member-1',
@@ -196,7 +194,7 @@ describe('ExternalIntegrationsService', () => {
       { user: { id: 'flowx-user-1', displayName: '张三', account: 'zhangsan', email: null } },
     ]);
 
-    await expect(createService().listYunxiaoProjectMembers('org-1', 'project-1', { userId: 'yunxiao-user-1' }))
+    await expect(createService().listYunxiaoProjectMembers('org-1', 'project-1'))
       .resolves.toMatchObject({
         projectId: 'project-1',
         yunxiaoOrganizationIdentifier: 'yunxiao-org-1',
@@ -206,17 +204,25 @@ describe('ExternalIntegrationsService', () => {
           aliyunAccountId: 'aliyun-account-1',
           flowxUserId: 'flowx-user-1',
         }],
-        identityScope: 'organization',
+        identityScope: 'project',
       });
-    expect(organizationMemberFindMany).not.toHaveBeenCalled();
-    expect(listProjectMembers).not.toHaveBeenCalled();
-    expect(mappingFindMany).toHaveBeenCalledWith(expect.objectContaining({ take: 1, where: expect.objectContaining({ organizationId: 'org-1', OR: expect.any(Array) }) }));
+    expect(listProjectMembers).toHaveBeenCalledWith('yunxiao-org-1', 'project-1');
+    expect(getOrganizationMember).not.toHaveBeenCalled();
+    expect(mappingFindMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org-1', yunxiaoOrganizationIdentifier: 'yunxiao-org-1' },
+      select: {
+        yunxiaoMemberId: true,
+        yunxiaoUserId: true,
+        aliyunAccountId: true,
+        yunxiaoUserIdentifier: true,
+        flowxUserId: true,
+      },
+    });
   });
 
-  it('拒绝无userId的云效全员浏览，不请求第三方或数据库全量成员', async () => {
-    await expect(createService().listYunxiaoProjectMembers('org-1', 'project-1')).rejects.toMatchObject({ response: { code: 'YUNXIAO_MEMBER_BROWSE_UNSUPPORTED' } });
+  it('拒绝没有项目 ID 的成员查询', async () => {
+    await expect(createService().listYunxiaoProjectMembers('org-1', '')).rejects.toBeInstanceOf(BadRequestException);
     expect(listProjectMembers).not.toHaveBeenCalled();
-    expect(organizationMemberFindMany).not.toHaveBeenCalled();
   });
 
   it('管理员可以保存和解除云效成员映射', async () => {

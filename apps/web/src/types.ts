@@ -1279,7 +1279,7 @@ export interface YunxiaoProjectMembersResponse {
   projectId: string;
   yunxiaoOrganizationIdentifier: string;
   members: YunxiaoProjectMember[];
-  identityScope?: 'organization';
+  identityScope?: 'organization' | 'project';
 }
 
 export interface AiCredentialStatus {

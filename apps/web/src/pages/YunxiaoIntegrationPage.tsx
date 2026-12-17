@@ -31,13 +31,13 @@ export function YunxiaoIntegrationPage() {
   const unmatchedPage = useListPage(api.getYunxiaoUnmatchedRecipients,{}, {pageKey:'unmatchedPage'});
   const unmatchedRecipients = unmatchedPage.items;
   const [projectId, setProjectId] = useState('');
-  const [yunxiaoUserId,setYunxiaoUserId] = useState('');
   const [projectMembers, setProjectMembers] = useState<YunxiaoProjectMember[]>([]);
   const [mappingDrafts, setMappingDrafts] = useState<Record<string, string>>({});
   const [loadingMembers, setLoadingMembers] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [clearingUnmatched, setClearingUnmatched] = useState(false);
+  const [memberSearch, setMemberSearch] = useState('');
   const isAdmin = session?.organization?.role === 'admin' || session?.organization?.role === 'sub_admin';
 
   useEffect(() => {
@@ -93,15 +93,16 @@ export function YunxiaoIntegrationPage() {
 
   async function loadProjectMembers(nextProjectId = projectId) {
     const normalizedProjectId = nextProjectId.trim();
-    if (!normalizedProjectId || !yunxiaoUserId.trim()) {
-      toast.error('请填写云效项目 ID 和用户 ID');
+    if (!normalizedProjectId) {
+      toast.error('请填写云效项目 ID');
       return;
     }
     setLoadingMembers(true);
     try {
-      const result = await api.getYunxiaoProjectMembers(normalizedProjectId,yunxiaoUserId.trim());
+      const result = await api.getYunxiaoProjectMembers(normalizedProjectId);
       setProjectId(normalizedProjectId);
       setProjectMembers(result.members);
+      setMemberSearch('');
       setMappingDrafts(Object.fromEntries(
         result.members.map((member) => [getMemberKey(member), member.flowxUserId ?? UNMAPPED_VALUE]),
       ));
@@ -111,6 +112,13 @@ export function YunxiaoIntegrationPage() {
       setLoadingMembers(false);
     }
   }
+
+  const normalizedMemberSearch = memberSearch.trim().toLocaleLowerCase();
+  const visibleProjectMembers = normalizedMemberSearch
+    ? projectMembers.filter((member) => [member.displayName, member.displayRealName, member.userId]
+      .filter((value): value is string => Boolean(value))
+      .some((value) => value.toLocaleLowerCase().includes(normalizedMemberSearch)))
+    : projectMembers;
 
   async function saveMemberMapping(member: YunxiaoProjectMember) {
     if (!isAdmin) {
@@ -259,7 +267,7 @@ export function YunxiaoIntegrationPage() {
                 <div>
                   <h3 className="text-sm font-semibold">云效项目成员关联</h3>
                   <p className="text-sm text-muted-foreground">
-                    按云效 userId 查询单人组织身份，再关联 FlowX 用户；此查询不验证项目成员资格。
+                    加载项目成员后按姓名筛选，再关联对应的 FlowX 用户。
                   </p>
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row">
@@ -269,7 +277,6 @@ export function YunxiaoIntegrationPage() {
                     placeholder="输入云效项目 ID，例如 spaceIdentifier"
                     disabled={loadingMembers || saving}
                   />
-                  <Input value={yunxiaoUserId} onChange={event => setYunxiaoUserId(event.target.value)} placeholder="输入云效 userId" aria-label="云效用户 ID" disabled={loadingMembers || saving} />
                   <Button
                     type="button"
                     variant="outline"
@@ -280,6 +287,15 @@ export function YunxiaoIntegrationPage() {
                     {loadingMembers ? '查询中...' : '查询成员'}
                   </Button>
                 </div>
+                {projectMembers.length > 0 ? (
+                  <Input
+                    value={memberSearch}
+                    onChange={(event) => setMemberSearch(event.target.value)}
+                    placeholder="按姓名搜索云效成员"
+                    aria-label="搜索云效成员"
+                    disabled={loadingMembers || saving}
+                  />
+                ) : null}
                 {projectMembers.length > 0 ? (
                   <div className="overflow-x-auto rounded-md border border-border">
                     <table className="w-full min-w-[860px] text-left text-sm">
@@ -295,7 +311,7 @@ export function YunxiaoIntegrationPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {projectMembers.map((member) => (
+                        {visibleProjectMembers.map((member) => (
                           <tr key={getMemberKey(member)} className="border-t border-border align-top">
                             <td className="px-3 py-2 font-medium">{member.displayName}</td>
                             <td className="px-3 py-2 font-mono text-xs">{member.memberId ?? '-'}</td>
@@ -324,9 +340,12 @@ export function YunxiaoIntegrationPage() {
                         ))}
                       </tbody>
                     </table>
+                    {visibleProjectMembers.length === 0 ? (
+                      <p className="p-4 text-sm text-muted-foreground">没有匹配的云效成员。</p>
+                    ) : null}
                   </div>
                 ) : (
-                  <p className="text-sm text-muted-foreground">输入项目 ID 和云效 userId 后查询单人身份。</p>
+                  <p className="text-sm text-muted-foreground">输入项目 ID 后加载全部成员。</p>
                 )}
               </div>
               <div className="space-y-3 border-t border-border pt-5">

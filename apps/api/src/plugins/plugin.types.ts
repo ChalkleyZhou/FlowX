@@ -24,7 +24,7 @@ export interface BuiltInPlugin {
   ): Promise<unknown>;
   getUnmatchedRecipients(organizationId: string, query?: PaginationQuery & { q?: string }): Promise<unknown>;
   clearUnmatchedRecipients(organizationId: string, actingUserId: string): Promise<unknown>;
-  getProjectMembers(organizationId: string, projectId: string, query?: { userId?: string }): Promise<unknown>;
+  getProjectMembers(organizationId: string, projectId: string): Promise<unknown>;
   setMemberMapping(
     organizationId: string,
     actingUserId: string,

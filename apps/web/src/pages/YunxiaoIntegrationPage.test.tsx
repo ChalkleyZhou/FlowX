@@ -107,7 +107,7 @@ describe('YunxiaoIntegrationPage', () => {
         roleId: 'member',
         flowxUserId: null,
       }],
-      identityScope:'organization',
+      identityScope:'project',
     });
     await renderPage();
 
@@ -118,22 +118,30 @@ describe('YunxiaoIntegrationPage', () => {
       projectInput.dispatchEvent(new Event('input', { bubbles: true }));
     });
     await act(async () => {
-      const userInput = container.querySelector('[aria-label="云效用户 ID"]') as HTMLInputElement;
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')?.set?.call(userInput,'yunxiao-user-1');
-      userInput.dispatchEvent(new Event('input',{bubbles:true}));
-    });
-    await act(async () => {
       const button = Array.from(container.querySelectorAll('button'))
         .find((item) => item.textContent?.includes('查询成员'));
       button?.click();
       await Promise.resolve();
     });
 
-    expect(api.getYunxiaoProjectMembers).toHaveBeenCalledWith('project-1','yunxiao-user-1');
+    expect(api.getYunxiaoProjectMembers).toHaveBeenCalledWith('project-1');
     expect(container.textContent).toContain('云效张三');
     expect(container.textContent).toContain('yunxiao-user-1');
     expect(container.textContent).toContain('aliyun-account-1');
     expect(container.textContent).toContain('未关联');
+
+    const searchInput = container.querySelector('[aria-label="搜索云效成员"]') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(searchInput, '张三');
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(container.textContent).toContain('云效张三');
+
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(searchInput, '不存在');
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(container.textContent).toContain('没有匹配的云效成员');
   });
 
   it('管理员可以确认清空未匹配人员记录', async () => {

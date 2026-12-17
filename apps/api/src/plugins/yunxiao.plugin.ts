@@ -39,8 +39,8 @@ export class YunxiaoPlugin implements BuiltInPlugin {
     return this.integrations.clearYunxiaoUnmatchedRecipients(organizationId, actingUserId);
   }
 
-  getProjectMembers(organizationId: string, projectId: string, query: { userId?: string } = {}) {
-    return this.integrations.listYunxiaoProjectMembers(organizationId, projectId, query);
+  getProjectMembers(organizationId: string, projectId: string) {
+    return this.integrations.listYunxiaoProjectMembers(organizationId, projectId);
   }
 
   setMemberMapping(

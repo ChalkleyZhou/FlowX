@@ -47,9 +47,9 @@ export class PluginsController {
   }
 
   @Get('yunxiao/members')
-  getYunxiaoProjectMembers(@Query('projectId') projectId: string, @Query('userId') userId: string | undefined, @Req() req: IntegrationRequest) {
+  getYunxiaoProjectMembers(@Query('projectId') projectId: string, @Req() req: IntegrationRequest) {
     const organizationId = this.requireOrganizationId(req);
-    return this.registry.get('yunxiao').getProjectMembers(organizationId, projectId ?? '', { userId });
+    return this.registry.get('yunxiao').getProjectMembers(organizationId, projectId ?? '');
   }
 
   @Patch('yunxiao/member-mapping')

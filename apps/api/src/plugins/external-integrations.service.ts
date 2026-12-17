@@ -173,21 +173,43 @@ export class ExternalIntegrationsService {
     return { deletedCount: result.count };
   }
 
-  async listYunxiaoProjectMembers(organizationId: string, projectId: string, query: { userId?: string } = {}) {
-    const userId = query.userId?.trim();
-    if (!userId) throw new BadRequestException({ code: 'YUNXIAO_MEMBER_BROWSE_UNSUPPORTED', message: '云效项目成员接口不支持服务端分页。请输入明确的云效 userId 按需查询组织身份；此查询不证明其项目成员资格。' });
+  async listYunxiaoProjectMembers(organizationId: string, projectId: string) {
     const normalizedProjectId = projectId.trim();
     if (!normalizedProjectId) throw new BadRequestException('Yunxiao project identifier is required.');
     const integration = await this.prisma.externalIntegration.findFirst({ where: { organizationId, provider: YUNXIAO_PROVIDER }, select: { yunxiaoOrganizationIdentifier: true } });
     const yunxiaoOrganizationIdentifier = integration?.yunxiaoOrganizationIdentifier;
-    if (!yunxiaoOrganizationIdentifier) throw new BadRequestException('Please bind a Yunxiao organization before querying members.');
-    const member = await this.yunxiaoMembers.getOrganizationMember(yunxiaoOrganizationIdentifier, userId);
-    const identifiers = [member.aliyunAccountId, member.userId, member.memberId].filter((id): id is string => Boolean(id));
-    const mappings = await this.prisma.yunxiaoMemberMapping.findMany({ where: { organizationId, yunxiaoOrganizationIdentifier, OR: [
-      { aliyunAccountId: { in: identifiers } }, { yunxiaoUserId: { in: identifiers } },
-      { yunxiaoMemberId: { in: identifiers } }, { yunxiaoUserIdentifier: { in: identifiers } },
-    ] }, select: { flowxUserId: true }, take: 1, orderBy: { id: 'asc' } });
-    return { projectId: normalizedProjectId, yunxiaoOrganizationIdentifier, identityScope: 'organization' as const, members: [{ ...member, flowxUserId: mappings[0]?.flowxUserId ?? null }] };
+    if (!yunxiaoOrganizationIdentifier) throw new BadRequestException('Please bind a Yunxiao organization before listing members.');
+    const [members, mappings] = await Promise.all([
+      this.yunxiaoMembers.listProjectMembers(yunxiaoOrganizationIdentifier, normalizedProjectId),
+      this.prisma.yunxiaoMemberMapping.findMany({
+        where: { organizationId, yunxiaoOrganizationIdentifier },
+        select: {
+          yunxiaoMemberId: true,
+          yunxiaoUserId: true,
+          aliyunAccountId: true,
+          yunxiaoUserIdentifier: true,
+          flowxUserId: true,
+        },
+      }),
+    ]);
+    const mappingByIdentifier = new Map<string, string>();
+    for (const mapping of mappings) {
+      for (const identifier of [mapping.aliyunAccountId, mapping.yunxiaoUserId, mapping.yunxiaoMemberId, mapping.yunxiaoUserIdentifier]) {
+        if (identifier) mappingByIdentifier.set(identifier, mapping.flowxUserId);
+      }
+    }
+    return {
+      projectId: normalizedProjectId,
+      yunxiaoOrganizationIdentifier,
+      identityScope: 'project' as const,
+      members: members.map((member) => ({
+        ...member,
+        flowxUserId: [member.aliyunAccountId, member.userId, member.memberId]
+          .filter((identifier): identifier is string => Boolean(identifier))
+          .map((identifier) => mappingByIdentifier.get(identifier))
+          .find((flowxUserId): flowxUserId is string => Boolean(flowxUserId)) ?? null,
+      })),
+    };
   }
 
   async setYunxiaoMemberMapping(

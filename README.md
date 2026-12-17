@@ -38,7 +38,7 @@ flowchart LR
 
 业务记录、详情子列表和动态选项从服务端按页读取，API 默认每页 20 条、上限 100 条；部分页面采用较小页大小，以界面标注为准。搜索和筛选由服务端执行，数量统计覆盖当前权限及筛选范围；下拉选项在选择器内搜索，并在滚动到底部时按需加载下一页。列表页码保存在 URL，切换筛选后回到第一页。
 
-服务端、Web 和 `@flowx-ai/local` 需配套升级。列表 HTTP 使用 `page`、`pageSize` 和 `X-FlowX-List-Contract: pagination-v1`，响应为 `{ items, total, page, pageSize, totalPages }`；旧调用方收到 `426 / PAGINATION_UPGRADE_REQUIRED`，不能将第一页当作完整结果。本地安装更新后重新加载 IDE MCP；标签 MCP 需要 `@flowx-ai/protocol@0.8.0` 与 `@flowx-ai/local@0.9.1`，更新后请重新加载 IDE MCP。详情中的固定执行上下文及已生成报告内容保留完整业务语义。云效上游不支持成员分页，改为按 `userId` 查询单人组织身份，不读取全项目成员；此查询不验证项目成员资格。
+服务端、Web 和 `@flowx-ai/local` 需配套升级。列表 HTTP 使用 `page`、`pageSize` 和 `X-FlowX-List-Contract: pagination-v1`，响应为 `{ items, total, page, pageSize, totalPages }`；旧调用方收到 `426 / PAGINATION_UPGRADE_REQUIRED`，不能将第一页当作完整结果。本地安装更新后重新加载 IDE MCP；标签 MCP 需要 `@flowx-ai/protocol@0.8.0` 与 `@flowx-ai/local@0.9.1`，更新后请重新加载 IDE MCP。详情中的固定执行上下文及已生成报告内容保留完整业务语义。云效成员关联按项目加载成员，支持在页面按姓名筛选后关联 FlowX 用户。
 
 ### 快速确认提测范围
 
