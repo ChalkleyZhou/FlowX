@@ -198,17 +198,42 @@ export class ExternalIntegrationsService {
         if (identifier) mappingByIdentifier.set(identifier, mapping.flowxUserId);
       }
     }
+    const resolvedMembers = members.map((member) => ({
+      ...member,
+      flowxUserId: [member.aliyunAccountId, member.userId, member.memberId, member.identifier]
+        .filter((identifier): identifier is string => Boolean(identifier))
+        .map((identifier) => mappingByIdentifier.get(identifier))
+        .find((flowxUserId): flowxUserId is string => Boolean(flowxUserId)) ?? null,
+    }));
+    this.logger.log(JSON.stringify({
+      event: 'YUNXIAO_MEMBER_MAPPING_RESOLUTION',
+      organizationId,
+      projectId: normalizedProjectId,
+      cloudMemberCount: members.length,
+      mappingCount: mappings.length,
+      resolvedCount: resolvedMembers.filter((member) => Boolean(member.flowxUserId)).length,
+      unresolvedCount: resolvedMembers.filter((member) => !member.flowxUserId).length,
+      mappings: mappings.slice(0, 50).map((mapping) => ({
+        yunxiaoMemberId: mapping.yunxiaoMemberId,
+        yunxiaoUserId: mapping.yunxiaoUserId,
+        aliyunAccountId: mapping.aliyunAccountId,
+        yunxiaoUserIdentifier: mapping.yunxiaoUserIdentifier,
+        flowxUserId: mapping.flowxUserId,
+      })),
+      members: resolvedMembers.slice(0, 50).map((member) => ({
+        displayName: member.displayName,
+        identifier: member.identifier ?? null,
+        userId: member.userId,
+        memberId: member.memberId,
+        aliyunAccountId: member.aliyunAccountId,
+        flowxUserId: member.flowxUserId,
+      })),
+    }));
     return {
       projectId: normalizedProjectId,
       yunxiaoOrganizationIdentifier,
       identityScope: 'project' as const,
-      members: members.map((member) => ({
-        ...member,
-        flowxUserId: [member.aliyunAccountId, member.userId, member.memberId, member.identifier]
-          .filter((identifier): identifier is string => Boolean(identifier))
-          .map((identifier) => mappingByIdentifier.get(identifier))
-          .find((flowxUserId): flowxUserId is string => Boolean(flowxUserId)) ?? null,
-      })),
+      members: resolvedMembers,
     };
   }
 

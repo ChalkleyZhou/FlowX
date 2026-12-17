@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import YunxiaoClient, {
   ListProjectMembersRequest,
@@ -21,6 +21,8 @@ export type YunxiaoProjectMember = {
 
 @Injectable()
 export class YunxiaoMembersService {
+  private readonly logger = new Logger(YunxiaoMembersService.name);
+
   constructor(private readonly configService: ConfigService) {}
 
   isConfigured() {
@@ -49,6 +51,12 @@ export class YunxiaoMembersService {
   async listProjectMembers(organizationId: string, projectId: string) {
     const personalAccessToken = this.getPersonalAccessToken();
     if (personalAccessToken) {
+      this.logger.log(JSON.stringify({
+        event: 'YUNXIAO_PROJECT_MEMBERS_LOOKUP',
+        organizationId,
+        projectId,
+        authMode: 'personal_token',
+      }));
       return this.listProjectMembersWithPersonalAccessToken(
         organizationId,
         projectId,
@@ -74,6 +82,14 @@ export class YunxiaoMembersService {
       new ListProjectMembersRequest({ targetType: 'Space' }),
     );
     const body = response.body;
+    this.logger.log(JSON.stringify({
+      event: 'YUNXIAO_PROJECT_MEMBERS_SDK_RESPONSE',
+      organizationId,
+      projectId,
+      success: body?.success ?? null,
+      memberCount: body?.members?.length ?? 0,
+      sample: (body?.members ?? []).slice(0, 10).map((member) => this.summarizeMember(member)),
+    }));
     if (!body?.success) {
       throw new Error('Yunxiao project member API request failed.');
     }
@@ -105,6 +121,15 @@ export class YunxiaoMembersService {
     } catch {
       responseBody = null;
     }
+    this.logger.log(JSON.stringify({
+      event: 'YUNXIAO_PROJECT_MEMBERS_HTTP_RESPONSE',
+      organizationId,
+      projectId,
+      path: url.pathname,
+      status: response.status,
+      ok: response.ok,
+      response: this.summarizePayload(responseBody),
+    }));
     if (!response.ok) {
       throw new Error(`Yunxiao project member API request failed (${response.status}).`);
     }
@@ -121,6 +146,14 @@ export class YunxiaoMembersService {
             ? data.members
             : [];
     const normalizedMembers = this.normalizeMembers(members);
+    this.logger.log(JSON.stringify({
+      event: 'YUNXIAO_PROJECT_MEMBERS_NORMALIZED',
+      organizationId,
+      projectId,
+      rawMemberCount: members.length,
+      normalizedMemberCount: normalizedMembers.length,
+      members: normalizedMembers.slice(0, 50).map((member) => this.summarizeMember(member)),
+    }));
     return Promise.all(
       normalizedMembers.map((member) => this.enrichMemberIdentity(
         organizationId,
@@ -182,7 +215,13 @@ export class YunxiaoMembersService {
         memberId,
         aliyunAccountId: this.pickString(aliyunAccountBind?.bindId),
       };
-    } catch {
+    } catch (error) {
+      this.logger.warn(JSON.stringify({
+        event: 'YUNXIAO_MEMBER_IDENTITY_ENRICH_FAILED',
+        organizationId,
+        userId: member.userId,
+        reason: error instanceof Error ? error.message : 'unknown',
+      }));
       return member;
     }
   }
@@ -195,14 +234,23 @@ export class YunxiaoMembersService {
         'x-yunxiao-token': personalAccessToken,
       },
     });
+    let body: unknown = null;
+    try {
+      body = await response.json() as unknown;
+    } catch {
+      body = null;
+    }
+    this.logger.log(JSON.stringify({
+      event: 'YUNXIAO_IDENTITY_HTTP_RESPONSE',
+      path: url.pathname,
+      status: response.status,
+      ok: response.ok,
+      response: this.summarizePayload(body),
+    }));
     if (!response.ok) {
       throw new Error(`Yunxiao identity API request failed (${response.status}).`);
     }
-    try {
-      return await response.json() as unknown;
-    } catch {
-      return null;
-    }
+    return body;
   }
 
   private normalizeMembers(members: unknown[]): YunxiaoProjectMember[] {
@@ -271,5 +319,43 @@ export class YunxiaoMembersService {
       }
     }
     return null;
+  }
+
+  private summarizeMember(value: unknown) {
+    const member = this.asRecord(value);
+    if (!member) return null;
+    return {
+      keys: Object.keys(member),
+      identifier: this.pickString(member.identifier),
+      userId: this.pickString(member.userId),
+      id: this.pickString(member.id),
+      memberId: this.pickString(member.memberId),
+      displayName: this.pickString(member.userName, member.displayName, member.displayRealName, member.realName),
+      stamp: this.pickString(member.stamp),
+    };
+  }
+
+  private summarizePayload(value: unknown) {
+    if (Array.isArray(value)) {
+      return { type: 'array', length: value.length, sample: value.slice(0, 3).map((item) => this.summarizeMember(item)) };
+    }
+    const record = this.asRecord(value);
+    if (!record) return value;
+    const data = this.asRecord(record.data);
+    const dataMembers = data && Array.isArray(data.members) ? data.members : null;
+    return {
+      keys: Object.keys(record),
+      success: typeof record.success === 'boolean' ? record.success : null,
+      errorCode: this.pickString(record.errorCode, record.code),
+      errorMessage: this.pickString(record.errorMsg, record.message),
+      dataKeys: data ? Object.keys(data) : null,
+      memberCount: Array.isArray(record.members) ? record.members.length : null,
+      dataMemberCount: dataMembers?.length ?? null,
+      sample: Array.isArray(record.members)
+        ? record.members.slice(0, 3).map((item) => this.summarizeMember(item))
+        : Array.isArray(record.data)
+          ? record.data.slice(0, 3).map((item) => this.summarizeMember(item))
+          : this.summarizeMember(record.data) ?? this.summarizeMember(record),
+    };
   }
 }
