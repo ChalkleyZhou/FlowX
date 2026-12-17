@@ -21,6 +21,10 @@ export class CreateBugDto {
   @IsString()
   projectId?: string;
 
+  @IsOptional()
+  @IsString()
+  versionId?: string;
+
   @IsString()
   @IsNotEmpty()
   title!: string;

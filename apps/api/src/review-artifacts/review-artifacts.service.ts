@@ -1,6 +1,6 @@
 import { assertProjectLabelIds, labelFilterWhere, labelIdsInput, replaceWorkItemLabels, withProjectLabels, workItemLabelsInclude } from '../projects/project-labels.service';
 import { parsePagination, pageResult, type PaginationQuery } from '../common/pagination';
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { WorkflowService } from '../workflow/workflow.service';
@@ -17,6 +17,8 @@ import { UpdateBugDto } from './dto/update-bug.dto';
 import { UpdateIssueDto } from './dto/update-issue.dto';
 import { UpdateReviewFindingDto } from './dto/update-review-finding.dto';
 import { reserveWorkItemDisplayCode } from '../work-items/work-item-identifier.service';
+import { FileStorageService } from '../artifacts/file-storage.service';
+import { randomUUID } from 'node:crypto';
 
 type FindingType = 'ISSUE' | 'BUG' | 'MISSING_TEST' | 'SUGGESTION';
 
@@ -25,6 +27,7 @@ export class ReviewArtifactsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly workflowService: WorkflowService,
+    @Optional() private readonly fileStorage?: FileStorageService,
   ) {}
 
   async getWorkflowRunReviewFindingsPage(workflowRunId: string, query: PaginationQuery = {}) {
@@ -366,6 +369,11 @@ export class ReviewArtifactsService {
       }
     }
 
+    if (dto.versionId) {
+      const version = await this.prisma.projectVersion.findFirst({ where: { id: dto.versionId, projectId }, select: { id: true } });
+      if (!version) throw new BadRequestException('版本不属于所选项目。');
+    }
+
     if (dto.repositoryId) {
       const repository = await this.prisma.repository.findFirst({ where: { id: dto.repositoryId, workspaceId: dto.workspaceId, status: 'ACTIVE' } });
       if (!repository) throw new BadRequestException('Repository does not belong to the selected workspace.');
@@ -382,7 +390,7 @@ export class ReviewArtifactsService {
           kind: 'BUG', status: 'OPEN', severity: dto.severity ?? 'MEDIUM', priority: dto.priority ?? 'MEDIUM',
           title: dto.title.trim(), description: dto.description.trim(), expectedBehavior: dto.expectedBehavior?.trim() || null,
           actualBehavior: dto.actualBehavior?.trim() || null, reproductionSteps: dto.reproductionSteps ?? [], screenshots: [],
-          workspaceId: dto.workspaceId, projectId, repositoryId: dto.repositoryId ?? null, branchName: dto.branchName?.trim() || null,
+          workspaceId: dto.workspaceId, projectId, versionId: dto.versionId ?? null, repositoryId: dto.repositoryId ?? null, branchName: dto.branchName?.trim() || null,
           reportedByUserId: userId,
           executionPlans: { create: { status: 'CONFIRMED', strategy: 'SINGLE', ...(userId ? { createdByUserId: userId } : {}), items: { create: { title: dto.title.trim(), description: dto.description.trim(), target: 'LOCAL', status: 'READY' } } } },
         },
@@ -475,6 +483,90 @@ export class ReviewArtifactsService {
       });
     });
     return { ...withProjectLabels(updated), workflowRun: updated.sourceWorkflowRun, workflowRunId: updated.sourceWorkflowRunId, workItemId: updated.id };
+  }
+
+  async updateBugStatus(id: string, dto: { status: string; updatedAt?: string }) {
+    const bug = await this.getBug(id);
+    if (dto.updatedAt !== undefined && Number.isNaN(Date.parse(dto.updatedAt))) throw new BadRequestException('updatedAt 无效。');
+    const updated = await this.prisma.workItem.updateMany({
+      where: { id, kind: 'BUG', ...(dto.updatedAt ? { updatedAt: new Date(dto.updatedAt) } : {}) },
+      data: { status: dto.status },
+    });
+    if (updated.count !== 1) throw new ConflictException({ code: 'RESOURCE_UPDATED', message: '缺陷已被其他人更新，请刷新后重试。' });
+    return this.getBug(bug.id);
+  }
+
+  async getBugComments(id: string) {
+    await this.getBug(id);
+    return this.prisma.workItemComment.findMany({
+      where: { workItemId: id, deletedAt: null },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      include: { createdByUser: { select: { id: true, displayName: true, avatarUrl: true } }, attachments: true },
+    });
+  }
+
+  async createBugComment(id: string, dto: { content: string }, userId: string | null, displayName: string) {
+    await this.getBug(id);
+    const content = dto.content.trim();
+    if (!content) throw new BadRequestException('评论内容不能为空。');
+    return this.prisma.workItemComment.create({
+      data: { workItemId: id, content, createdByUserId: userId, createdByName: displayName.trim() || '未记录' },
+      include: { createdByUser: { select: { id: true, displayName: true, avatarUrl: true } }, attachments: true },
+    });
+  }
+
+  async updateBugComment(id: string, commentId: string, dto: { content: string }, userId: string | null) {
+    const comment = await this.prisma.workItemComment.findFirst({ where: { id: commentId, workItemId: id, deletedAt: null } });
+    if (!comment) throw new NotFoundException('评论不存在。');
+    if (!userId || comment.createdByUserId !== userId) throw new ForbiddenException('只有评论作者可以修改评论。');
+    const content = dto.content.trim();
+    if (!content) throw new BadRequestException('评论内容不能为空。');
+    return this.prisma.workItemComment.update({ where: { id: commentId }, data: { content }, include: { createdByUser: { select: { id: true, displayName: true, avatarUrl: true } }, attachments: true } });
+  }
+
+  async deleteBugComment(id: string, commentId: string, userId: string | null) {
+    const comment = await this.prisma.workItemComment.findFirst({ where: { id: commentId, workItemId: id, deletedAt: null } });
+    if (!comment) throw new NotFoundException('评论不存在。');
+    if (!userId || comment.createdByUserId !== userId) throw new ForbiddenException('只有评论作者可以删除评论。');
+    await this.prisma.workItemComment.update({ where: { id: commentId }, data: { deletedAt: new Date() } });
+    return { ok: true };
+  }
+
+  async getBugAttachments(id: string) {
+    await this.getBug(id);
+    return this.prisma.workItemAttachment.findMany({ where: { workItemId: id }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+  }
+
+  async uploadBugAttachment(id: string, file: { buffer: Buffer; originalname: string; mimetype: string; size: number } | undefined, userId: string | null) {
+    await this.getBug(id);
+    if (!file?.buffer?.length) throw new BadRequestException('请选择要上传的文件。');
+    const fileName = file.originalname.trim().replace(/[\\/\r\n]/g, '_').slice(0, 200);
+    if (!fileName) throw new BadRequestException('文件名不能为空。');
+    if (!this.fileStorage) throw new BadRequestException('文件存储服务不可用。');
+    const provider = this.fileStorage.defaultProviderName;
+    const storageKey = `managed/work-items/${id}/attachments/${randomUUID()}`;
+    const stored = await this.fileStorage.write(provider, storageKey, file.buffer);
+    return this.prisma.workItemAttachment.create({
+      data: { workItemId: id, fileName, contentType: file.mimetype || 'application/octet-stream', sizeBytes: stored.byteSize, storageProvider: provider, storageKey: stored.storageKey, sha256: stored.sha256, category: file.mimetype?.startsWith('image/') ? 'SCREENSHOT' : 'FILE', createdByUserId: userId },
+    });
+  }
+
+  async getBugAttachmentFile(id: string, attachmentId: string) {
+    const attachment = await this.prisma.workItemAttachment.findFirst({ where: { id: attachmentId, workItemId: id } });
+    if (!attachment) throw new NotFoundException('附件不存在。');
+    try {
+      if (!this.fileStorage) throw new Error('文件存储服务不可用。');
+      return { buffer: await this.fileStorage.read(attachment.storageProvider, attachment.storageKey), contentType: attachment.contentType, fileName: attachment.fileName };
+    } catch {
+      throw new NotFoundException('附件文件不存在。');
+    }
+  }
+
+  async deleteBugAttachment(id: string, attachmentId: string) {
+    const attachment = await this.prisma.workItemAttachment.findFirst({ where: { id: attachmentId, workItemId: id } });
+    if (!attachment) throw new NotFoundException('附件不存在。');
+    await this.prisma.workItemAttachment.delete({ where: { id: attachmentId } });
+    return { ok: true };
   }
 
   private async getFindingOrThrow(id: string) {

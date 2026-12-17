@@ -1,9 +1,13 @@
-import { Body, Controller, Get, Header, Param, Patch, Post, Query, Req, StreamableFile } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Param, Patch, Post, Query, Req, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { ConvertToBugDto } from './dto/convert-to-bug.dto';
 import { CreateBugDto } from './dto/create-bug.dto';
 import { StartBugFixWorkflowDto } from './dto/start-bug-fix-workflow.dto';
 import { ConvertToIssueDto } from './dto/convert-to-issue.dto';
 import { UpdateBugDto } from './dto/update-bug.dto';
+import { UpdateBugStatusDto } from './dto/update-bug-status.dto';
+import { CreateWorkItemCommentDto } from './dto/create-work-item-comment.dto';
+import { UpdateWorkItemCommentDto } from './dto/update-work-item-comment.dto';
 import { UpdateReviewFindingDto } from './dto/update-review-finding.dto';
 import { ReviewArtifactsService } from './review-artifacts.service';
 
@@ -90,5 +94,52 @@ export class ReviewArtifactsController {
   @Patch('bugs/:id')
   updateBug(@Param('id') id: string, @Body() dto: UpdateBugDto) {
     return this.reviewArtifactsService.updateBug(id, dto);
+  }
+
+  @Patch('bugs/:id/status')
+  updateBugStatus(@Param('id') id: string, @Body() dto: UpdateBugStatusDto) {
+    return this.reviewArtifactsService.updateBugStatus(id, dto);
+  }
+
+  @Get('bugs/:id/comments')
+  getBugComments(@Param('id') id: string) {
+    return this.reviewArtifactsService.getBugComments(id);
+  }
+
+  @Post('bugs/:id/comments')
+  createBugComment(@Param('id') id: string, @Body() dto: CreateWorkItemCommentDto, @Req() request: { user?: { id?: string; displayName?: string } }) {
+    return this.reviewArtifactsService.createBugComment(id, dto, request.user?.id ?? null, request.user?.displayName ?? '未记录');
+  }
+
+  @Patch('bugs/:id/comments/:commentId')
+  updateBugComment(@Param('id') id: string, @Param('commentId') commentId: string, @Body() dto: UpdateWorkItemCommentDto, @Req() request: { user?: { id?: string } }) {
+    return this.reviewArtifactsService.updateBugComment(id, commentId, dto, request.user?.id ?? null);
+  }
+
+  @Delete('bugs/:id/comments/:commentId')
+  deleteBugComment(@Param('id') id: string, @Param('commentId') commentId: string, @Req() request: { user?: { id?: string } }) {
+    return this.reviewArtifactsService.deleteBugComment(id, commentId, request.user?.id ?? null);
+  }
+
+  @Get('bugs/:id/attachments')
+  getBugAttachments(@Param('id') id: string) {
+    return this.reviewArtifactsService.getBugAttachments(id);
+  }
+
+  @Post('bugs/:id/attachments')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 20 * 1024 * 1024, files: 1 } }))
+  uploadBugAttachment(@Param('id') id: string, @UploadedFile() file: { buffer: Buffer; originalname: string; mimetype: string; size: number } | undefined, @Req() request: { user?: { id?: string } }) {
+    return this.reviewArtifactsService.uploadBugAttachment(id, file, request.user?.id ?? null);
+  }
+
+  @Get('bugs/:id/attachments/:attachmentId')
+  async getBugAttachment(@Param('id') id: string, @Param('attachmentId') attachmentId: string) {
+    const file = await this.reviewArtifactsService.getBugAttachmentFile(id, attachmentId);
+    return new StreamableFile(file.buffer, { type: file.contentType, disposition: `attachment; filename="${encodeURIComponent(file.fileName)}"` });
+  }
+
+  @Delete('bugs/:id/attachments/:attachmentId')
+  deleteBugAttachment(@Param('id') id: string, @Param('attachmentId') attachmentId: string) {
+    return this.reviewArtifactsService.deleteBugAttachment(id, attachmentId);
   }
 }

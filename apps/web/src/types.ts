@@ -696,6 +696,27 @@ export interface BugScreenshot {
   createdAt: string;
 }
 
+export interface WorkItemAttachment {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  category: 'FILE' | 'SCREENSHOT' | string;
+  createdByUserId?: string | null;
+  createdAt: string;
+}
+
+export interface WorkItemComment {
+  id: string;
+  content: string;
+  createdByUserId?: string | null;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+  createdByUser?: { id: string; displayName: string; avatarUrl?: string | null } | null;
+  attachments?: WorkItemAttachment[];
+}
+
 export interface Bug {
   updatedAt?: string;
   labels?: ProjectLabelSummary[];
@@ -725,6 +746,8 @@ export interface Bug {
   actualBehavior?: string | null;
   reproductionSteps?: string[] | null;
   resolution?: string | null;
+  comments?: WorkItemComment[];
+  attachments?: WorkItemAttachment[];
   reviewFinding?: {
     id: string;
     type: string;

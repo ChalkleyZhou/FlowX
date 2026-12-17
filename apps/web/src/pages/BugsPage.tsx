@@ -62,11 +62,13 @@ export function BugsPage() {
   const scopedProjectId = useScopedProjectId();
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [createSubmitting, setCreateSubmitting] = useState(false);
+  const [statusUpdatingId, setStatusUpdatingId] = useState<string | null>(null);
   const [createLabels, setCreateLabels] = useState<ProjectLabelSummary[]>([]);
   const [createAttachments, setCreateAttachments] = useState<PendingImageAttachment[]>([]);
   const [createDraft, setCreateDraft] = useState({
     workspaceId: '',
     projectId: '',
+    versionId: '',
     title: '',
     description: '',
     severity: 'MEDIUM',
@@ -124,6 +126,7 @@ export function BugsPage() {
         labelIds: createLabels.map(label => label.id),
         workspaceId: createDraft.workspaceId,
         projectId: createDraft.projectId || undefined,
+        versionId: createDraft.versionId || undefined,
         title: createDraft.title.trim(),
         description: createDraft.description.trim(),
         severity: createDraft.severity,
@@ -145,6 +148,7 @@ export function BugsPage() {
       setCreateDraft({
         workspaceId: '',
         projectId: '',
+        versionId: '',
         title: '',
         description: '',
         severity: 'MEDIUM',
@@ -161,6 +165,20 @@ export function BugsPage() {
     }
   }
 
+  async function handleStatusChange(item: Bug, status: string) {
+    if (status === item.status) return;
+    setStatusUpdatingId(item.id);
+    try {
+      await api.updateBugStatus(item.id, { status, updatedAt: item.updatedAt });
+      await refresh();
+      toast.success('缺陷状态已更新');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '更新缺陷状态失败');
+    } finally {
+      setStatusUpdatingId(null);
+    }
+  }
+
   return (
     <>
       <PageHeader
@@ -172,7 +190,7 @@ export function BugsPage() {
             if (scopedProjectId) {
               void api.getProject(scopedProjectId).then(project => {
                 setCreateLabels([]);
-                setCreateDraft(current => ({ ...current, projectId: project.id, workspaceId: project.workspace.id }));
+                setCreateDraft(current => ({ ...current, projectId: project.id, versionId: project.currentVersionId ?? '', workspaceId: project.workspace.id }));
                 setCreateModalOpen(true);
               }).catch(error => toast.error(error instanceof Error ? error.message : '加载项目失败'));
             } else { setCreateModalOpen(true); }
@@ -405,7 +423,20 @@ export function BugsPage() {
                     <Badge variant="destructive">{formatSeverityLabel(item.severity)}</Badge>
                     <Badge variant="outline">{formatPriorityLabel(item.priority)}</Badge>
                     <span className="inline-flex items-center gap-1 text-xs"><span className="text-muted-foreground">标签</span><ProjectLabelBadges labels={item.labels} /></span>
-                    <Badge variant="secondary">{formatBugStatus(item.status)}</Badge>
+                    <Select value={item.status} onValueChange={(value) => void handleStatusChange(item, value)} disabled={statusUpdatingId === item.id}>
+                      <SelectTrigger className="h-7 w-[108px] rounded-full border-border px-3 text-xs">
+                        <SelectValue aria-label="修改缺陷状态" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="OPEN">{formatBugStatus('OPEN')}</SelectItem>
+                        <SelectItem value="CONFIRMED">{formatBugStatus('CONFIRMED')}</SelectItem>
+                        <SelectItem value="FIXING">{formatBugStatus('FIXING')}</SelectItem>
+                        <SelectItem value="FIXED">{formatBugStatus('FIXED')}</SelectItem>
+                        <SelectItem value="VERIFIED">{formatBugStatus('VERIFIED')}</SelectItem>
+                        <SelectItem value="CLOSED">{formatBugStatus('CLOSED')}</SelectItem>
+                        <SelectItem value="WONT_FIX">{formatBugStatus('WONT_FIX')}</SelectItem>
+                      </SelectContent>
+                    </Select>
                     <Badge variant="default">
                       {item.workspace?.name ?? '未绑定工作区'}
                     </Badge>

@@ -37,7 +37,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../components/ui/dialog';
-import type { Bug } from '../types';
+import type { Bug, WorkItemAttachment, WorkItemComment } from '../types';
 import {
   type PendingImageAttachment,
   releaseImageAttachmentPreviews,
@@ -72,6 +72,11 @@ export function BugDetailPage() {
     description: string;
   } | null>(null);
   const [newAttachments, setNewAttachments] = useState<PendingImageAttachment[]>([]);
+  const [comments, setComments] = useState<WorkItemComment[]>([]);
+  const [attachments, setAttachments] = useState<WorkItemAttachment[]>([]);
+  const [commentDraft, setCommentDraft] = useState('');
+  const [commentSubmitting, setCommentSubmitting] = useState(false);
+  const [attachmentUploading, setAttachmentUploading] = useState(false);
   const [labels, setLabels] = useState<ProjectLabelSummary[]>([]);
   const [draft, setDraft] = useState({
     title: '',
@@ -102,6 +107,12 @@ export function BugDetailPage() {
     try {
       const nextBug = await api.getBug(bugId);
       setBug(nextBug);
+      const [nextComments, nextAttachments] = await Promise.all([
+        api.getBugComments ? api.getBugComments(bugId).catch(() => []) : Promise.resolve([]),
+        api.getBugAttachments ? api.getBugAttachments(bugId).catch(() => []) : Promise.resolve([]),
+      ]);
+      setComments(nextComments);
+      setAttachments(nextAttachments);
       setLabels(nextBug.labels ?? []);
       setDraft({
         title: nextBug.title,
@@ -119,6 +130,65 @@ export function BugDetailPage() {
       toast.error(error instanceof Error ? error.message : '加载缺陷详情失败');
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function submitComment(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!bugId || !commentDraft.trim()) return;
+    setCommentSubmitting(true);
+    try {
+      const comment = await api.createBugComment(bugId, commentDraft.trim());
+      setComments(current => [...current, comment]);
+      setCommentDraft('');
+      toast.success('评论已添加');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '添加评论失败');
+    } finally {
+      setCommentSubmitting(false);
+    }
+  }
+
+  async function changeStatus(status: string) {
+    if (!bug || status === bug.status) return;
+    try {
+      const nextBug = await api.updateBugStatus(bug.id, { status, updatedAt: bug.updatedAt });
+      setBug(nextBug);
+      setDraft(current => ({ ...current, status: nextBug.status }));
+      toast.success('缺陷状态已更新');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '更新缺陷状态失败');
+    }
+  }
+
+  async function uploadAttachment(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!bugId || !file) return;
+    setAttachmentUploading(true);
+    try {
+      const attachment = await api.uploadBugAttachment(bugId, file);
+      setAttachments(current => [...current, attachment]);
+      toast.success('文件已上传');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '上传文件失败');
+    } finally {
+      setAttachmentUploading(false);
+    }
+  }
+
+  async function downloadAttachment(attachment: WorkItemAttachment) {
+    if (!bugId) return;
+    try {
+      const blob = await api.fetchBugAttachmentContent(bugId, attachment.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = attachment.fileName;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '附件下载失败');
     }
   }
 
@@ -274,6 +344,18 @@ export function BugDetailPage() {
           ]}
           actions={
             <>
+              <Select value={bug?.status ?? 'OPEN'} onValueChange={(value) => void changeStatus(value)}>
+                <SelectTrigger className="w-[128px]" aria-label="修改缺陷状态"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="OPEN">{formatBugStatus('OPEN')}</SelectItem>
+                  <SelectItem value="CONFIRMED">{formatBugStatus('CONFIRMED')}</SelectItem>
+                  <SelectItem value="FIXING">{formatBugStatus('FIXING')}</SelectItem>
+                  <SelectItem value="FIXED">{formatBugStatus('FIXED')}</SelectItem>
+                  <SelectItem value="VERIFIED">{formatBugStatus('VERIFIED')}</SelectItem>
+                  <SelectItem value="CLOSED">{formatBugStatus('CLOSED')}</SelectItem>
+                  <SelectItem value="WONT_FIX">{formatBugStatus('WONT_FIX')}</SelectItem>
+                </SelectContent>
+              </Select>
               {canStartFixWorkflow ? (
                 <UiButton onClick={() => setFixModalOpen(true)}>发起修复工作流</UiButton>
               ) : null}
@@ -472,6 +554,27 @@ export function BugDetailPage() {
           </div>
 
           <div className="flex flex-col gap-[18px]">
+            <Card className="rounded-md border border-border bg-card">
+              <CardHeader className="pb-4"><SectionHeader eyebrow="Collaboration" title="评论与附件" /></CardHeader>
+              <CardContent className="space-y-5 p-5 pt-0">
+                <div className="space-y-3">
+                  {comments.length === 0 ? <p className="text-sm text-muted-foreground">还没有评论。</p> : comments.map(comment => (
+                    <div key={comment.id} className="rounded-md border border-border bg-muted/30 p-3">
+                      <div className="mb-1 flex items-center justify-between gap-2 text-xs text-muted-foreground"><span className="font-medium text-foreground">{comment.createdByUser?.displayName ?? comment.createdByName}</span><span>{new Date(comment.createdAt).toLocaleString()}</span></div>
+                      <p className="whitespace-pre-wrap text-sm leading-6">{comment.content}</p>
+                    </div>
+                  ))}
+                </div>
+                <form className="space-y-2" onSubmit={(event) => void submitComment(event)}>
+                  <Textarea value={commentDraft} onChange={event => setCommentDraft(event.target.value)} rows={3} placeholder="补充处理进展或验证结果" />
+                  <UiButton type="submit" size="sm" disabled={commentSubmitting || !commentDraft.trim()}>{commentSubmitting ? '发送中...' : '发表评论'}</UiButton>
+                </form>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between"><span className="text-sm font-semibold">文件附件</span><label className="cursor-pointer text-sm text-primary hover:underline"><input type="file" className="hidden" disabled={attachmentUploading} onChange={(event) => void uploadAttachment(event)} />{attachmentUploading ? '上传中...' : '上传文件'}</label></div>
+                  {attachments.length === 0 ? <p className="text-sm text-muted-foreground">还没有文件附件。</p> : attachments.map(attachment => <button type="button" key={attachment.id} className="flex w-full items-center justify-between gap-3 rounded border border-border px-3 py-2 text-left text-sm hover:bg-muted" onClick={() => void downloadAttachment(attachment)}><span className="truncate">{attachment.fileName}</span><span className="shrink-0 text-xs text-muted-foreground">{Math.ceil(attachment.sizeBytes / 1024)} KB</span></button>)}
+                </div>
+              </CardContent>
+            </Card>
             <ContextPanel
               eyebrow="Fix"
               title="修复上下文"

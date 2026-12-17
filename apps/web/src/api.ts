@@ -78,6 +78,8 @@ import type {
   WorkflowCodeDelivery,
   Workspace,
   WorkItem,
+  WorkItemAttachment,
+  WorkItemComment,
   ExecutionPlan,
   ExecutionItem,
   WorkItemsPage,
@@ -1404,6 +1406,7 @@ export const api = {
     labelIds?: string[];
     workspaceId: string;
     projectId?: string;
+    versionId?: string;
     title: string;
     description: string;
     severity?: string;
@@ -1465,6 +1468,29 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
+  updateBugStatus: (id: string, payload: { status: string; updatedAt?: string }) =>
+    request<Bug>(`/bugs/${id}/status`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  getBugComments: (id: string) => request<WorkItemComment[]>(`/bugs/${id}/comments`),
+  createBugComment: (id: string, content: string) =>
+    request<WorkItemComment>(`/bugs/${id}/comments`, { method: 'POST', body: JSON.stringify({ content }) }),
+  updateBugComment: (id: string, commentId: string, content: string) =>
+    request<WorkItemComment>(`/bugs/${id}/comments/${commentId}`, { method: 'PATCH', body: JSON.stringify({ content }) }),
+  deleteBugComment: (id: string, commentId: string) =>
+    request<{ ok: true }>(`/bugs/${id}/comments/${commentId}`, { method: 'DELETE' }),
+  getBugAttachments: (id: string) => request<WorkItemAttachment[]>(`/bugs/${id}/attachments`),
+  uploadBugAttachment: (id: string, file: File) => {
+    const body = new FormData(); body.append('file', file);
+    return request<WorkItemAttachment>(`/bugs/${id}/attachments`, { method: 'POST', body });
+  },
+  getBugAttachmentUrl: (bugId: string, attachmentId: string) => buildApiUrl(`/bugs/${bugId}/attachments/${attachmentId}`),
+  fetchBugAttachmentContent: async (bugId: string, attachmentId: string) => {
+    const token = getAuthToken();
+    const response = await fetch(buildApiUrl(`/bugs/${bugId}/attachments/${attachmentId}`), { headers: { Authorization: `Bearer ${token}` } });
+    if (!response.ok) throw new Error('附件下载失败');
+    return response.blob();
+  },
+  deleteBugAttachment: (id: string, attachmentId: string) =>
+    request<{ ok: true }>(`/bugs/${id}/attachments/${attachmentId}`, { method: 'DELETE' }),
   reviseReview: (id: string, feedback: string, aiProvider?: 'codex' | 'cursor') =>
     request<WorkflowRun>(`/workflow-runs/${id}/review/revise`, {
       method: 'POST',

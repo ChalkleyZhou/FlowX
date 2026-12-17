@@ -77,6 +77,8 @@ model WorkItem {
   reviewFinding           ReviewFinding?            @relation("FindingToWorkItem")
   bugs                    Bug[]                     @relation("BugSourceWorkItem")
   fixingBugs              Bug[]                     @relation("BugFixWorkItem")
+  comments                WorkItemComment[]
+  attachments             WorkItemAttachment[]
   createdAt               DateTime                  @default(now())
   updatedAt               DateTime                  @updatedAt
 
@@ -569,6 +571,8 @@ model User {
   assignedIssues  WorkItem[]            @relation("IssueAssignedTo")
   ownedWorkItems  WorkItem[]         @relation("WorkItemOwner")
   workItemMemberships WorkItemMember[] @relation("WorkItemMemberUser")
+  workItemComments  WorkItemComment[] @relation("WorkItemCommentAuthor")
+  workItemAttachments WorkItemAttachment[] @relation("WorkItemAttachmentAuthor")
   createdExecutionPlans ExecutionPlan[] @relation("ExecutionPlanCreatedBy")
   ownedExecutionItems ExecutionItem[] @relation("ExecutionItemOwner")
   reportedBugs    Bug[]              @relation("BugReportedBy")
@@ -1238,6 +1242,45 @@ model Bug {
 
   @@index([workspaceId, status, severity, priority])
   @@index([workflowRunId, createdAt])
+}
+
+model WorkItemComment {
+  id              String       @id @default(cuid())
+  workItemId      String
+  workItem        WorkItem     @relation(fields: [workItemId], references: [id], onDelete: Cascade)
+  content         String
+  createdByUserId String?
+  createdByUser   User?        @relation("WorkItemCommentAuthor", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  createdByName   String
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  deletedAt       DateTime?
+  attachments     WorkItemAttachment[]
+
+  @@index([workItemId, createdAt])
+  @@index([createdByUserId, createdAt])
+}
+
+model WorkItemAttachment {
+  id              String          @id @default(cuid())
+  workItemId      String
+  workItem        WorkItem        @relation(fields: [workItemId], references: [id], onDelete: Cascade)
+  commentId       String?
+  comment         WorkItemComment? @relation(fields: [commentId], references: [id], onDelete: SetNull)
+  fileName        String
+  contentType     String
+  sizeBytes       Int
+  storageProvider String
+  storageKey      String
+  sha256          String
+  category        String          @default("FILE")
+  createdByUserId String?
+  createdByUser   User?           @relation("WorkItemAttachmentAuthor", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  createdAt       DateTime        @default(now())
+
+  @@index([workItemId, createdAt])
+  @@index([commentId, createdAt])
+  @@unique([storageProvider, storageKey])
 }
 
 model TestCaseLibrary {
