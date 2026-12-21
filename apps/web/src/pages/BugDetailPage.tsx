@@ -30,6 +30,7 @@ import {
   SelectValue,
 } from '../components/ui/select';
 import { Textarea } from '../components/ui/textarea';
+import { RichTextEditor } from '../components/RichTextEditor';
 import { useConfirm } from '../components/ConfirmDialog';
 import {
   Dialog,
@@ -431,9 +432,8 @@ export function BugDetailPage() {
                 </div>
                 <div className="flex flex-col gap-2">
                   <label className="text-sm font-semibold text-foreground" htmlFor="bug-description">描述</label>
-                  <Textarea
+                  <RichTextEditor
                     id="bug-description"
-                    rows={5}
                     value={draft.description}
                     onChange={(event) => setDraft((current) => ({ ...current, description: event.target.value }))}
                   />

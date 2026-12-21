@@ -32,6 +32,7 @@ import { Card, CardContent, CardHeader } from '../components/ui/card';
 import { Input as UiInput } from '../components/ui/input';
 import { Spinner } from '../components/ui/spinner';
 import { Textarea } from '../components/ui/textarea';
+import { RichTextEditor } from '../components/RichTextEditor';
 import { useToast } from '../components/ui/toast';
 import {
   Select,
@@ -62,12 +63,13 @@ export function BugsPage() {
   const scopedProjectId = useScopedProjectId();
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [createSubmitting, setCreateSubmitting] = useState(false);
-  const [bugAssistLoading, setBugAssistLoading] = useState(false);
+  const [createWithAi, setCreateWithAi] = useState(false);
   const [createAdvancedOpen, setCreateAdvancedOpen] = useState(false);
   const [statusUpdatingId, setStatusUpdatingId] = useState<string | null>(null);
   const [createLabels, setCreateLabels] = useState<ProjectLabelSummary[]>([]);
   const [createAttachments, setCreateAttachments] = useState<PendingImageAttachment[]>([]);
   const [createFiles, setCreateFiles] = useState<File[]>([]);
+  const [createProjectContext, setCreateProjectContext] = useState<{ name: string; versionName: string } | null>(null);
   const [createDraft, setCreateDraft] = useState({
     workspaceId: '',
     projectId: '',
@@ -153,9 +155,32 @@ export function BugsPage() {
           failedAttachmentCount += 1;
         }
       }
+      let aiAssistFailed = false;
+      if (createWithAi) {
+        try {
+          const draft = await api.assistBug({
+            description: createDraft.description.trim(),
+            attachmentNames: createFiles.map(file => file.name),
+          });
+          await api.updateBug(createdBug.id, {
+            title: draft.title,
+            description: draft.description,
+            expectedBehavior: draft.expectedBehavior || undefined,
+            actualBehavior: draft.actualBehavior || undefined,
+            reproductionSteps: draft.reproductionSteps,
+            severity: draft.severity,
+            priority: draft.priority,
+          });
+        } catch {
+          aiAssistFailed = true;
+        }
+      }
       toast.success('缺陷已创建');
       if (failedAttachmentCount > 0) {
         toast.error(`缺陷已创建，但 ${failedAttachmentCount} 个附件上传失败，可在详情页重试。`);
+      }
+      if (aiAssistFailed) {
+        toast.error('缺陷已创建，但 AI 整理失败，当前描述已保留。');
       }
       setCreateLabels([]);
       setCreateAdvancedOpen(false);
@@ -163,6 +188,8 @@ export function BugsPage() {
       releaseImageAttachmentPreviews(createAttachments);
       setCreateAttachments([]);
       setCreateFiles([]);
+      setCreateWithAi(false);
+      setCreateProjectContext(null);
       setCreateDraft({
         workspaceId: '',
         projectId: '',
@@ -180,37 +207,6 @@ export function BugsPage() {
       toast.error(error instanceof Error ? error.message : '创建缺陷失败');
     } finally {
       setCreateSubmitting(false);
-    }
-  }
-
-  async function assistBugDraft() {
-    const description = createDraft.description.trim();
-    if (!description) {
-      toast.error('请先描述一下遇到的问题');
-      return;
-    }
-    setBugAssistLoading(true);
-    try {
-      const draft = await api.assistBug({
-        description,
-        attachmentNames: createFiles.map(file => file.name),
-      });
-      setCreateDraft(current => ({
-        ...current,
-        title: draft.title,
-        description: draft.description,
-        expectedBehavior: draft.expectedBehavior,
-        actualBehavior: draft.actualBehavior,
-        reproductionSteps: draft.reproductionSteps.join('\n'),
-        severity: draft.severity,
-        priority: draft.priority,
-      }));
-      setCreateAdvancedOpen(true);
-      toast.success('测试专家已整理 Bug 草稿，请确认后创建');
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'AI 整理 Bug 失败');
-    } finally {
-      setBugAssistLoading(false);
     }
   }
 
@@ -239,6 +235,7 @@ export function BugsPage() {
             if (scopedProjectId) {
               void api.getProject(scopedProjectId).then(project => {
                 setCreateLabels([]);
+                setCreateProjectContext({ name: project.name, versionName: project.currentVersion?.name ?? '未设置当前版本' });
                 setCreateDraft(current => ({ ...current, projectId: project.id, versionId: project.currentVersionId ?? '', workspaceId: project.workspace.id }));
                 setCreateModalOpen(true);
               }).catch(error => toast.error(error instanceof Error ? error.message : '加载项目失败'));
@@ -254,6 +251,8 @@ export function BugsPage() {
             setCreateAttachments([]);
             setCreateFiles([]);
             setCreateAdvancedOpen(false);
+            setCreateWithAi(false);
+            setCreateProjectContext(null);
           }
           setCreateModalOpen(open);
         }}
@@ -264,6 +263,10 @@ export function BugsPage() {
             <DialogDescription>先描述遇到的问题即可创建，标题会在未填写时根据描述自动生成。需要时再补充复现和处理信息。</DialogDescription>
           </DialogHeader>
           <form className="flex flex-col gap-4" onSubmit={(event) => void handleCreateBug(event)}>
+            {createProjectContext ? <div className="grid gap-3 rounded-md border border-border bg-muted/30 p-3 text-sm sm:grid-cols-2">
+              <div><div className="text-xs text-muted-foreground">项目</div><div className="mt-1 font-medium">{createProjectContext.name}</div></div>
+              <div><div className="text-xs text-muted-foreground">当前版本</div><div className="mt-1 font-medium">{createProjectContext.versionName}</div></div>
+            </div> : null}
             {!scopedProjectId ? <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <label className="text-sm font-semibold text-foreground">工作区</label>
@@ -279,20 +282,24 @@ export function BugsPage() {
             </div> : null}
             <div className="flex flex-col gap-2">
               <label className="text-sm font-semibold text-foreground" htmlFor="bug-create-description">问题描述</label>
-              <Textarea
+              <RichTextEditor
                 id="bug-create-description"
                 autoFocus
-                rows={5}
                 placeholder="例如：移动端提交订单后页面一直转圈，刷新后订单其实已经创建成功。"
                 value={createDraft.description}
                 onChange={(event) => setCreateDraft((current) => ({ ...current, description: event.target.value }))}
               />
-              <UiButton type="button" variant="outline" className="self-start" disabled={bugAssistLoading || createSubmitting || !createDraft.description.trim()} onClick={() => void assistBugDraft()}>
-                {bugAssistLoading ? '测试专家整理中...' : '让测试专家整理'}
-              </UiButton>
             </div>
+            <div className="space-y-2 rounded-md border border-border p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div><div className="text-sm font-semibold">附件</div><div className="text-xs text-muted-foreground">日志、视频和其他复现材料直接添加，创建后自动上传。</div></div>
+                <label className="cursor-pointer text-sm text-primary hover:underline"><input type="file" multiple className="hidden" disabled={createSubmitting} onChange={(event) => { const files = Array.from(event.target.files ?? []); if (files.length) setCreateFiles(current => [...current, ...files]); event.target.value = ''; }} />添加附件</label>
+              </div>
+              {createFiles.length ? <div className="space-y-2 rounded-md bg-muted/30 p-2">{createFiles.map((file, index) => <div key={`${file.name}-${file.size}-${file.lastModified}-${index}`} className="flex items-center gap-3 text-sm"><span className="min-w-0 flex-1 truncate">{file.name}</span><span className="shrink-0 text-xs text-muted-foreground">{Math.max(1, Math.ceil(file.size / 1024))} KB</span><button type="button" className="text-xs text-destructive hover:underline" disabled={createSubmitting} onClick={() => setCreateFiles(current => current.filter((_, itemIndex) => itemIndex !== index))}>移除</button></div>)}</div> : null}
+            </div>
+            <label className="flex items-start gap-3 rounded-md border border-border p-3 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary" checked={createWithAi} disabled={createSubmitting} onChange={(event) => setCreateWithAi(event.target.checked)} /><span><span className="block font-medium">AI 整理</span><span className="mt-1 block text-xs text-muted-foreground">创建后由测试专家整理标题、现象、预期行为、实际行为、复现步骤和优先级。</span></span></label>
             <button type="button" className="self-start text-sm font-medium text-primary hover:underline" onClick={() => setCreateAdvancedOpen(current => !current)}>
-              {createAdvancedOpen ? '收起补充信息' : '补充标题、严重级别、复现步骤、标签和截图'}
+              {createAdvancedOpen ? '收起补充信息' : '补充严重级别、标签和截图'}
             </button>
             {createAdvancedOpen ? <div className="space-y-4 rounded-md border border-border bg-muted/30 p-4">
               <div className="flex flex-col gap-2">
@@ -377,37 +384,6 @@ export function BugsPage() {
                 onError={(message) => toast.error(message)}
                 disabled={createSubmitting}
               />
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-3">
-                  <label className="text-sm font-semibold" htmlFor="bug-create-files">附件（可选）</label>
-                  <label className="cursor-pointer text-sm text-primary hover:underline">
-                    <input
-                      id="bug-create-files"
-                      type="file"
-                      multiple
-                      className="hidden"
-                      disabled={createSubmitting}
-                      onChange={(event) => {
-                        const files = Array.from(event.target.files ?? []);
-                        if (files.length) setCreateFiles(current => [...current, ...files]);
-                        event.target.value = '';
-                      }}
-                    />
-                    添加附件
-                  </label>
-                </div>
-                {createFiles.length === 0 ? <p className="text-xs text-muted-foreground">可添加日志、视频或其他复现材料，创建后会自动上传。</p> : (
-                  <div className="space-y-2 rounded-md border border-border bg-background p-3">
-                    {createFiles.map((file, index) => (
-                      <div key={`${file.name}-${file.size}-${file.lastModified}-${index}`} className="flex items-center gap-3 text-sm">
-                        <span className="min-w-0 flex-1 truncate">{file.name}</span>
-                        <span className="shrink-0 text-xs text-muted-foreground">{Math.max(1, Math.ceil(file.size / 1024))} KB</span>
-                        <button type="button" className="shrink-0 text-xs text-destructive hover:underline" disabled={createSubmitting} onClick={() => setCreateFiles(current => current.filter((_, itemIndex) => itemIndex !== index))}>移除</button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
             </div> : null}
             <DialogFooter>
               <UiButton type="submit" disabled={createSubmitting}>
