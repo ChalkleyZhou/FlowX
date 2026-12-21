@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { ArtifactStorageProvider, StoredArtifactInfo } from './artifact-storage.provider';
 
@@ -46,6 +46,10 @@ export class LocalArtifactStorageProvider implements ArtifactStorageProvider {
   async stat(storageKey: string): Promise<{ byteSize: number }> {
     const file = await stat(this.resolvePath(storageKey));
     return { byteSize: file.size };
+  }
+
+  async remove(storageKey: string): Promise<void> {
+    await rm(this.resolvePath(storageKey), { force: true });
   }
 
   private resolveNamespaceRoot(namespace: string): string {

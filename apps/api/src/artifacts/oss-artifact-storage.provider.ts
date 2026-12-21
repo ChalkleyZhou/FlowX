@@ -3,7 +3,7 @@ import OSS from 'ali-oss';
 import { createHash } from 'node:crypto';
 import type { ArtifactStorageProvider, StoredArtifactInfo } from './artifact-storage.provider';
 
-type OssClient = Pick<OSS, 'put' | 'get' | 'head'>;
+type OssClient = Pick<OSS, 'put' | 'get' | 'head'> & Partial<Pick<OSS, 'delete'>>;
 
 export type OssArtifactStorageOptions = {
   region?: string;
@@ -85,6 +85,15 @@ export class OssArtifactStorageProvider implements ArtifactStorageProvider {
       return { byteSize };
     } catch {
       throw new Error('OSS object storage stat failed.');
+    }
+  }
+
+  async remove(storageKey: string): Promise<void> {
+    if (!this.client.delete) return;
+    try {
+      await this.client.delete(this.toObjectKey(storageKey));
+    } catch {
+      throw new Error('OSS object storage delete failed.');
     }
   }
 

@@ -7,6 +7,22 @@ export interface RequirementRecord {
   acceptanceCriteria: string;
 }
 
+export interface GenerateBugReportInput {
+  description: string;
+  attachmentNames?: string[];
+}
+
+export interface BugReportDraft {
+  title: string;
+  description: string;
+  expectedBehavior: string;
+  actualBehavior: string;
+  reproductionSteps: string[];
+  severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+  reasoning: string;
+}
+
 export interface RepositoryContext {
   id: string;
   name: string;

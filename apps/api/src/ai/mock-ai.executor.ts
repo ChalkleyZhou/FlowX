@@ -19,6 +19,8 @@ import {
   DailyCodeReviewUnitOutput,
   SpecPlanOutput,
   TestDesignGenerationOutput,
+  BugReportDraft,
+  GenerateBugReportInput,
 } from '../common/types';
 import { AIExecutor, type AIInvocationContext } from './ai-executor';
 import { CodexAiExecutor } from './codex-ai.executor';
@@ -312,6 +314,20 @@ footer { padding: 20px 40px 40px; color: #64748b; font-size: 13px; }
         coverageKeys: ['smoke'],
       }],
       uncoveredItems: [],
+    };
+  }
+
+  async generateBugReport(input: GenerateBugReportInput): Promise<BugReportDraft> {
+    const firstLine = input.description.trim().split(/\r?\n/)[0]?.trim() || '未命名缺陷';
+    return {
+      title: firstLine.slice(0, 200),
+      description: input.description.trim(),
+      expectedBehavior: '',
+      actualBehavior: input.description.trim(),
+      reproductionSteps: [],
+      severity: 'MEDIUM',
+      priority: 'MEDIUM',
+      reasoning: 'Mock AI executor generated a minimal draft.',
     };
   }
 

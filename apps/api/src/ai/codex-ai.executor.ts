@@ -26,6 +26,8 @@ import {
   DailyCodeReviewUnitOutput,
   SpecPlanOutput,
   TestDesignGenerationOutput,
+  BugReportDraft,
+  GenerateBugReportInput,
 } from '../common/types';
 import { assertDesignSpecOutput, assertStrictGenerateDesignOutput } from './design-output-validate';
 import { brainstormPrompt } from '../prompts/brainstorm.prompt';
@@ -301,6 +303,20 @@ ${workspaceSection}
     );
     this.assertTestDesignOutput(parsed);
     return parsed;
+  }
+
+  async generateBugReport(
+    input: GenerateBugReportInput,
+    context?: AIInvocationContext,
+  ): Promise<BugReportDraft> {
+    const prompt = `你是测试专家 Agent。请把用户提供的缺陷描述整理成可确认的 Bug 草稿。只返回符合 JSON Schema 的 JSON，不要输出 Markdown。\n\n规则：保留事实，不要编造未提供的环境或步骤。无法判断的字段使用空字符串、空数组或 MEDIUM。severity 和 priority 必须从 schema 枚举中选择。\n\n问题描述：\n${input.description}\n\n附件名称：\n${(input.attachmentNames ?? []).join('\n') || '无'}`;
+    return this.runJsonStage<BugReportDraft>(
+      'bug-report.output.schema.json',
+      prompt,
+      'bug report draft',
+      [],
+      context,
+    );
   }
 
   async executeTask(input: ExecuteTaskInput, context?: AIInvocationContext): Promise<ExecuteTaskOutput> {

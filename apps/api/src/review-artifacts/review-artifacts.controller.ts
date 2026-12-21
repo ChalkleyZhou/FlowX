@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, Param, Patch, Post, Query, Req, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Param, Patch, Post, Put, Query, Req, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ConvertToBugDto } from './dto/convert-to-bug.dto';
 import { CreateBugDto } from './dto/create-bug.dto';
@@ -8,6 +8,8 @@ import { UpdateBugDto } from './dto/update-bug.dto';
 import { UpdateBugStatusDto } from './dto/update-bug-status.dto';
 import { CreateWorkItemCommentDto } from './dto/create-work-item-comment.dto';
 import { UpdateWorkItemCommentDto } from './dto/update-work-item-comment.dto';
+import { CreateBugAttachmentUploadDto } from './dto/create-bug-attachment-upload.dto';
+import { AssistBugDto } from './dto/assist-bug.dto';
 import { UpdateReviewFindingDto } from './dto/update-review-finding.dto';
 import { ReviewArtifactsService } from './review-artifacts.service';
 
@@ -64,6 +66,16 @@ export class ReviewArtifactsController {
     @Req() request: { user?: { id?: string } },
   ) {
     return this.reviewArtifactsService.createBug(dto, request.user?.id ?? null);
+  }
+
+  @Post('bugs/assist')
+  assistBug(@Body() dto: AssistBugDto, @Req() request: { authSession?: { user?: { id?: string; displayName?: string }; organization?: { id?: string | null } | null } }) {
+    return this.reviewArtifactsService.assistBug(
+      dto,
+      request.authSession?.organization?.id ?? null,
+      request.authSession?.user?.id ?? null,
+      request.authSession?.user?.displayName ?? null,
+    );
   }
 
   @Post('bugs/:id/fix-workflow')
@@ -130,6 +142,31 @@ export class ReviewArtifactsController {
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 20 * 1024 * 1024, files: 1 } }))
   uploadBugAttachment(@Param('id') id: string, @UploadedFile() file: { buffer: Buffer; originalname: string; mimetype: string; size: number } | undefined, @Req() request: { user?: { id?: string } }) {
     return this.reviewArtifactsService.uploadBugAttachment(id, file, request.user?.id ?? null);
+  }
+
+  @Post('bugs/:id/attachments/uploads')
+  createBugAttachmentUpload(@Param('id') id: string, @Body() dto: CreateBugAttachmentUploadDto, @Req() request: { user?: { id?: string } }) {
+    return this.reviewArtifactsService.createBugAttachmentUpload(id, dto, request.user?.id ?? null);
+  }
+
+  @Put('bugs/:id/attachments/uploads/:uploadId/chunks/:chunkIndex')
+  uploadBugAttachmentChunk(
+    @Param('id') id: string,
+    @Param('uploadId') uploadId: string,
+    @Param('chunkIndex') chunkIndex: string,
+    @Req() request: { user?: { id?: string }; rawBody?: Buffer; body?: unknown },
+  ) {
+    const content = Buffer.isBuffer(request.rawBody)
+      ? request.rawBody
+      : Buffer.isBuffer(request.body)
+        ? request.body
+        : undefined;
+    return this.reviewArtifactsService.uploadBugAttachmentChunk(id, uploadId, chunkIndex, content, request.user?.id ?? null);
+  }
+
+  @Post('bugs/:id/attachments/uploads/:uploadId/complete')
+  completeBugAttachmentUpload(@Param('id') id: string, @Param('uploadId') uploadId: string, @Req() request: { user?: { id?: string } }) {
+    return this.reviewArtifactsService.completeBugAttachmentUpload(id, uploadId, request.user?.id ?? null);
   }
 
   @Get('bugs/:id/attachments/:attachmentId')

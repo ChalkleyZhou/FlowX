@@ -30,6 +30,7 @@ import {
   SelectValue,
 } from '../components/ui/select';
 import { Textarea } from '../components/ui/textarea';
+import { useConfirm } from '../components/ConfirmDialog';
 import {
   Dialog,
   DialogContent,
@@ -91,6 +92,7 @@ export function BugDetailPage() {
     resolution: '',
   });
   const toast = useToast();
+  const confirm = useConfirm();
 
   const repositories = useListPage(query => api.getWorkspaceRepositories(bug!.workspace!.id,query), {workspaceId:bug?.workspace?.id}, {enabled:fixModalOpen && Boolean(bug?.workspace?.id),pageKey:'fixRepositoriesPage'});
   const availableRepositories = repositories.items;
@@ -189,6 +191,22 @@ export function BugDetailPage() {
       URL.revokeObjectURL(url);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : '附件下载失败');
+    }
+  }
+
+  async function deleteAttachment(attachment: WorkItemAttachment) {
+    const confirmed = await confirm({
+      description: `确认删除附件“${attachment.fileName}”吗？删除后不可恢复。`,
+      confirmLabel: '删除附件',
+      destructive: true,
+    });
+    if (!confirmed || !bugId) return;
+    try {
+      await api.deleteBugAttachment(bugId, attachment.id);
+      setAttachments(current => current.filter(item => item.id !== attachment.id));
+      toast.success('附件已删除');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '删除附件失败');
     }
   }
 
@@ -555,7 +573,7 @@ export function BugDetailPage() {
 
           <div className="flex flex-col gap-[18px]">
             <Card className="rounded-md border border-border bg-card">
-              <CardHeader className="pb-4"><SectionHeader eyebrow="Collaboration" title="评论与附件" /></CardHeader>
+              <CardHeader className="pb-4"><SectionHeader eyebrow="Collaboration" title="评论" /></CardHeader>
               <CardContent className="space-y-5 p-5 pt-0">
                 <div className="space-y-3">
                   {comments.length === 0 ? <p className="text-sm text-muted-foreground">还没有评论。</p> : comments.map(comment => (
@@ -570,8 +588,8 @@ export function BugDetailPage() {
                   <UiButton type="submit" size="sm" disabled={commentSubmitting || !commentDraft.trim()}>{commentSubmitting ? '发送中...' : '发表评论'}</UiButton>
                 </form>
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between"><span className="text-sm font-semibold">文件附件</span><label className="cursor-pointer text-sm text-primary hover:underline"><input type="file" className="hidden" disabled={attachmentUploading} onChange={(event) => void uploadAttachment(event)} />{attachmentUploading ? '上传中...' : '上传文件'}</label></div>
-                  {attachments.length === 0 ? <p className="text-sm text-muted-foreground">还没有文件附件。</p> : attachments.map(attachment => <button type="button" key={attachment.id} className="flex w-full items-center justify-between gap-3 rounded border border-border px-3 py-2 text-left text-sm hover:bg-muted" onClick={() => void downloadAttachment(attachment)}><span className="truncate">{attachment.fileName}</span><span className="shrink-0 text-xs text-muted-foreground">{Math.ceil(attachment.sizeBytes / 1024)} KB</span></button>)}
+                  <div className="flex items-center justify-between"><span className="text-sm font-semibold">缺陷附件</span><label className="cursor-pointer text-sm text-primary hover:underline"><input type="file" className="hidden" disabled={attachmentUploading} onChange={(event) => void uploadAttachment(event)} />{attachmentUploading ? '上传中...' : '上传文件'}</label></div>
+                  {attachments.length === 0 ? <p className="text-sm text-muted-foreground">还没有文件附件。</p> : attachments.map(attachment => <div key={attachment.id} className="flex items-center gap-2 rounded border border-border px-3 py-2 text-sm"><button type="button" className="min-w-0 flex-1 truncate text-left hover:underline" onClick={() => void downloadAttachment(attachment)}>{attachment.fileName}</button><span className="shrink-0 text-xs text-muted-foreground">{Math.ceil(attachment.sizeBytes / 1024)} KB</span><UiButton type="button" variant="ghost" size="sm" onClick={() => void deleteAttachment(attachment)}>删除</UiButton></div>)}
                 </div>
               </CardContent>
             </Card>

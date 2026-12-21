@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "description", "expectedBehavior", "actualBehavior", "reproductionSteps", "severity", "priority", "reasoning"],
+  "properties": {
+    "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "description": { "type": "string", "minLength": 1, "maxLength": 10000 },
+    "expectedBehavior": { "type": "string", "maxLength": 5000 },
+    "actualBehavior": { "type": "string", "maxLength": 5000 },
+    "reproductionSteps": { "type": "array", "items": { "type": "string", "maxLength": 1000 }, "maxItems": 30 },
+    "severity": { "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+    "priority": { "enum": ["LOW", "MEDIUM", "HIGH", "URGENT"] },
+    "reasoning": { "type": "string", "maxLength": 2000 }
+  }
+}

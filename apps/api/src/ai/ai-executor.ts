@@ -17,6 +17,8 @@ import {
   DailyCodeReviewUnitOutput,
   SpecPlanOutput,
   TestDesignGenerationOutput,
+  BugReportDraft,
+  GenerateBugReportInput,
 } from '../common/types';
 
 export const AI_EXECUTOR = Symbol('AI_EXECUTOR');
@@ -55,6 +57,7 @@ export interface AIExecutor {
     input: GenerateTestDesignInput,
     context?: AIInvocationContext,
   ): Promise<TestDesignGenerationOutput>;
+  generateBugReport(input: GenerateBugReportInput, context?: AIInvocationContext): Promise<BugReportDraft>;
   executeTask(input: ExecuteTaskInput, context?: AIInvocationContext): Promise<ExecuteTaskOutput>;
   reviewCode(input: ReviewCodeInput, context?: AIInvocationContext): Promise<ReviewCodeOutput>;
   reviewDailyChanges(

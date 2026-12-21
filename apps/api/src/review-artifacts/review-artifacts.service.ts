@@ -1,7 +1,10 @@
 import { assertProjectLabelIds, labelFilterWhere, labelIdsInput, replaceWorkItemLabels, withProjectLabels, workItemLabelsInclude } from '../projects/project-labels.service';
 import { parsePagination, pageResult, type PaginationQuery } from '../common/pagination';
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { PrismaService } from '../prisma/prisma.service';
 import { WorkflowService } from '../workflow/workflow.service';
 import {
@@ -18,9 +21,25 @@ import { UpdateIssueDto } from './dto/update-issue.dto';
 import { UpdateReviewFindingDto } from './dto/update-review-finding.dto';
 import { reserveWorkItemDisplayCode } from '../work-items/work-item-identifier.service';
 import { FileStorageService } from '../artifacts/file-storage.service';
-import { randomUUID } from 'node:crypto';
+import { AI_EXECUTOR_REGISTRY, type AIExecutorRegistry } from '../ai/ai-executor';
+import { AiInvocationContextService } from '../ai/ai-invocation-context.service';
+import type { CreateBugAttachmentUploadDto } from './dto/create-bug-attachment-upload.dto';
+import type { AssistBugDto } from './dto/assist-bug.dto';
 
 type FindingType = 'ISSUE' | 'BUG' | 'MISSING_TEST' | 'SUGGESTION';
+
+const MAX_BUG_ATTACHMENT_BYTES = 100 * 1024 * 1024;
+const BUG_ATTACHMENT_CHUNK_BYTES = 5 * 1024 * 1024;
+
+type BugAttachmentUploadMetadata = {
+  bugId: string;
+  userId: string | null;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  totalChunks: number;
+  createdAt: string;
+};
 
 @Injectable()
 export class ReviewArtifactsService {
@@ -28,7 +47,27 @@ export class ReviewArtifactsService {
     private readonly prisma: PrismaService,
     private readonly workflowService: WorkflowService,
     @Optional() private readonly fileStorage?: FileStorageService,
+    @Optional() @Inject(AI_EXECUTOR_REGISTRY) private readonly aiExecutorRegistry?: AIExecutorRegistry,
+    @Optional() private readonly aiInvocationContextService?: AiInvocationContextService,
   ) {}
+
+  async assistBug(dto: AssistBugDto, organizationId: string | null, userId: string | null, displayName: string | null) {
+    if (!this.aiExecutorRegistry || !this.aiInvocationContextService) {
+      throw new BadRequestException('当前服务未启用 AI 执行器。');
+    }
+    const description = dto.description.trim();
+    if (!description) throw new BadRequestException('请先描述遇到的问题。');
+    const provider = await this.aiInvocationContextService.resolveOnlineProvider(organizationId, dto.aiProvider);
+    const context = await this.aiInvocationContextService.resolveInvocationContext(provider, {
+      flowxUserId: userId ?? 'system',
+      displayName: displayName ?? 'FlowX',
+      flowxOrganizationId: organizationId,
+    });
+    return this.aiExecutorRegistry.get(provider).generateBugReport({
+      description,
+      attachmentNames: dto.attachmentNames,
+    }, context);
+  }
 
   async getWorkflowRunReviewFindingsPage(workflowRunId: string, query: PaginationQuery = {}) {
     const paging = parsePagination(query);
@@ -551,6 +590,95 @@ export class ReviewArtifactsService {
     });
   }
 
+  async createBugAttachmentUpload(id: string, dto: CreateBugAttachmentUploadDto, userId: string | null) {
+    await this.getBug(id);
+    if (!Number.isInteger(dto.sizeBytes) || dto.sizeBytes < 1 || dto.sizeBytes > MAX_BUG_ATTACHMENT_BYTES) {
+      throw new BadRequestException('附件大小必须在 1B 到 100MB 之间。');
+    }
+    const fileName = this.normalizeAttachmentFileName(dto.fileName);
+    const uploadId = randomUUID();
+    const totalChunks = Math.ceil(dto.sizeBytes / BUG_ATTACHMENT_CHUNK_BYTES);
+    const metadata: BugAttachmentUploadMetadata = {
+      bugId: id,
+      userId,
+      fileName,
+      contentType: dto.contentType?.trim() || 'application/octet-stream',
+      sizeBytes: dto.sizeBytes,
+      totalChunks,
+      createdAt: new Date().toISOString(),
+    };
+    const directory = this.bugAttachmentUploadDirectory(uploadId);
+    await mkdir(directory, { recursive: true });
+    await writeFile(this.bugAttachmentUploadMetadataPath(uploadId), JSON.stringify(metadata), 'utf8');
+    return { uploadId, chunkSize: BUG_ATTACHMENT_CHUNK_BYTES, totalChunks };
+  }
+
+  async uploadBugAttachmentChunk(id: string, uploadId: string, chunkIndexValue: string, content: Buffer | undefined, userId: string | null) {
+    const metadata = await this.readBugAttachmentUpload(uploadId, id, userId);
+    const chunkIndex = Number(chunkIndexValue);
+    if (!Number.isInteger(chunkIndex) || chunkIndex < 0 || chunkIndex >= metadata.totalChunks) {
+      throw new BadRequestException('附件分片序号无效。');
+    }
+    if (!content?.length) throw new BadRequestException('附件分片不能为空。');
+    const expectedSize = chunkIndex === metadata.totalChunks - 1
+      ? metadata.sizeBytes - chunkIndex * BUG_ATTACHMENT_CHUNK_BYTES
+      : BUG_ATTACHMENT_CHUNK_BYTES;
+    if (content.byteLength !== expectedSize) {
+      throw new BadRequestException('附件分片大小不符合预期。');
+    }
+    await writeFile(this.bugAttachmentChunkPath(uploadId, chunkIndex), content);
+    return { uploadId, chunkIndex, receivedBytes: content.byteLength };
+  }
+
+  async completeBugAttachmentUpload(id: string, uploadId: string, userId: string | null) {
+    const metadata = await this.readBugAttachmentUpload(uploadId, id, userId);
+    const chunks: Buffer[] = [];
+    try {
+      for (let index = 0; index < metadata.totalChunks; index += 1) {
+        const chunk = await readFile(this.bugAttachmentChunkPath(uploadId, index));
+        const expectedSize = index === metadata.totalChunks - 1
+          ? metadata.sizeBytes - index * BUG_ATTACHMENT_CHUNK_BYTES
+          : BUG_ATTACHMENT_CHUNK_BYTES;
+        if (chunk.byteLength !== expectedSize) throw new BadRequestException('附件分片大小不符合预期。');
+        chunks.push(chunk);
+      }
+    } catch (error) {
+      if (error instanceof BadRequestException) throw error;
+      throw new BadRequestException('附件尚未上传完整，请重试缺失分片。');
+    }
+
+    const content = Buffer.concat(chunks);
+    const sha256 = createHash('sha256').update(content).digest('hex');
+    const provider = this.fileStorage?.defaultProviderName;
+    if (!provider) throw new BadRequestException('文件存储服务不可用。');
+    const storageKey = `managed/work-items/${id}/attachments/${randomUUID()}`;
+    let stored: { storageKey: string; byteSize: number; sha256: string } | null = null;
+    try {
+      stored = await this.fileStorage.write(provider, storageKey, content);
+      const attachment = await this.prisma.workItemAttachment.create({
+        data: {
+          workItemId: id,
+          fileName: metadata.fileName,
+          contentType: metadata.contentType,
+          sizeBytes: stored.byteSize,
+          storageProvider: provider,
+          storageKey: stored.storageKey,
+          sha256: stored.sha256 || sha256,
+          category: metadata.contentType.startsWith('image/') ? 'SCREENSHOT' : 'FILE',
+          createdByUserId: userId,
+        },
+      });
+      return attachment;
+    } catch (error) {
+      if (stored) {
+        try { await this.fileStorage.remove(provider, stored.storageKey); } catch { /* best effort cleanup */ }
+      }
+      throw error;
+    } finally {
+      await rm(this.bugAttachmentUploadDirectory(uploadId), { recursive: true, force: true });
+    }
+  }
+
   async getBugAttachmentFile(id: string, attachmentId: string) {
     const attachment = await this.prisma.workItemAttachment.findFirst({ where: { id: attachmentId, workItemId: id } });
     if (!attachment) throw new NotFoundException('附件不存在。');
@@ -565,8 +693,46 @@ export class ReviewArtifactsService {
   async deleteBugAttachment(id: string, attachmentId: string) {
     const attachment = await this.prisma.workItemAttachment.findFirst({ where: { id: attachmentId, workItemId: id } });
     if (!attachment) throw new NotFoundException('附件不存在。');
+    if (this.fileStorage) {
+      try { await this.fileStorage.remove(attachment.storageProvider, attachment.storageKey); } catch { /* database record still needs removal */ }
+    }
     await this.prisma.workItemAttachment.delete({ where: { id: attachmentId } });
     return { ok: true };
+  }
+
+  private normalizeAttachmentFileName(value: string) {
+    const fileName = value.trim().replace(/[\\/\r\n]/g, '_').slice(0, 200);
+    if (!fileName) throw new BadRequestException('文件名不能为空。');
+    return fileName;
+  }
+
+  private bugAttachmentUploadRoot() {
+    return process.env.FLOWX_BUG_ATTACHMENT_UPLOAD_ROOT?.trim()
+      || join(process.cwd(), '.flowx-data', 'bug-attachment-uploads');
+  }
+
+  private bugAttachmentUploadDirectory(uploadId: string) {
+    if (!/^[0-9a-f-]{36}$/i.test(uploadId)) throw new BadRequestException('附件上传会话无效。');
+    return join(this.bugAttachmentUploadRoot(), uploadId);
+  }
+
+  private bugAttachmentUploadMetadataPath(uploadId: string) {
+    return join(this.bugAttachmentUploadDirectory(uploadId), 'metadata.json');
+  }
+
+  private bugAttachmentChunkPath(uploadId: string, index: number) {
+    return join(this.bugAttachmentUploadDirectory(uploadId), `chunk-${index}.part`);
+  }
+
+  private async readBugAttachmentUpload(uploadId: string, bugId: string, userId: string | null) {
+    let metadata: BugAttachmentUploadMetadata;
+    try {
+      metadata = JSON.parse(await readFile(this.bugAttachmentUploadMetadataPath(uploadId), 'utf8')) as BugAttachmentUploadMetadata;
+    } catch {
+      throw new NotFoundException('附件上传会话不存在或已过期。');
+    }
+    if (metadata.bugId !== bugId || metadata.userId !== userId) throw new ForbiddenException('无权操作该附件上传会话。');
+    return metadata;
   }
 
   private async getFindingOrThrow(id: string) {

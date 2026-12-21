@@ -13,4 +13,5 @@ export interface ArtifactStorageProvider {
   write(storageKey: string, content: Buffer): Promise<StoredArtifactInfo>;
   read(storageKey: string): Promise<Buffer>;
   stat(storageKey: string): Promise<{ byteSize: number }>;
+  remove?(storageKey: string): Promise<void>;
 }

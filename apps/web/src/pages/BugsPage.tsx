@@ -62,9 +62,12 @@ export function BugsPage() {
   const scopedProjectId = useScopedProjectId();
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [createSubmitting, setCreateSubmitting] = useState(false);
+  const [bugAssistLoading, setBugAssistLoading] = useState(false);
+  const [createAdvancedOpen, setCreateAdvancedOpen] = useState(false);
   const [statusUpdatingId, setStatusUpdatingId] = useState<string | null>(null);
   const [createLabels, setCreateLabels] = useState<ProjectLabelSummary[]>([]);
   const [createAttachments, setCreateAttachments] = useState<PendingImageAttachment[]>([]);
+  const [createFiles, setCreateFiles] = useState<File[]>([]);
   const [createDraft, setCreateDraft] = useState({
     workspaceId: '',
     projectId: '',
@@ -116,18 +119,20 @@ export function BugsPage() {
 
   async function handleCreateBug(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!createDraft.workspaceId || !createDraft.title.trim() || !createDraft.description.trim()) {
-      toast.error('请填写工作区、标题和描述');
+    if (!createDraft.workspaceId || !createDraft.description.trim()) {
+      toast.error('请描述一下遇到的问题');
       return;
     }
+    const generatedTitle = createDraft.description.trim().split(/\r?\n/)[0].trim().slice(0, 80);
+    const title = createDraft.title.trim() || generatedTitle || '未命名缺陷';
     setCreateSubmitting(true);
     try {
-      await api.createBug({
+      const createdBug = await api.createBug({
         labelIds: createLabels.map(label => label.id),
         workspaceId: createDraft.workspaceId,
         projectId: createDraft.projectId || undefined,
         versionId: createDraft.versionId || undefined,
-        title: createDraft.title.trim(),
+        title,
         description: createDraft.description.trim(),
         severity: createDraft.severity,
         priority: createDraft.priority,
@@ -140,11 +145,24 @@ export function BugsPage() {
         screenshots:
           createAttachments.length > 0 ? toImageAttachmentPayload(createAttachments) : undefined,
       });
+      let failedAttachmentCount = 0;
+      for (const file of createFiles) {
+        try {
+          await api.uploadBugAttachment(createdBug.id, file);
+        } catch {
+          failedAttachmentCount += 1;
+        }
+      }
       toast.success('缺陷已创建');
+      if (failedAttachmentCount > 0) {
+        toast.error(`缺陷已创建，但 ${failedAttachmentCount} 个附件上传失败，可在详情页重试。`);
+      }
       setCreateLabels([]);
+      setCreateAdvancedOpen(false);
       setCreateModalOpen(false);
       releaseImageAttachmentPreviews(createAttachments);
       setCreateAttachments([]);
+      setCreateFiles([]);
       setCreateDraft({
         workspaceId: '',
         projectId: '',
@@ -162,6 +180,37 @@ export function BugsPage() {
       toast.error(error instanceof Error ? error.message : '创建缺陷失败');
     } finally {
       setCreateSubmitting(false);
+    }
+  }
+
+  async function assistBugDraft() {
+    const description = createDraft.description.trim();
+    if (!description) {
+      toast.error('请先描述一下遇到的问题');
+      return;
+    }
+    setBugAssistLoading(true);
+    try {
+      const draft = await api.assistBug({
+        description,
+        attachmentNames: createFiles.map(file => file.name),
+      });
+      setCreateDraft(current => ({
+        ...current,
+        title: draft.title,
+        description: draft.description,
+        expectedBehavior: draft.expectedBehavior,
+        actualBehavior: draft.actualBehavior,
+        reproductionSteps: draft.reproductionSteps.join('\n'),
+        severity: draft.severity,
+        priority: draft.priority,
+      }));
+      setCreateAdvancedOpen(true);
+      toast.success('测试专家已整理 Bug 草稿，请确认后创建');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'AI 整理 Bug 失败');
+    } finally {
+      setBugAssistLoading(false);
     }
   }
 
@@ -203,6 +252,8 @@ export function BugsPage() {
           if (!open) {
             releaseImageAttachmentPreviews(createAttachments);
             setCreateAttachments([]);
+            setCreateFiles([]);
+            setCreateAdvancedOpen(false);
           }
           setCreateModalOpen(open);
         }}
@@ -210,10 +261,10 @@ export function BugsPage() {
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>新建缺陷</DialogTitle>
-            <DialogDescription>登记测试发现的缺陷，后续可由研发发起修复工作流。</DialogDescription>
+            <DialogDescription>先描述遇到的问题即可创建，标题会在未填写时根据描述自动生成。需要时再补充复现和处理信息。</DialogDescription>
           </DialogHeader>
           <form className="flex flex-col gap-4" onSubmit={(event) => void handleCreateBug(event)}>
-            <div className="grid gap-4 sm:grid-cols-2">
+            {!scopedProjectId ? <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <label className="text-sm font-semibold text-foreground">工作区</label>
                 <PagedSelect value={createDraft.workspaceId} label="工作区" placeholder="选择工作区" loadPage={api.getWorkspaces}
@@ -225,26 +276,35 @@ export function BugsPage() {
                   disabled={!createDraft.workspaceId} scopeKey={createDraft.workspaceId} loadPage={query => api.getProjects({ ...query, workspaceId: createDraft.workspaceId })}
                   onValueChange={value => setCreateDraft(current => ({ ...current, projectId: value }))} />
               </div>
-            </div>
+            </div> : null}
             <div className="flex flex-col gap-2">
-              <label className="text-sm font-semibold text-foreground">标题</label>
-              <UiInput
-                value={createDraft.title}
-                onChange={(event) => setCreateDraft((current) => ({ ...current, title: event.target.value }))}
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <label className="text-sm font-semibold text-foreground">描述</label>
+              <label className="text-sm font-semibold text-foreground" htmlFor="bug-create-description">问题描述</label>
               <Textarea
-                rows={4}
+                id="bug-create-description"
+                autoFocus
+                rows={5}
+                placeholder="例如：移动端提交订单后页面一直转圈，刷新后订单其实已经创建成功。"
                 value={createDraft.description}
-                onChange={(event) =>
-                  setCreateDraft((current) => ({ ...current, description: event.target.value }))
-                }
+                onChange={(event) => setCreateDraft((current) => ({ ...current, description: event.target.value }))}
               />
+              <UiButton type="button" variant="outline" className="self-start" disabled={bugAssistLoading || createSubmitting || !createDraft.description.trim()} onClick={() => void assistBugDraft()}>
+                {bugAssistLoading ? '测试专家整理中...' : '让测试专家整理'}
+              </UiButton>
             </div>
-            <div className="space-y-2"><label className="text-sm font-semibold">标签（可选）</label><ProjectLabelSelect projectId={createDraft.projectId} value={createLabels} onChange={setCreateLabels} disabled={createSubmitting} /></div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <button type="button" className="self-start text-sm font-medium text-primary hover:underline" onClick={() => setCreateAdvancedOpen(current => !current)}>
+              {createAdvancedOpen ? '收起补充信息' : '补充标题、严重级别、复现步骤、标签和截图'}
+            </button>
+            {createAdvancedOpen ? <div className="space-y-4 rounded-md border border-border bg-muted/30 p-4">
+              <div className="flex flex-col gap-2">
+                <label className="text-sm font-semibold text-foreground" htmlFor="bug-create-title">标题（可选）</label>
+                <UiInput
+                  id="bug-create-title"
+                  placeholder="留空时按问题描述首句自动生成"
+                  value={createDraft.title}
+                  onChange={(event) => setCreateDraft((current) => ({ ...current, title: event.target.value }))}
+                />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <label className="text-sm font-semibold text-foreground">严重级别</label>
                 <Select
@@ -279,8 +339,8 @@ export function BugsPage() {
                   </SelectContent>
                 </Select>
               </div>
-            </div>
-            <div className="flex flex-col gap-2">
+              </div>
+              <div className="flex flex-col gap-2">
               <label className="text-sm font-semibold text-foreground">预期行为（可选）</label>
               <Textarea
                 rows={2}
@@ -289,8 +349,8 @@ export function BugsPage() {
                   setCreateDraft((current) => ({ ...current, expectedBehavior: event.target.value }))
                 }
               />
-            </div>
-            <div className="flex flex-col gap-2">
+              </div>
+              <div className="flex flex-col gap-2">
               <label className="text-sm font-semibold text-foreground">实际行为（可选）</label>
               <Textarea
                 rows={2}
@@ -309,13 +369,46 @@ export function BugsPage() {
                   setCreateDraft((current) => ({ ...current, reproductionSteps: event.target.value }))
                 }
               />
-            </div>
-            <ImageAttachmentPicker
-              attachments={createAttachments}
-              onChange={setCreateAttachments}
-              onError={(message) => toast.error(message)}
-              disabled={createSubmitting}
-            />
+              </div>
+              <div className="space-y-2"><label className="text-sm font-semibold">标签（可选）</label><ProjectLabelSelect projectId={createDraft.projectId} value={createLabels} onChange={setCreateLabels} disabled={createSubmitting} /></div>
+              <ImageAttachmentPicker
+                attachments={createAttachments}
+                onChange={setCreateAttachments}
+                onError={(message) => toast.error(message)}
+                disabled={createSubmitting}
+              />
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <label className="text-sm font-semibold" htmlFor="bug-create-files">附件（可选）</label>
+                  <label className="cursor-pointer text-sm text-primary hover:underline">
+                    <input
+                      id="bug-create-files"
+                      type="file"
+                      multiple
+                      className="hidden"
+                      disabled={createSubmitting}
+                      onChange={(event) => {
+                        const files = Array.from(event.target.files ?? []);
+                        if (files.length) setCreateFiles(current => [...current, ...files]);
+                        event.target.value = '';
+                      }}
+                    />
+                    添加附件
+                  </label>
+                </div>
+                {createFiles.length === 0 ? <p className="text-xs text-muted-foreground">可添加日志、视频或其他复现材料，创建后会自动上传。</p> : (
+                  <div className="space-y-2 rounded-md border border-border bg-background p-3">
+                    {createFiles.map((file, index) => (
+                      <div key={`${file.name}-${file.size}-${file.lastModified}-${index}`} className="flex items-center gap-3 text-sm">
+                        <span className="min-w-0 flex-1 truncate">{file.name}</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">{Math.max(1, Math.ceil(file.size / 1024))} KB</span>
+                        <button type="button" className="shrink-0 text-xs text-destructive hover:underline" disabled={createSubmitting} onClick={() => setCreateFiles(current => current.filter((_, itemIndex) => itemIndex !== index))}>移除</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div> : null}
             <DialogFooter>
               <UiButton type="submit" disabled={createSubmitting}>
                 {createSubmitting ? '创建中...' : '创建缺陷'}

@@ -1426,6 +1426,17 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  assistBug: (payload: { description: string; attachmentNames?: string[]; aiProvider?: 'codex' | 'cursor' }) =>
+    request<{
+      title: string;
+      description: string;
+      expectedBehavior: string;
+      actualBehavior: string;
+      reproductionSteps: string[];
+      severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+      priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+      reasoning: string;
+    }>('/bugs/assist', { method: 'POST', body: JSON.stringify(payload) }),
   startBugFixWorkflow: (
     bugId: string,
     payload?: {
@@ -1478,9 +1489,29 @@ export const api = {
   deleteBugComment: (id: string, commentId: string) =>
     request<{ ok: true }>(`/bugs/${id}/comments/${commentId}`, { method: 'DELETE' }),
   getBugAttachments: (id: string) => request<WorkItemAttachment[]>(`/bugs/${id}/attachments`),
-  uploadBugAttachment: (id: string, file: File) => {
-    const body = new FormData(); body.append('file', file);
-    return request<WorkItemAttachment>(`/bugs/${id}/attachments`, { method: 'POST', body });
+  uploadBugAttachment: async (id: string, file: File) => {
+    const upload = await request<{ uploadId: string; chunkSize: number; totalChunks: number }>(`/bugs/${id}/attachments/uploads`, {
+      method: 'POST',
+      body: JSON.stringify({ fileName: file.name, contentType: file.type || 'application/octet-stream', sizeBytes: file.size }),
+    });
+    const token = getAuthToken();
+    for (let index = 0; index < upload.totalChunks; index += 1) {
+      const start = index * upload.chunkSize;
+      const chunk = file.slice(start, Math.min(start + upload.chunkSize, file.size));
+      const response = await fetch(buildApiUrl(`/bugs/${id}/attachments/uploads/${upload.uploadId}/chunks/${index}`), {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: chunk,
+      });
+      if (!response.ok) {
+        const message = await response.text();
+        throw new ApiError(message || '附件分片上传失败', response.status);
+      }
+    }
+    return request<WorkItemAttachment>(`/bugs/${id}/attachments/uploads/${upload.uploadId}/complete`, { method: 'POST' });
   },
   getBugAttachmentUrl: (bugId: string, attachmentId: string) => buildApiUrl(`/bugs/${bugId}/attachments/${attachmentId}`),
   fetchBugAttachmentContent: async (bugId: string, attachmentId: string) => {

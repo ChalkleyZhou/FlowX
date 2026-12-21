@@ -69,4 +69,9 @@ export class FileStorageService {
   stat(provider: string, storageKey: string): Promise<{ byteSize: number }> {
     return this.providerFor(provider).stat(storageKey);
   }
+
+  async remove(provider: string, storageKey: string): Promise<void> {
+    const remove = this.providerFor(provider).remove;
+    if (remove) await remove.call(this.providerFor(provider), storageKey);
+  }
 }
