@@ -39,6 +39,21 @@ it('缺陷翻页向API请求下一页，并使用服务端项目统计', async (
   expect(container.textContent).toContain('第2页缺陷'); expect(container.textContent).not.toContain('第1页缺陷');
 });
 
+it('每次新建缺陷默认勾选 AI 整理，允许本次取消', async () => {
+  await act(async () => root.render(<MemoryRouter><BugsPage /></MemoryRouter>));
+  const open = [...container.querySelectorAll('button')].find(button => button.textContent === '新建缺陷')!;
+  await act(async () => open.click());
+  const checkbox = document.querySelector<HTMLInputElement>('[role="dialog"] input[type="checkbox"]')!;
+  expect(checkbox.checked).toBe(true);
+  await act(async () => checkbox.click());
+  expect(checkbox.checked).toBe(false);
+
+  const close = [...document.querySelectorAll('[role="dialog"] button')].find(button => button.textContent === 'Close') as HTMLButtonElement;
+  await act(async () => close.click());
+  await act(async () => open.click());
+  expect(document.querySelector<HTMLInputElement>('[role="dialog"] input[type="checkbox"]')?.checked).toBe(true);
+});
+
 it('问题列表恢复URL第二页，空页删除回退最后有效页', async () => {
   vi.mocked(api.getIssues).mockImplementation(async query => ({
     items: [], total: 1, page: query?.page ?? 1, pageSize: 20, totalPages: 1, summary: { total: 1, visible: 1, openCount: 1, inProgressCount: 0 },

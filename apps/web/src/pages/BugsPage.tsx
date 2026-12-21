@@ -63,7 +63,7 @@ export function BugsPage() {
   const scopedProjectId = useScopedProjectId();
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [createSubmitting, setCreateSubmitting] = useState(false);
-  const [createWithAi, setCreateWithAi] = useState(false);
+  const [createWithAi, setCreateWithAi] = useState(true);
   const [createAdvancedOpen, setCreateAdvancedOpen] = useState(false);
   const [statusUpdatingId, setStatusUpdatingId] = useState<string | null>(null);
   const [createLabels, setCreateLabels] = useState<ProjectLabelSummary[]>([]);
@@ -188,7 +188,6 @@ export function BugsPage() {
       releaseImageAttachmentPreviews(createAttachments);
       setCreateAttachments([]);
       setCreateFiles([]);
-      setCreateWithAi(false);
       setCreateProjectContext(null);
       setCreateDraft({
         workspaceId: '',
@@ -232,6 +231,7 @@ export function BugsPage() {
         description="集中管理手动登记与 AI 审查沉淀的缺陷，统一查看严重级别、优先级、来源流程和修复上下文。"
         actions={
           <UiButton onClick={() => {
+            setCreateWithAi(true);
             if (scopedProjectId) {
               void api.getProject(scopedProjectId).then(project => {
                 setCreateLabels([]);
@@ -251,7 +251,6 @@ export function BugsPage() {
             setCreateAttachments([]);
             setCreateFiles([]);
             setCreateAdvancedOpen(false);
-            setCreateWithAi(false);
             setCreateProjectContext(null);
           }
           setCreateModalOpen(open);
