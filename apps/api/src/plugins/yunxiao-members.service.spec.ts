@@ -167,8 +167,8 @@ describe('YunxiaoMembersService', () => {
         sourceUrl: 'https://devops.aliyun.com/projex/project/space-1/bug#openWorkitemIdentifier=bug-open',
       }),
     ]);
-    expect(String(fetchMock.mock.calls[0][0])).toContain('/oapi/v1/projex/organizations/org-1/workitems');
-    expect(String(fetchMock.mock.calls[0][0])).toContain('category=Bug');
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/oapi/v1/projex/organizations/org-1/workitems:search');
+    expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body))).toMatchObject({ category: 'Bug', spaceId: 'space-1' });
   });
 
   it('查询项目 Bug 时按创建时间起点过滤', async () => {
@@ -222,6 +222,6 @@ describe('YunxiaoMembersService', () => {
     });
 
     await expect(createService({ YUNXIAO_PERSONAL_ACCESS_TOKEN: 'token' }).listProjectBugs('org-1', 'space-1', '2026-10-01'))
-      .rejects.toThrow('Personal Token cannot access the work item list API');
+      .rejects.toThrow('work item search API returned an HTML portal page');
   });
 });

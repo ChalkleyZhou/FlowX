@@ -209,73 +209,69 @@ export class YunxiaoMembersService {
     personalAccessToken: string,
   ) {
     const result: YunxiaoBugWorkItem[] = [];
-    let nextToken: string | undefined;
-    do {
-      const paths = [
-        `/oapi/v1/projex/organizations/${encodeURIComponent(organizationId)}/workitems`,
-        `/organization/${encodeURIComponent(organizationId)}/listWorkitems`,
-      ];
-      let page: { rawItems: unknown[]; nextToken: string | undefined } | null = null;
-      for (const path of paths) {
-        const url = new URL(path, this.getApiEndpoint());
-        url.searchParams.set('category', 'Bug');
-        url.searchParams.set('spaceIdentifier', projectId);
-        url.searchParams.set('spaceType', 'Project');
-        url.searchParams.set('searchType', 'LIST');
-        url.searchParams.set('maxResults', '100');
-        if (nextToken) url.searchParams.set('nextToken', nextToken);
-        const response = await fetch(url, {
-          headers: {
-            accept: 'application/json',
-            authorization: `Bearer ${personalAccessToken}`,
-            'x-yunxiao-token': personalAccessToken,
-          },
-        });
-        let body: unknown = null;
-        let responseText = '';
-        try {
-          if (typeof response.text === 'function') {
-            responseText = await response.text();
-            body = this.parseJsonPayload(responseText);
-          } else {
-            body = await response.json();
-          }
-        } catch {
-          body = null;
+    const perPage = 200;
+    for (let page = 1; page <= 50; page += 1) {
+      const url = new URL(
+        `/oapi/v1/projex/organizations/${encodeURIComponent(organizationId)}/workitems:search`,
+        this.getApiEndpoint(),
+      );
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          accept: 'application/json',
+          'content-type': 'application/json',
+          'x-yunxiao-token': personalAccessToken,
+        },
+        body: JSON.stringify({
+          category: 'Bug',
+          orderBy: 'gmtCreate',
+          page,
+          perPage,
+          sort: 'desc',
+          spaceId: projectId,
+          spaceType: 'Project',
+        }),
+      });
+      let body: unknown = null;
+      let responseText = '';
+      try {
+        if (typeof response.text === 'function') {
+          responseText = await response.text();
+          body = this.parseJsonPayload(responseText);
+        } else {
+          body = await response.json();
         }
-        const contentType = response.headers?.get?.('content-type')?.toLocaleLowerCase() ?? '';
-        if (contentType.includes('text/html') || /^\s*<!doctype html/i.test(responseText)) {
-          throw new Error('Yunxiao work item API returned an HTML portal page. Personal Token cannot access the work item list API. Please configure YUNXIAO_ACCESS_KEY_ID and YUNXIAO_ACCESS_KEY_SECRET for Bug import.');
-        }
-        const record = this.asRecord(body);
-        const data = this.asRecord(record?.data);
-        const rawItems = this.extractWorkitems(body, record, data);
-        this.logger.log(JSON.stringify({
-          event: 'YUNXIAO_PROJECT_BUGS_HTTP_RESPONSE',
-          organizationId,
-          projectId,
-          path: url.pathname,
-          status: response.status,
-          payloadKeys: record ? Object.keys(record) : Array.isArray(body) ? ['array'] : [],
-          dataKeys: data ? Object.keys(data) : [],
-          rawItemCount: rawItems.length,
-          responseBodyEmpty: !responseText && !body,
-          responseBodyLength: responseText.length,
-          responseContentType: contentType || null,
-          responseBodyPreview: responseText ? responseText.trim().slice(0, 180).replace(/\s+/g, ' ') : null,
-          sampleItemKeys: rawItems.slice(0, 3).map((item) => item && typeof item === 'object' ? Object.keys(item as Record<string, unknown>) : []),
-        }));
-        if (!response.ok) continue;
-        page = {
-          rawItems,
-          nextToken: this.pickString(record?.nextToken, data?.nextToken) ?? undefined,
-        };
-        if (rawItems.length > 0 || path === paths.at(-1)) break;
+      } catch {
+        body = null;
       }
-      if (!page) throw new Error('Yunxiao work item API request failed.');
-      result.push(...this.normalizeWorkitems(page.rawItems, projectId));
-      nextToken = page.nextToken;
-    } while (nextToken);
+      const contentType = response.headers?.get?.('content-type')?.toLocaleLowerCase() ?? '';
+      if (contentType.includes('text/html') || /^\s*<!doctype html/i.test(responseText)) {
+        throw new Error('Yunxiao work item search API returned an HTML portal page. Check the Personal Token and Yunxiao API endpoint.');
+      }
+      const record = this.asRecord(body);
+      const data = this.asRecord(record?.data);
+      const rawItems = this.extractWorkitems(body, record, data);
+      this.logger.log(JSON.stringify({
+        event: 'YUNXIAO_PROJECT_BUGS_HTTP_RESPONSE',
+        organizationId,
+        projectId,
+        path: url.pathname,
+        status: response.status,
+        payloadKeys: record ? Object.keys(record) : Array.isArray(body) ? ['array'] : [],
+        dataKeys: data ? Object.keys(data) : [],
+        rawItemCount: rawItems.length,
+        responseBodyEmpty: !responseText && !body,
+        responseBodyLength: responseText.length,
+        responseContentType: contentType || null,
+        responseBodyPreview: responseText ? responseText.trim().slice(0, 180).replace(/\s+/g, ' ') : null,
+        sampleItemKeys: rawItems.slice(0, 3).map((item) => item && typeof item === 'object' ? Object.keys(item as Record<string, unknown>) : []),
+      }));
+      if (!response.ok) {
+        throw new Error(`Yunxiao work item search API request failed (${response.status}).`);
+      }
+      result.push(...this.normalizeWorkitems(rawItems, projectId));
+      if (rawItems.length < perPage) break;
+    }
     return result;
   }
 
