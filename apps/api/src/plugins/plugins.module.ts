@@ -10,10 +10,10 @@ import { ExternalIntegrationsService } from './external-integrations.service';
 import { PluginsController } from './plugins.controller';
 import { YunxiaoMembersService } from './yunxiao-members.service';
 import { WorkItemsModule } from '../work-items/work-items.module';
-import { ReviewArtifactsModule } from '../review-artifacts/review-artifacts.module';
+import { ArtifactsModule } from '../artifacts/artifacts.module';
 
 @Module({
-  imports: [ConfigModule, PrismaModule, NotificationsModule, WorkItemsModule, ReviewArtifactsModule],
+  imports: [ConfigModule, PrismaModule, NotificationsModule, WorkItemsModule, ArtifactsModule],
   controllers: [PluginsController, YunxiaoWebhooksController],
   providers: [
     BuiltInPluginRegistry,

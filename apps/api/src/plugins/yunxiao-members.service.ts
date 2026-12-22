@@ -49,6 +49,14 @@ export type YunxiaoBugQueryResult = {
   missingCreatedAtCount: number;
 };
 
+export type YunxiaoWorkItemAttachment = {
+  id: string;
+  fileId: string;
+  fileName: string;
+  size: number;
+  url: string | null;
+};
+
 @Injectable()
 export class YunxiaoMembersService {
   private readonly logger = new Logger(YunxiaoMembersService.name);
@@ -130,6 +138,31 @@ export class YunxiaoMembersService {
   async listProjectBugs(organizationId: string, projectId: string, createdAfter?: string): Promise<YunxiaoBugWorkItem[]> {
     const result = await this.listProjectBugsWithDiagnostics(organizationId, projectId, createdAfter);
     return result.items;
+  }
+
+  async listWorkItemAttachments(organizationId: string, workItemId: string): Promise<YunxiaoWorkItemAttachment[]> {
+    const token = this.getPersonalAccessToken();
+    if (!token) return [];
+    const url = new URL(`/oapi/v1/projex/organizations/${encodeURIComponent(organizationId)}/workitems/${encodeURIComponent(workItemId)}/attachments`, this.getApiEndpoint());
+    const response = await fetch(url, { headers: { accept: 'application/json', 'x-yunxiao-token': token } });
+    const body = this.parseJsonPayload(await response.text());
+    if (!response.ok) throw new Error(`Yunxiao attachment list request failed (${response.status}).`);
+    const items = Array.isArray(body) ? body : [];
+    return items.map((value) => {
+      const item = this.asRecord(value);
+      const id = this.pickString(item?.id, item?.fileId);
+      if (!item || !id) return null;
+      return { id, fileId: this.pickString(item.fileId, item.id) ?? id, fileName: this.pickString(item.fileName, item.name) ?? id, size: typeof item.size === 'number' ? item.size : 0, url: this.pickString(item.url) };
+    }).filter((item): item is YunxiaoWorkItemAttachment => item !== null);
+  }
+
+  async downloadWorkItemAttachment(organizationId: string, workItemId: string, attachment: YunxiaoWorkItemAttachment) {
+    const token = this.getPersonalAccessToken();
+    if (!token) throw new Error('Yunxiao Personal Token is required for attachment download.');
+    const url = attachment.url ?? new URL(`/oapi/v1/projex/organizations/${encodeURIComponent(organizationId)}/workitems/${encodeURIComponent(workItemId)}/files/${encodeURIComponent(attachment.fileId)}`, this.getApiEndpoint()).toString();
+    const response = await fetch(url, { headers: { accept: '*/*', 'x-yunxiao-token': token } });
+    if (!response.ok) throw new Error(`Yunxiao attachment download failed (${response.status}).`);
+    return Buffer.from(await response.arrayBuffer());
   }
 
   async listProjectBugsWithDiagnostics(organizationId: string, projectId: string, createdAfter?: string): Promise<YunxiaoBugQueryResult> {
