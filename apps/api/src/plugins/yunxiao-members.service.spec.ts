@@ -200,4 +200,16 @@ describe('YunxiaoMembersService', () => {
     await expect(createService({ YUNXIAO_PERSONAL_ACCESS_TOKEN: 'token' }).listProjectBugs('org-1', 'space-1', '2026-10-01'))
       .resolves.toEqual([expect.objectContaining({ identifier: 'bug-string-date' })]);
   });
+
+  it('兼容带 BOM 或 XSSI 前缀的 JSON 响应体', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      text: async () => `\uFEFF)]}',\n{"workitems":[{"identifier":"bug-prefixed","categoryIdentifier":"Bug","status":"处理中","subject":"前缀响应","gmtCreate":${Date.parse('2026-10-02T00:00:00.000Z')}}]}`,
+    });
+
+    await expect(createService({ YUNXIAO_PERSONAL_ACCESS_TOKEN: 'token' }).listProjectBugs('org-1', 'space-1', '2026-10-01'))
+      .resolves.toEqual([expect.objectContaining({ identifier: 'bug-prefixed' })]);
+  });
 });

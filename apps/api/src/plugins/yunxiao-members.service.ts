@@ -234,7 +234,7 @@ export class YunxiaoMembersService {
         try {
           if (typeof response.text === 'function') {
             responseText = await response.text();
-            body = responseText ? JSON.parse(responseText) : null;
+            body = this.parseJsonPayload(responseText);
           } else {
             body = await response.json();
           }
@@ -255,6 +255,8 @@ export class YunxiaoMembersService {
           rawItemCount: rawItems.length,
           responseBodyEmpty: !responseText && !body,
           responseBodyLength: responseText.length,
+          responseContentType: response.headers?.get?.('content-type') ?? null,
+          responseBodyPreview: responseText ? responseText.trim().slice(0, 180).replace(/\s+/g, ' ') : null,
           sampleItemKeys: rawItems.slice(0, 3).map((item) => item && typeof item === 'object' ? Object.keys(item as Record<string, unknown>) : []),
         }));
         if (!response.ok) continue;
@@ -283,6 +285,32 @@ export class YunxiaoMembersService {
     if (Array.isArray(data?.list)) return data.list;
     if (Array.isArray(record?.data)) return record.data;
     return [];
+  }
+
+  private parseJsonPayload(value: string): unknown {
+    const normalized = value.replace(/^\uFEFF/, '').trim();
+    if (!normalized) return null;
+    const candidates = [
+      normalized,
+      normalized.replace(/^\)\]\}',?\s*/, ''),
+    ];
+    for (const candidate of candidates) {
+      try {
+        return JSON.parse(candidate) as unknown;
+      } catch {
+        // Try the next known response wrapper.
+      }
+    }
+    const firstObject = normalized.indexOf('{');
+    const lastObject = normalized.lastIndexOf('}');
+    if (firstObject >= 0 && lastObject > firstObject) {
+      try {
+        return JSON.parse(normalized.slice(firstObject, lastObject + 1)) as unknown;
+      } catch {
+        return null;
+      }
+    }
+    return null;
   }
 
   private normalizeWorkitems(items: unknown[], fallbackProjectId: string): YunxiaoBugWorkItem[] {
