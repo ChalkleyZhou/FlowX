@@ -31,6 +31,7 @@ import {
 } from '../components/ui/select';
 import { Textarea } from '../components/ui/textarea';
 import { PagedSelect } from '../components/PagedSelect';
+import { OrganizationMemberMultiSelect } from '../components/OrganizationMemberMultiSelect';
 import { useConfirm } from '../components/ConfirmDialog';
 import {
   Dialog,
@@ -85,6 +86,7 @@ export function BugDetailPage() {
     description: '',
     versionId: '',
     ownerUserId: '',
+    participantUserIds: [] as string[],
     status: 'OPEN',
     severity: 'MEDIUM',
     priority: 'MEDIUM',
@@ -124,6 +126,7 @@ export function BugDetailPage() {
         description: nextBug.description,
         versionId: nextBug.versionId ?? '',
         ownerUserId: nextBug.ownerUserId ?? '',
+        participantUserIds: (nextBug.members ?? []).filter(member => member.role === 'PARTICIPANT').map(member => member.user.id),
         status: nextBug.status,
         severity: nextBug.severity,
         priority: nextBug.priority,
@@ -270,6 +273,7 @@ export function BugDetailPage() {
     description: string;
     versionId?: string | null;
     ownerUserId?: string | null;
+    participantUserIds?: string[];
     status: string;
     severity: string;
     priority: string;
@@ -304,6 +308,7 @@ export function BugDetailPage() {
         description: nextBug.description,
         versionId: nextBug.versionId ?? '',
         ownerUserId: nextBug.ownerUserId ?? '',
+        participantUserIds: (nextBug.members ?? []).filter(member => member.role === 'PARTICIPANT').map(member => member.user.id),
         status: nextBug.status,
         severity: nextBug.severity,
         priority: nextBug.priority,
@@ -350,6 +355,7 @@ export function BugDetailPage() {
       description: plainDescription,
       versionId: draft.versionId || null,
       ownerUserId: draft.ownerUserId || null,
+      participantUserIds: draft.participantUserIds,
       status: draft.status,
       severity: draft.severity,
       priority: draft.priority,
@@ -458,6 +464,15 @@ export function BugDetailPage() {
                     id="bug-title"
                     value={draft.title}
                     onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))}
+                  />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <label className="text-sm font-semibold text-foreground">参与人（可多选）</label>
+                  <OrganizationMemberMultiSelect
+                    value={draft.participantUserIds}
+                    selectedMembers={(bug?.members ?? []).filter(member => member.role === 'PARTICIPANT').map(member => ({ id: member.user.id, displayName: member.user.displayName }))}
+                    onChange={participantUserIds => setDraft(current => ({ ...current, participantUserIds }))}
+                    disabled={saving}
                   />
                 </div>
                 <div className="flex flex-col gap-2">

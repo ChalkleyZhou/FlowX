@@ -33,6 +33,10 @@ function createService(existing: Record<string, unknown>, updated: Record<string
     userOrganization: {
       findFirst: vi.fn().mockResolvedValue({ id: 'membership-1' }),
     },
+    workItemMember: {
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      createMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
   };
   Object.assign(prisma, { $transaction: async (callback: (tx: typeof prisma) => Promise<unknown>) => callback(prisma) });
   const notificationService = {
@@ -70,7 +74,7 @@ describe('WorkItemsService work item change notifications', () => {
     await service.update('work-item-1', { ownerUserId: 'user-2' }, auth);
     await flushNotification();
 
-    expect(notificationService.schedule).toHaveBeenCalledWith(expect.objectContaining({ id: existing.id }), expect.objectContaining({ ownerUserId: updated.ownerUserId }), { ownerChanged: true, statusChanged: false }, '产品甲');
+    expect(notificationService.schedule).toHaveBeenCalledWith(expect.objectContaining({ id: existing.id }), expect.objectContaining({ ownerUserId: updated.ownerUserId }), { ownerChanged: true, statusChanged: false }, '产品甲', undefined);
   });
 
   it('负责人清空时不发送负责人通知', async () => {
@@ -82,7 +86,7 @@ describe('WorkItemsService work item change notifications', () => {
     await service.update('work-item-1', { ownerUserId: null }, auth);
     await flushNotification();
 
-    expect(notificationService.schedule).toHaveBeenCalledWith(expect.anything(), expect.anything(), { ownerChanged: true, statusChanged: false }, '产品甲');
+    expect(notificationService.schedule).toHaveBeenCalledWith(expect.anything(), expect.anything(), { ownerChanged: true, statusChanged: false }, '产品甲', undefined);
   });
 
   it('任意状态变化通知更新后的负责人', async () => {
@@ -94,7 +98,7 @@ describe('WorkItemsService work item change notifications', () => {
     await service.update('work-item-1', { status: 'CUSTOM_STATUS' }, auth);
     await flushNotification();
 
-    expect(notificationService.schedule).toHaveBeenCalledWith(expect.objectContaining({ id: 'work-item-1' }), expect.objectContaining({ status: 'CUSTOM_STATUS' }), { ownerChanged: false, statusChanged: true }, '产品甲');
+    expect(notificationService.schedule).toHaveBeenCalledWith(expect.objectContaining({ id: 'work-item-1' }), expect.objectContaining({ status: 'CUSTOM_STATUS' }), { ownerChanged: false, statusChanged: true }, '产品甲', undefined);
   });
 
   it('同时修改负责人和状态时同一接收人只发送一次且合并两种变化', async () => {
@@ -111,7 +115,7 @@ describe('WorkItemsService work item change notifications', () => {
     await flushNotification();
 
     expect(notificationService.schedule).toHaveBeenCalledTimes(1);
-    expect(notificationService.schedule).toHaveBeenCalledWith(expect.objectContaining({ id: 'work-item-1' }), expect.objectContaining({ status: 'CLOSED' }), { ownerChanged: true, statusChanged: true }, '产品甲');
+    expect(notificationService.schedule).toHaveBeenCalledWith(expect.objectContaining({ id: 'work-item-1' }), expect.objectContaining({ status: 'CLOSED' }), { ownerChanged: true, statusChanged: true }, '产品甲', undefined);
   });
 
   it('无负责人时状态变化不发送，发送异常也不阻塞 update', async () => {
@@ -123,7 +127,7 @@ describe('WorkItemsService work item change notifications', () => {
     await flushNotification();
 
     expect(prisma.workItem.updateMany).toHaveBeenCalledTimes(1);
-    expect(notificationService.schedule).toHaveBeenCalledWith(expect.anything(), expect.anything(), { ownerChanged: true, statusChanged: true }, '产品甲');
+    expect(notificationService.schedule).toHaveBeenCalledWith(expect.anything(), expect.anything(), { ownerChanged: true, statusChanged: true }, '产品甲', undefined);
   });
 
   it('负责人和状态未发生实际变化时不发送', async () => {
@@ -133,5 +137,24 @@ describe('WorkItemsService work item change notifications', () => {
     await flushNotification();
 
     expect(notificationService.schedule).not.toHaveBeenCalled();
+  });
+
+  it('参与人变更时把新增参与人交给统一通知服务', async () => {
+    const existing = workItem({ members: [{ role: 'PARTICIPANT', user: { id: 'user-1', displayName: '张三' } }] });
+    const updated = workItem({ members: [
+      { role: 'PARTICIPANT', user: { id: 'user-1', displayName: '张三' } },
+      { role: 'PARTICIPANT', user: { id: 'user-2', displayName: '李四' } },
+    ] });
+    const { service, notificationService } = createService(existing, updated);
+
+    await service.update('work-item-1', { participantUserIds: ['user-1', 'user-2'] }, auth);
+
+    expect(notificationService.schedule).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      { ownerChanged: false, statusChanged: false },
+      '产品甲',
+      { added: [{ id: 'user-2', displayName: '李四' }], removed: [] },
+    );
   });
 });

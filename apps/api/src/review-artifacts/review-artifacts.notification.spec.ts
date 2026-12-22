@@ -27,6 +27,6 @@ describe('ReviewArtifactsService bug change notifications', () => {
     await service.updateBug('bug-1', { ownerUserId: 'user-2' }, { displayName: '产品甲' });
     await Promise.resolve();
 
-    expect(notifications.schedule).toHaveBeenCalledWith(existing, updated, { ownerChanged: true, statusChanged: false }, '产品甲');
+    expect(notifications.schedule).toHaveBeenCalledWith(existing, updated, { ownerChanged: true, statusChanged: false }, '产品甲', undefined);
   });
 });

@@ -27,6 +27,11 @@ export class UpdateBugDto {
   ownerUserId?: string | null;
 
   @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  participantUserIds?: string[];
+
+  @IsOptional()
   @IsString()
   @IsIn(['OPEN', 'CONFIRMED', 'FIXING', 'FIXED', 'VERIFIED', 'CLOSED', 'WONT_FIX'])
   status?: string;

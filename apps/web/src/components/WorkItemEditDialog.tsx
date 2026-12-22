@@ -4,6 +4,7 @@ import type { ProjectLabelSummary } from '../types';
 import { api } from '../api';
 import type { WorkItem } from '../types';
 import { PagedSelect } from './PagedSelect';
+import { OrganizationMemberMultiSelect } from './OrganizationMemberMultiSelect';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import {
@@ -26,6 +27,7 @@ interface EditDraft {
   priority: string;
   versionId: string;
   ownerUserId: string;
+  participantUserIds: string[];
   remark: string;
 }
 
@@ -48,6 +50,7 @@ function draftFrom(workItem: WorkItem): EditDraft {
     priority: workItem.priority || 'MEDIUM',
     versionId: workItem.versionId ?? '',
     ownerUserId: workItem.ownerUserId ?? '',
+    participantUserIds: (workItem.members ?? []).filter(member => member.role === 'PARTICIPANT').map(member => member.user.id),
     remark: workItem.remark ?? '',
   };
 }
@@ -103,6 +106,7 @@ export function WorkItemEditDialog({
         description: draft.description.trim(),
         priority: draft.priority,
         ownerUserId: draft.ownerUserId || null,
+        participantUserIds: draft.participantUserIds,
         versionId: draft.versionId || null,
         remark: draft.remark.trim(),
         updatedAt: workItem.updatedAt,
@@ -168,6 +172,14 @@ export function WorkItemEditDialog({
                   return { ...result, items: result.items.map(member => ({ id: member.id, name: member.displayName ?? member.account ?? member.id })) };
                 }}
                 onValueChange={value => setDraft(current => ({ ...current, ownerUserId: value }))}
+              />
+            </Field>
+            <Field label="参与人（可多选）">
+              <OrganizationMemberMultiSelect
+                value={draft.participantUserIds}
+                selectedMembers={(workItem.members ?? []).filter(member => member.role === 'PARTICIPANT').map(member => ({ id: member.user.id, displayName: member.user.displayName }))}
+                onChange={participantUserIds => setDraft(current => ({ ...current, participantUserIds }))}
+                disabled={saving}
               />
             </Field>
             <Field label="备注" htmlFor="work-item-edit-remark">

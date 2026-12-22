@@ -559,7 +559,7 @@ export class ReviewArtifactsService {
   }
 
   async getBug(id: string) {
-    const bug = await this.prisma.workItem.findFirst({ where: { id, kind: 'BUG' }, include: { labels: workItemLabelsInclude, workspace: true, project: { include: { workspace: { include: { organization: true } } } }, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true, executionPlans: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], include: { items: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] } } } } });
+    const bug = await this.prisma.workItem.findFirst({ where: { id, kind: 'BUG' }, include: { labels: workItemLabelsInclude, workspace: true, project: { include: { workspace: { include: { organization: true } } } }, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, members: { include: { user: { select: { id: true, displayName: true } } }, orderBy: { createdAt: 'asc' } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true, executionPlans: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], include: { items: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] } } } } });
     if (!bug) throw new NotFoundException('Bug not found.');
     return { ...withProjectLabels(bug), workflowRun: bug.sourceWorkflowRun, workflowRunId: bug.sourceWorkflowRunId, workItemId: bug.id };
   }
@@ -570,9 +570,16 @@ export class ReviewArtifactsService {
       const version = await this.prisma.projectVersion.findFirst({ where: { id: dto.versionId, projectId: bug.projectId }, select: { id: true } });
       if (!version) throw new BadRequestException('版本不存在或不属于当前项目。');
     }
+    const participantUserIds = dto.participantUserIds === undefined ? undefined : Array.from(new Set(dto.participantUserIds.map((value) => value.trim()).filter(Boolean)));
     if (dto.ownerUserId) {
       const membership = await this.prisma.userOrganization.findFirst({ where: { userId: dto.ownerUserId, organizationId: bug.project?.workspace.organizationId ?? bug.workspaceId }, select: { id: true } });
       if (!membership) throw new BadRequestException('负责人不属于当前组织。');
+    }
+    if (participantUserIds) {
+      for (const userId of participantUserIds) {
+        const membership = await this.prisma.userOrganization.findFirst({ where: { userId, organizationId: bug.project?.workspace.organizationId ?? bug.workspaceId }, select: { id: true } });
+        if (!membership) throw new BadRequestException('参与人不属于当前组织。');
+      }
     }
     const labelIds = dto.labelIds === undefined ? undefined : labelIdsInput(dto.labelIds);
     const existingScreenshots = parseBugScreenshots(bug.screenshots);
@@ -588,6 +595,10 @@ export class ReviewArtifactsService {
         if (cas.count !== 1) throw new ConflictException({ code: "RESOURCE_UPDATED", message: "工作项已被其他人更新，请刷新后重试。" });
       }
       if (labelIds !== undefined) await replaceWorkItemLabels(tx, bug.projectId, id, labelIds);
+      if (participantUserIds !== undefined) {
+        await tx.workItemMember.deleteMany({ where: { workItemId: id, role: 'PARTICIPANT' } });
+        if (participantUserIds.length) await tx.workItemMember.createMany({ data: participantUserIds.map((userId) => ({ workItemId: id, userId, role: 'PARTICIPANT' })) });
+      }
       return tx.workItem.update({
         where: { id },
         data: {
@@ -599,15 +610,21 @@ export class ReviewArtifactsService {
           ...(dto.resolution !== undefined ? { resolution: dto.resolution } : {}), ...(dto.branchName !== undefined ? { branchName: dto.branchName } : {}),
           ...(nextScreenshots !== undefined ? { screenshots: nextScreenshots } : {}),
         },
-        include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true },
+        include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, members: { include: { user: { select: { id: true, displayName: true } } }, orderBy: { createdAt: 'asc' } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true },
       });
     });
+    const existingParticipants = (bug.members ?? []).filter((member: { role: string }) => member.role === 'PARTICIPANT').map((member: { user: { id: string; displayName: string | null } }) => ({ id: member.user.id, displayName: member.user.displayName ?? member.user.id }));
+    const updatedParticipants = (updated.members ?? []).filter((member: { role: string }) => member.role === 'PARTICIPANT').map((member: { user: { id: string; displayName: string | null } }) => ({ id: member.user.id, displayName: member.user.displayName ?? member.user.id }));
+    const participantChange = participantUserIds === undefined ? undefined : {
+      added: updatedParticipants.filter((member) => !existingParticipants.some((previous) => previous.id === member.id)),
+      removed: existingParticipants.filter((member) => !updatedParticipants.some((next) => next.id === member.id)),
+    };
     const notificationChanges = {
       ownerChanged: dto.ownerUserId !== undefined && bug.ownerUserId !== updated.ownerUserId,
       statusChanged: dto.status !== undefined && bug.status !== updated.status,
     };
-    if (notificationChanges.ownerChanged || notificationChanges.statusChanged) {
-      this.workItemChangeNotificationService?.schedule(bug, updated, notificationChanges, actor?.displayName);
+    if (notificationChanges.ownerChanged || notificationChanges.statusChanged || participantChange) {
+      this.workItemChangeNotificationService?.schedule(bug, updated, notificationChanges, actor?.displayName, participantChange);
     }
     return { ...withProjectLabels(updated), workflowRun: updated.sourceWorkflowRun, workflowRunId: updated.sourceWorkflowRunId, workItemId: updated.id };
   }

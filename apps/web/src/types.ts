@@ -336,6 +336,7 @@ export interface Requirement {
   version?: ProjectVersionSummary | null;
   ownerUserId?: string | null;
   ownerUser?: { id: string; displayName: string; avatarUrl?: string | null } | null;
+  members?: Array<{ role: string; user: { id: string; displayName: string; avatarUrl?: string | null } }>;
   createdByName?: string | null;
   createdAt?: string | null;
   latestChangeAt?: string | null;
@@ -358,6 +359,7 @@ export interface WorkItem {
   priority: string;
   ownerUserId?: string | null;
   ownerUser?: { id: string; displayName: string; avatarUrl?: string | null } | null;
+  members?: Array<{ role: string; user: { id: string; displayName: string; avatarUrl?: string | null } }>;
   acceptanceCriteria: string;
   functionalModule: string;
   riskImpact: string;
@@ -737,6 +739,7 @@ export interface Bug {
   version?: ProjectVersionSummary | null;
   ownerUserId?: string | null;
   ownerUser?: { id: string; displayName: string; avatarUrl?: string | null } | null;
+  members?: Array<{ role: string; user: { id: string; displayName: string; avatarUrl?: string | null } }>;
   workItem?: WorkItemReference | null;
   workflowRun?: { id: string; status: string } | null;
   fixWorkflowRun?: { id: string; status: string } | null;

@@ -35,6 +35,7 @@ export type WorkItemChangeNotificationInput = {
   actorName: string;
   ownerChange?: { from?: string | null; to?: string | null };
   statusChange?: { from: string; to: string };
+  participantChange?: { added: string[]; removed: string[] };
 };
 
 const WORK_ITEM_STATUS_LABELS: Record<string, string> = {
@@ -251,6 +252,11 @@ export class DingTalkNotificationService {
 
     if (input.statusChange) {
       lines.push(`- 状态：${this.formatStatus(input.statusChange.from)} → ${this.formatStatus(input.statusChange.to)}`);
+    }
+
+    if (input.participantChange) {
+      if (input.participantChange.added.length) lines.push(`- 新增参与人：${input.participantChange.added.join('、')}`);
+      if (input.participantChange.removed.length) lines.push(`- 移除参与人：${input.participantChange.removed.join('、')}`);
     }
 
     const publicWebBaseUrl = resolvePublicWebBaseUrl({

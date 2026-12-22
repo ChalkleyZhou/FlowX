@@ -334,12 +334,18 @@ export class WorkItemsService {
         },
       });
     });
+    const existingParticipants = (existing.members ?? []).filter((member: { role: string }) => member.role === WORK_ITEM_MEMBER_ROLES[0]).map((member: { user: { id: string; displayName: string | null } }) => ({ id: member.user.id, displayName: member.user.displayName ?? member.user.id }));
+    const updatedParticipants = (updatedItem.members ?? []).filter((member: { role: string }) => member.role === WORK_ITEM_MEMBER_ROLES[0]).map((member: { user: { id: string; displayName: string | null } }) => ({ id: member.user.id, displayName: member.user.displayName ?? member.user.id }));
+    const participantChange = dto.participantUserIds === undefined ? undefined : {
+      added: updatedParticipants.filter((member) => !existingParticipants.some((previous) => previous.id === member.id)),
+      removed: existingParticipants.filter((member) => !updatedParticipants.some((next) => next.id === member.id)),
+    };
     const notificationChanges = {
       ownerChanged: dto.ownerUserId !== undefined && existing.ownerUserId !== updatedItem.ownerUserId,
       statusChanged: dto.status !== undefined && existing.status !== updatedItem.status,
     };
-    if (notificationChanges.ownerChanged || notificationChanges.statusChanged) {
-      this.workItemChangeNotificationService?.schedule(existing, updatedItem, notificationChanges, auth?.user?.displayName);
+    if (notificationChanges.ownerChanged || notificationChanges.statusChanged || participantChange) {
+      this.workItemChangeNotificationService?.schedule(existing, updatedItem, notificationChanges, auth?.user?.displayName, participantChange);
     }
     return withProjectLabels(updatedItem);
   }
