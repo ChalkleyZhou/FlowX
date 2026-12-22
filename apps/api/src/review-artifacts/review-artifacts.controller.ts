@@ -115,8 +115,8 @@ export class ReviewArtifactsController {
   }
 
   @Patch('bugs/:id')
-  updateBug(@Param('id') id: string, @Body() dto: UpdateBugDto) {
-    return this.reviewArtifactsService.updateBug(id, dto);
+  updateBug(@Param('id') id: string, @Body() dto: UpdateBugDto, @Req() request: { authSession?: { user?: { displayName?: string } } }) {
+    return this.reviewArtifactsService.updateBug(id, dto, request.authSession?.user);
   }
 
   @Patch('bugs/:id/status')

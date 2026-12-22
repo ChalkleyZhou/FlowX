@@ -23,6 +23,7 @@ import { reserveWorkItemDisplayCode } from '../work-items/work-item-identifier.s
 import { FileStorageService } from '../artifacts/file-storage.service';
 import { AI_EXECUTOR_REGISTRY, type AIExecutorRegistry } from '../ai/ai-executor';
 import { AiInvocationContextService } from '../ai/ai-invocation-context.service';
+import { DingTalkNotificationService, type WorkItemChangeNotificationInput } from '../notifications/dingtalk-notification.service';
 import type { CreateBugAttachmentUploadDto } from './dto/create-bug-attachment-upload.dto';
 import type { AssistBugDto } from './dto/assist-bug.dto';
 
@@ -85,6 +86,7 @@ export class ReviewArtifactsService {
     @Optional() private readonly fileStorage?: FileStorageService,
     @Optional() @Inject(AI_EXECUTOR_REGISTRY) private readonly aiExecutorRegistry?: AIExecutorRegistry,
     @Optional() private readonly aiInvocationContextService?: AiInvocationContextService,
+    @Optional() private readonly dingTalkNotificationService?: DingTalkNotificationService,
   ) {}
 
   async assistBug(dto: AssistBugDto, organizationId: string | null, userId: string | null, displayName: string | null) {
@@ -557,12 +559,12 @@ export class ReviewArtifactsService {
   }
 
   async getBug(id: string) {
-    const bug = await this.prisma.workItem.findFirst({ where: { id, kind: 'BUG' }, include: { labels: workItemLabelsInclude, workspace: true, project: { include: { workspace: true } }, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true, executionPlans: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], include: { items: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] } } } } });
+    const bug = await this.prisma.workItem.findFirst({ where: { id, kind: 'BUG' }, include: { labels: workItemLabelsInclude, workspace: true, project: { include: { workspace: { include: { organization: true } } } }, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true, executionPlans: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], include: { items: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] } } } } });
     if (!bug) throw new NotFoundException('Bug not found.');
     return { ...withProjectLabels(bug), workflowRun: bug.sourceWorkflowRun, workflowRunId: bug.sourceWorkflowRunId, workItemId: bug.id };
   }
 
-  async updateBug(id: string, dto: UpdateBugDto) {
+  async updateBug(id: string, dto: UpdateBugDto, actor?: { displayName?: string }) {
     const bug = await this.getBug(id);
     if (dto.versionId !== undefined && dto.versionId !== null) {
       const version = await this.prisma.projectVersion.findFirst({ where: { id: dto.versionId, projectId: bug.projectId }, select: { id: true } });
@@ -600,7 +602,46 @@ export class ReviewArtifactsService {
         include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true },
       });
     });
+    this.scheduleBugChangeNotification(bug, updated, dto, actor);
     return { ...withProjectLabels(updated), workflowRun: updated.sourceWorkflowRun, workflowRunId: updated.sourceWorkflowRunId, workItemId: updated.id };
+  }
+
+  private scheduleBugChangeNotification(
+    existing: {
+      id: string;
+      displayCode?: string | null;
+      title: string;
+      status: string;
+      ownerUserId?: string | null;
+      ownerUser?: { displayName: string | null } | null;
+      project?: { name: string; workspace?: { organization?: { providerOrganizationId: string | null } | null } | null } | null;
+    },
+    updated: { title?: string; status: string; ownerUserId?: string | null; ownerUser?: { id: string; displayName: string | null } | null },
+    dto: UpdateBugDto,
+    actor?: { displayName?: string },
+  ) {
+    if (!this.dingTalkNotificationService) return;
+    const ownerChanged = dto.ownerUserId !== undefined && existing.ownerUserId !== updated.ownerUserId;
+    const statusChanged = dto.status !== undefined && existing.status !== updated.status;
+    if (!ownerChanged && !statusChanged) return;
+    const providerOrganizationId = existing.project?.workspace?.organization?.providerOrganizationId?.trim();
+    const owner = updated.ownerUser;
+    if (!providerOrganizationId || !owner?.id || !owner.displayName) return;
+
+    const notification: WorkItemChangeNotificationInput = {
+      recipient: { flowxUserId: owner.id, displayName: owner.displayName, providerOrganizationId },
+      item: {
+        id: existing.id,
+        displayCode: existing.displayCode?.trim() || existing.id,
+        title: updated.title ?? existing.title,
+        projectName: existing.project?.name ?? '未记录',
+      },
+      actorName: actor?.displayName?.trim() || '未记录',
+    };
+    if (ownerChanged && updated.ownerUserId) notification.ownerChange = { from: existing.ownerUser?.displayName ?? null, to: owner.displayName };
+    if (statusChanged) notification.statusChange = { from: existing.status, to: updated.status };
+    if (!notification.ownerChange && !notification.statusChange) return;
+    void this.dingTalkNotificationService.sendWorkItemChangeMarkdown(notification);
   }
 
   async updateBugStatus(id: string, dto: { status: string; updatedAt?: string }) {
