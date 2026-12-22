@@ -32,6 +32,12 @@ export type YunxiaoBugWorkItem = {
   gmtCreate: number | null;
   gmtModified: number | null;
   sourceUrl: string;
+  flowxStatus: 'OPEN' | 'CONFIRMED' | 'FIXING' | 'FIXED' | 'VERIFIED' | 'CLOSED' | 'WONT_FIX';
+  priority: string | null;
+  severity: string | null;
+  assignedToIdentifier: string | null;
+  participantIdentifiers: string[];
+  verifierIdentifier: string | null;
 };
 
 export type YunxiaoBugQueryResult = {
@@ -323,20 +329,73 @@ export class YunxiaoMembersService {
       const projectId = this.pickString(item.spaceIdentifier) ?? fallbackProjectId;
       const status = this.asRecord(item.status);
       const category = this.asRecord(item.category);
+      const assignedTo = this.asRecord(item.assignedTo);
+      const verifier = this.asRecord(item.verifier);
+      const participants = Array.isArray(item.participants) ? item.participants : [];
+      const statusText = this.pickString(item.status, item.statusName, item.statusIdentifier, status?.displayName, status?.name, status?.identifier) ?? '';
+      const priority = this.pickString(item.priority, this.pickCustomField(item.customFieldValues, ['priority', '优先级']));
+      const severity = this.pickString(item.severity, this.pickCustomField(item.customFieldValues, ['severity', '严重级别', '严重程度']));
       return {
         identifier,
         categoryIdentifier: this.pickString(item.categoryIdentifier, item.category, category?.identifier, category?.name),
         serialNumber: this.pickStringOrNumber(item.serialNumber),
         subject: this.pickString(item.subject, item.title) ?? identifier,
         document: this.pickString(item.document, item.description),
-        status: this.pickString(item.status, item.statusName, item.statusIdentifier, status?.displayName, status?.name, status?.identifier),
+        status: statusText || null,
         logicalStatus: this.pickString(item.logicalStatus, status?.logicalStatus),
         spaceIdentifier: projectId || null,
         gmtCreate: this.parseTimestamp(item.gmtCreate),
         gmtModified: this.parseTimestamp(item.gmtModified),
         sourceUrl: this.resolveWorkItemUrl(projectId, identifier),
+        flowxStatus: this.mapFlowxStatus(statusText),
+        priority: this.mapPriority(priority),
+        severity: this.mapSeverity(severity),
+        assignedToIdentifier: this.pickString(assignedTo?.id, assignedTo?.identifier, item.assignedTo),
+        participantIdentifiers: participants.map((value) => this.asRecord(value)).map((person) => this.pickString(person?.id, person?.identifier)).filter((value): value is string => Boolean(value)),
+        verifierIdentifier: this.pickString(verifier?.id, verifier?.identifier, item.verifier),
       } satisfies YunxiaoBugWorkItem;
     }).filter((item): item is YunxiaoBugWorkItem => item !== null);
+  }
+
+  private pickCustomField(value: unknown, names: string[]) {
+    if (!Array.isArray(value)) return null;
+    const wanted = names.map((name) => name.toLocaleLowerCase());
+    for (const entry of value) {
+      const field = this.asRecord(entry);
+      const fieldName = this.pickString(field?.fieldName, field?.fieldId)?.toLocaleLowerCase();
+      if (!fieldName || !wanted.some((name) => fieldName.includes(name))) continue;
+      const values = Array.isArray(field?.values) ? field.values : [];
+      const first = this.asRecord(values[0]);
+      return this.pickString(first?.displayValue, first?.value, field?.value);
+    }
+    return null;
+  }
+
+  private mapFlowxStatus(value: string) {
+    const text = value.toLocaleLowerCase();
+    if (text.includes('关闭') || text.includes('closed')) return 'CLOSED';
+    if (text.includes('拒绝') || text.includes('无需修复') || text.includes('wont')) return 'WONT_FIX';
+    if (text.includes('验证') || text.includes('verify')) return 'VERIFIED';
+    if (text.includes('完成') || text.includes('解决') || text.includes('fixed') || text.includes('resolved')) return 'FIXED';
+    if (text.includes('修复') || text.includes('处理中') || text.includes('进行中') || text.includes('fixing') || text.includes('progress')) return 'FIXING';
+    if (text.includes('确认') || text.includes('confirmed')) return 'CONFIRMED';
+    return 'OPEN';
+  }
+
+  private mapPriority(value: string | null) {
+    const text = value?.toLocaleLowerCase() ?? '';
+    if (text.includes('紧急') || text.includes('最高') || text.includes('critical') || text === 'p0') return 'URGENT';
+    if (text.includes('高') || text === 'p1' || text.includes('high')) return 'HIGH';
+    if (text.includes('低') || text === 'p3' || text.includes('low')) return 'LOW';
+    return value ? 'MEDIUM' : null;
+  }
+
+  private mapSeverity(value: string | null) {
+    const text = value?.toLocaleLowerCase() ?? '';
+    if (text.includes('致命') || text.includes('阻塞') || text.includes('critical') || text.includes('blocker')) return 'CRITICAL';
+    if (text.includes('严重') || text.includes('高') || text.includes('major') || text.includes('high')) return 'HIGH';
+    if (text.includes('轻微') || text.includes('低') || text.includes('minor') || text.includes('low')) return 'LOW';
+    return value ? 'MEDIUM' : null;
   }
 
   private resolveWorkItemUrl(projectId: string, workItemId: string) {

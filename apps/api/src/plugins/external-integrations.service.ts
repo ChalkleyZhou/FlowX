@@ -426,6 +426,24 @@ export class ExternalIntegrationsService {
       };
     const bugs = queryResult.items;
     const sourceIds = bugs.map((bug) => bug.identifier);
+    const cloudIdentifiers = bugs.flatMap((bug) => [bug.assignedToIdentifier, ...(bug.participantIdentifiers ?? []), bug.verifierIdentifier]).filter((value): value is string => Boolean(value));
+    const mappings = cloudIdentifiers.length
+      ? await this.prisma.yunxiaoMemberMapping.findMany({
+        where: { organizationId, yunxiaoOrganizationIdentifier, OR: [
+          { yunxiaoUserIdentifier: { in: cloudIdentifiers } },
+          { yunxiaoMemberId: { in: cloudIdentifiers } },
+          { yunxiaoUserId: { in: cloudIdentifiers } },
+          { aliyunAccountId: { in: cloudIdentifiers } },
+        ] },
+        select: { yunxiaoUserIdentifier: true, yunxiaoMemberId: true, yunxiaoUserId: true, aliyunAccountId: true, flowxUserId: true },
+      })
+      : [];
+    const flowxUserByCloudId = new Map<string, string>();
+    for (const mapping of mappings) {
+      for (const identifier of [mapping.yunxiaoUserIdentifier, mapping.yunxiaoMemberId, mapping.yunxiaoUserId, mapping.aliyunAccountId]) {
+        if (identifier) flowxUserByCloudId.set(identifier, mapping.flowxUserId);
+      }
+    }
     const existing = sourceIds.length
       ? await this.prisma.workItem.findMany({
         where: { sourceProvider: 'yunxiao', sourceId: { in: sourceIds } },
@@ -444,9 +462,13 @@ export class ExternalIntegrationsService {
           versionId,
           {
             kind: 'BUG',
-            status: 'OPEN',
+            status: bug.flowxStatus || 'OPEN',
             title: bug.subject,
             description: bug.document ?? '',
+            priority: bug.priority ?? undefined,
+            severity: bug.severity ?? undefined,
+            ownerUserId: bug.assignedToIdentifier ? flowxUserByCloudId.get(bug.assignedToIdentifier) : undefined,
+            participantUserIds: (bug.participantIdentifiers ?? []).map((identifier) => flowxUserByCloudId.get(identifier)).filter((value): value is string => Boolean(value)),
             sourceProvider: 'yunxiao',
             sourceId: bug.identifier,
             sourceUrl: bug.sourceUrl,
