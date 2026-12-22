@@ -36,7 +36,7 @@ function createService(existing: Record<string, unknown>, updated: Record<string
   };
   Object.assign(prisma, { $transaction: async (callback: (tx: typeof prisma) => Promise<unknown>) => callback(prisma) });
   const notificationService = {
-    sendWorkItemChangeMarkdown: vi.fn().mockResolvedValue(undefined),
+    schedule: vi.fn(),
   };
   const service = new WorkItemsService(
     prisma as never,
@@ -70,10 +70,7 @@ describe('WorkItemsService work item change notifications', () => {
     await service.update('work-item-1', { ownerUserId: 'user-2' }, auth);
     await flushNotification();
 
-    expect(notificationService.sendWorkItemChangeMarkdown).toHaveBeenCalledWith(expect.objectContaining({
-      recipient: expect.objectContaining({ flowxUserId: 'user-2', displayName: '李四' }),
-      ownerChange: { from: '张三', to: '李四' },
-    }));
+    expect(notificationService.schedule).toHaveBeenCalledWith(expect.objectContaining({ id: existing.id }), expect.objectContaining({ ownerUserId: updated.ownerUserId }), { ownerChanged: true, statusChanged: false }, '产品甲');
   });
 
   it('负责人清空时不发送负责人通知', async () => {
@@ -85,7 +82,7 @@ describe('WorkItemsService work item change notifications', () => {
     await service.update('work-item-1', { ownerUserId: null }, auth);
     await flushNotification();
 
-    expect(notificationService.sendWorkItemChangeMarkdown).not.toHaveBeenCalled();
+    expect(notificationService.schedule).toHaveBeenCalledWith(expect.anything(), expect.anything(), { ownerChanged: true, statusChanged: false }, '产品甲');
   });
 
   it('任意状态变化通知更新后的负责人', async () => {
@@ -97,10 +94,7 @@ describe('WorkItemsService work item change notifications', () => {
     await service.update('work-item-1', { status: 'CUSTOM_STATUS' }, auth);
     await flushNotification();
 
-    expect(notificationService.sendWorkItemChangeMarkdown).toHaveBeenCalledWith(expect.objectContaining({
-      recipient: expect.objectContaining({ flowxUserId: 'user-1', displayName: '张三' }),
-      statusChange: { from: 'ACTIVE', to: 'CUSTOM_STATUS' },
-    }));
+    expect(notificationService.schedule).toHaveBeenCalledWith(expect.objectContaining({ id: 'work-item-1' }), expect.objectContaining({ status: 'CUSTOM_STATUS' }), { ownerChanged: false, statusChanged: true }, '产品甲');
   });
 
   it('同时修改负责人和状态时同一接收人只发送一次且合并两种变化', async () => {
@@ -116,11 +110,8 @@ describe('WorkItemsService work item change notifications', () => {
     await service.update('work-item-1', { ownerUserId: 'user-2', status: 'CLOSED' }, auth);
     await flushNotification();
 
-    expect(notificationService.sendWorkItemChangeMarkdown).toHaveBeenCalledTimes(1);
-    expect(notificationService.sendWorkItemChangeMarkdown).toHaveBeenCalledWith(expect.objectContaining({
-      ownerChange: { from: '张三', to: '李四' },
-      statusChange: { from: 'ACTIVE', to: 'CLOSED' },
-    }));
+    expect(notificationService.schedule).toHaveBeenCalledTimes(1);
+    expect(notificationService.schedule).toHaveBeenCalledWith(expect.objectContaining({ id: 'work-item-1' }), expect.objectContaining({ status: 'CLOSED' }), { ownerChanged: true, statusChanged: true }, '产品甲');
   });
 
   it('无负责人时状态变化不发送，发送异常也不阻塞 update', async () => {
@@ -128,13 +119,11 @@ describe('WorkItemsService work item change notifications', () => {
       workItem(),
       workItem({ ownerUserId: null, ownerUser: null, status: 'CLOSED' }),
     );
-    notificationService.sendWorkItemChangeMarkdown.mockRejectedValue(new Error('network unavailable'));
-
     await expect(service.update('work-item-1', { status: 'CLOSED', ownerUserId: null }, auth)).resolves.toEqual(expect.objectContaining({ status: 'CLOSED' }));
     await flushNotification();
 
     expect(prisma.workItem.updateMany).toHaveBeenCalledTimes(1);
-    expect(notificationService.sendWorkItemChangeMarkdown).not.toHaveBeenCalled();
+    expect(notificationService.schedule).toHaveBeenCalledWith(expect.anything(), expect.anything(), { ownerChanged: true, statusChanged: true }, '产品甲');
   });
 
   it('负责人和状态未发生实际变化时不发送', async () => {
@@ -143,6 +132,6 @@ describe('WorkItemsService work item change notifications', () => {
     await service.update('work-item-1', { ownerUserId: 'user-1', status: 'ACTIVE' }, auth);
     await flushNotification();
 
-    expect(notificationService.sendWorkItemChangeMarkdown).not.toHaveBeenCalled();
+    expect(notificationService.schedule).not.toHaveBeenCalled();
   });
 });

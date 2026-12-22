@@ -15,7 +15,7 @@ import { UpdateWorkItemDto } from './dto/update-work-item.dto';
 import { WorkflowService } from '../workflow/workflow.service';
 import { assertExecutionSessionTransition } from '../execution-sessions/execution-session-state';
 import { reserveWorkItemDisplayCode } from './work-item-identifier.service';
-import { DingTalkNotificationService, type WorkItemChangeNotificationInput } from '../notifications/dingtalk-notification.service';
+import { WorkItemChangeNotificationService } from '../notifications/work-item-change-notification.service';
 import { ReviewArtifactsService } from '../review-artifacts/review-artifacts.service';
 
 type AuthSession = { user?: { id?: string; displayName?: string }; organization?: { id?: string | null } | null };
@@ -32,7 +32,7 @@ export class WorkItemsService {
     @Inject(WorkflowService) private readonly workflowService: WorkflowService,
     @Optional() @Inject(AI_EXECUTOR_REGISTRY) private readonly aiExecutorRegistry?: AIExecutorRegistry,
     @Optional() private readonly aiInvocationContextService?: AiInvocationContextService,
-    @Optional() private readonly dingTalkNotificationService?: DingTalkNotificationService,
+    @Optional() private readonly workItemChangeNotificationService?: WorkItemChangeNotificationService,
     @Optional() private readonly reviewArtifactsService?: ReviewArtifactsService,
   ) {}
 
@@ -334,79 +334,14 @@ export class WorkItemsService {
         },
       });
     });
-    this.scheduleWorkItemChangeNotifications(existing, updatedItem, dto, auth);
-    return withProjectLabels(updatedItem);
-  }
-
-  private scheduleWorkItemChangeNotifications(
-    existing: {
-      id: string;
-      displayCode?: string | null;
-      title: string;
-      status: string;
-      ownerUserId: string | null;
-      ownerUser?: { displayName: string | null } | null;
-      project: {
-        name: string;
-        workspace: {
-          organization?: { providerOrganizationId: string | null } | null;
-        };
-      };
-    },
-    updated: {
-      title?: string;
-      ownerUserId: string | null;
-      ownerUser?: { id: string; displayName: string | null } | null;
-      status: string;
-    },
-    dto: UpdateWorkItemDto,
-    auth?: AuthSession,
-  ) {
-    if (!this.dingTalkNotificationService) return;
-    const ownerChanged = dto.ownerUserId !== undefined && existing.ownerUserId !== updated.ownerUserId;
-    const statusChanged = dto.status !== undefined && existing.status !== updated.status;
-    if (!ownerChanged && !statusChanged) return;
-
-    const providerOrganizationId = existing.project.workspace.organization?.providerOrganizationId?.trim();
-    const owner = updated.ownerUser;
-    if (!providerOrganizationId || !owner?.id || !owner.displayName) return;
-
-    const notification: WorkItemChangeNotificationInput = {
-      recipient: {
-        flowxUserId: owner.id,
-        displayName: owner.displayName,
-        providerOrganizationId,
-      },
-      item: {
-        id: existing.id,
-        displayCode: existing.displayCode?.trim() || existing.id,
-        title: updated.title ?? existing.title,
-        projectName: existing.project.name,
-      },
-      actorName: auth?.user?.displayName?.trim() || '未记录',
+    const notificationChanges = {
+      ownerChanged: dto.ownerUserId !== undefined && existing.ownerUserId !== updatedItem.ownerUserId,
+      statusChanged: dto.status !== undefined && existing.status !== updatedItem.status,
     };
-
-    if (ownerChanged && updated.ownerUserId) {
-      notification.ownerChange = {
-        from: existing.ownerUser?.displayName ?? null,
-        to: owner.displayName,
-      };
+    if (notificationChanges.ownerChanged || notificationChanges.statusChanged) {
+      this.workItemChangeNotificationService?.schedule(existing, updatedItem, notificationChanges, auth?.user?.displayName);
     }
-    if (statusChanged) {
-      notification.statusChange = {
-        from: existing.status,
-        to: updated.status,
-      };
-    }
-    if (!notification.ownerChange && !notification.statusChange) return;
-
-    void Promise.resolve()
-      .then(() => this.dingTalkNotificationService?.sendWorkItemChangeMarkdown(notification))
-      .catch((error) => {
-        const message = error instanceof Error ? error.message : String(error);
-        // 通知失败不能影响已经成功的工作项保存。
-        this.logger.warn(`工作项变更钉钉通知后台发送失败：${message}`);
-      });
+    return withProjectLabels(updatedItem);
   }
 
   async confirmPlan(id: string, planId: string, auth?: AuthSession) {

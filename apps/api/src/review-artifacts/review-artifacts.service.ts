@@ -23,7 +23,7 @@ import { reserveWorkItemDisplayCode } from '../work-items/work-item-identifier.s
 import { FileStorageService } from '../artifacts/file-storage.service';
 import { AI_EXECUTOR_REGISTRY, type AIExecutorRegistry } from '../ai/ai-executor';
 import { AiInvocationContextService } from '../ai/ai-invocation-context.service';
-import { DingTalkNotificationService, type WorkItemChangeNotificationInput } from '../notifications/dingtalk-notification.service';
+import { WorkItemChangeNotificationService } from '../notifications/work-item-change-notification.service';
 import type { CreateBugAttachmentUploadDto } from './dto/create-bug-attachment-upload.dto';
 import type { AssistBugDto } from './dto/assist-bug.dto';
 
@@ -86,7 +86,7 @@ export class ReviewArtifactsService {
     @Optional() private readonly fileStorage?: FileStorageService,
     @Optional() @Inject(AI_EXECUTOR_REGISTRY) private readonly aiExecutorRegistry?: AIExecutorRegistry,
     @Optional() private readonly aiInvocationContextService?: AiInvocationContextService,
-    @Optional() private readonly dingTalkNotificationService?: DingTalkNotificationService,
+    @Optional() private readonly workItemChangeNotificationService?: WorkItemChangeNotificationService,
   ) {}
 
   async assistBug(dto: AssistBugDto, organizationId: string | null, userId: string | null, displayName: string | null) {
@@ -602,46 +602,14 @@ export class ReviewArtifactsService {
         include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true },
       });
     });
-    this.scheduleBugChangeNotification(bug, updated, dto, actor);
-    return { ...withProjectLabels(updated), workflowRun: updated.sourceWorkflowRun, workflowRunId: updated.sourceWorkflowRunId, workItemId: updated.id };
-  }
-
-  private scheduleBugChangeNotification(
-    existing: {
-      id: string;
-      displayCode?: string | null;
-      title: string;
-      status: string;
-      ownerUserId?: string | null;
-      ownerUser?: { displayName: string | null } | null;
-      project?: { name: string; workspace?: { organization?: { providerOrganizationId: string | null } | null } | null } | null;
-    },
-    updated: { title?: string; status: string; ownerUserId?: string | null; ownerUser?: { id: string; displayName: string | null } | null },
-    dto: UpdateBugDto,
-    actor?: { displayName?: string },
-  ) {
-    if (!this.dingTalkNotificationService) return;
-    const ownerChanged = dto.ownerUserId !== undefined && existing.ownerUserId !== updated.ownerUserId;
-    const statusChanged = dto.status !== undefined && existing.status !== updated.status;
-    if (!ownerChanged && !statusChanged) return;
-    const providerOrganizationId = existing.project?.workspace?.organization?.providerOrganizationId?.trim();
-    const owner = updated.ownerUser;
-    if (!providerOrganizationId || !owner?.id || !owner.displayName) return;
-
-    const notification: WorkItemChangeNotificationInput = {
-      recipient: { flowxUserId: owner.id, displayName: owner.displayName, providerOrganizationId },
-      item: {
-        id: existing.id,
-        displayCode: existing.displayCode?.trim() || existing.id,
-        title: updated.title ?? existing.title,
-        projectName: existing.project?.name ?? '未记录',
-      },
-      actorName: actor?.displayName?.trim() || '未记录',
+    const notificationChanges = {
+      ownerChanged: dto.ownerUserId !== undefined && bug.ownerUserId !== updated.ownerUserId,
+      statusChanged: dto.status !== undefined && bug.status !== updated.status,
     };
-    if (ownerChanged && updated.ownerUserId) notification.ownerChange = { from: existing.ownerUser?.displayName ?? null, to: owner.displayName };
-    if (statusChanged) notification.statusChange = { from: existing.status, to: updated.status };
-    if (!notification.ownerChange && !notification.statusChange) return;
-    void this.dingTalkNotificationService.sendWorkItemChangeMarkdown(notification);
+    if (notificationChanges.ownerChanged || notificationChanges.statusChanged) {
+      this.workItemChangeNotificationService?.schedule(bug, updated, notificationChanges, actor?.displayName);
+    }
+    return { ...withProjectLabels(updated), workflowRun: updated.sourceWorkflowRun, workflowRunId: updated.sourceWorkflowRunId, workItemId: updated.id };
   }
 
   async updateBugStatus(id: string, dto: { status: string; updatedAt?: string }) {

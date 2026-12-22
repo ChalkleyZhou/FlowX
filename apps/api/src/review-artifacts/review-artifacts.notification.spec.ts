@@ -20,16 +20,13 @@ describe('ReviewArtifactsService bug change notifications', () => {
       },
       $transaction: async (callback: (tx: typeof prisma) => Promise<unknown>) => callback(prisma),
     };
-    const notifications = { sendWorkItemChangeMarkdown: vi.fn().mockResolvedValue(undefined) };
+    const notifications = { schedule: vi.fn() };
     const service = new ReviewArtifactsService(prisma as never, {} as never, undefined, undefined, undefined, notifications as never);
     vi.spyOn(service, 'getBug').mockResolvedValue(existing as never);
 
     await service.updateBug('bug-1', { ownerUserId: 'user-2' }, { displayName: '产品甲' });
     await Promise.resolve();
 
-    expect(notifications.sendWorkItemChangeMarkdown).toHaveBeenCalledWith(expect.objectContaining({
-      recipient: expect.objectContaining({ flowxUserId: 'user-2', displayName: '李四', providerOrganizationId: 'corp-1' }),
-      ownerChange: { from: '张三', to: '李四' },
-    }));
+    expect(notifications.schedule).toHaveBeenCalledWith(existing, updated, { ownerChanged: true, statusChanged: false }, '产品甲');
   });
 });
