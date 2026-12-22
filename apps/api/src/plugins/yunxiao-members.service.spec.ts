@@ -170,4 +170,21 @@ describe('YunxiaoMembersService', () => {
     expect(String(fetchMock.mock.calls[0][0])).toContain('/organization/org-1/listWorkitems');
     expect(String(fetchMock.mock.calls[0][0])).toContain('category=Bug');
   });
+
+  it('查询项目 Bug 时按创建时间起点过滤', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        workitems: [
+          { identifier: 'bug-old', categoryIdentifier: 'Bug', status: '处理中', subject: '旧缺陷', gmtCreate: Date.parse('2026-09-30T12:00:00Z') },
+          { identifier: 'bug-new', categoryIdentifier: 'Bug', status: '处理中', subject: '新缺陷', gmtCreate: Date.parse('2026-10-01T12:00:00Z') },
+        ],
+      }),
+    });
+
+    await expect(createService({ YUNXIAO_PERSONAL_ACCESS_TOKEN: 'token' }).listProjectBugs('org-1', 'space-1', '2026-10-01'))
+      .resolves.toEqual([expect.objectContaining({ identifier: 'bug-new' })]);
+  });
 });

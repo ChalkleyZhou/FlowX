@@ -395,8 +395,12 @@ export class ExternalIntegrationsService {
     const yunxiaoProjectId = input.yunxiaoProjectId.trim();
     const projectId = input.projectId.trim();
     const versionId = input.versionId.trim();
+    const createdAfter = input.createdAfter?.trim() || '2026-10-01';
     if (!yunxiaoProjectId || !projectId || !versionId) {
       throw new BadRequestException('云效项目、FlowX 项目和版本均为必填项。');
+    }
+    if (Number.isNaN(Date.parse(`${createdAfter}T00:00:00.000Z`))) {
+      throw new BadRequestException('导入时间必须是有效的日期。');
     }
     const targetProject = await this.prisma.project.findFirst({
       where: { id: projectId, workspace: { organizationId } },
@@ -412,6 +416,7 @@ export class ExternalIntegrationsService {
     const bugs = await this.yunxiaoMembers.listProjectBugs(
       await this.requireYunxiaoOrganizationIdentifier(organizationId),
       yunxiaoProjectId,
+      createdAfter,
     );
     const sourceIds = bugs.map((bug) => bug.identifier);
     const existing = sourceIds.length

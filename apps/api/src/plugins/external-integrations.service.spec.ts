@@ -321,7 +321,7 @@ describe('ExternalIntegrationsService', () => {
     await expect(createService().importYunxiaoBugs('org-1', 'admin-1', {
       yunxiaoProjectId: 'space-1', projectId: 'project-1', versionId: 'version-1',
     })).resolves.toMatchObject({ fetchedCount: 2, importedCount: 1, skippedCount: 1 });
-    expect(listProjectBugs).toHaveBeenCalledWith('yunxiao-org-1', 'space-1');
+    expect(listProjectBugs).toHaveBeenCalledWith('yunxiao-org-1', 'space-1', '2026-10-01');
     expect(createWorkItem).toHaveBeenCalledWith(
       'project-1',
       'version-1',

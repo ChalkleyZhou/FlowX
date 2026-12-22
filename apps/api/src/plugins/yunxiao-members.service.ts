@@ -112,16 +112,20 @@ export class YunxiaoMembersService {
     return this.normalizeMembers(body.members ?? []);
   }
 
-  async listProjectBugs(organizationId: string, projectId: string): Promise<YunxiaoBugWorkItem[]> {
+  async listProjectBugs(organizationId: string, projectId: string, createdAfter?: string): Promise<YunxiaoBugWorkItem[]> {
     const personalAccessToken = this.getPersonalAccessToken();
     const bugs = personalAccessToken
       ? await this.listWorkitemsWithPersonalAccessToken(organizationId, projectId, personalAccessToken)
       : await this.listWorkitemsWithAccessKey(organizationId, projectId);
+    const createdAfterTimestamp = createdAfter ? Date.parse(`${createdAfter}T00:00:00.000Z`) : null;
     const openBugs = bugs.filter((bug) => {
       const category = bug.categoryIdentifier?.trim().toLocaleLowerCase();
       const logicalStatus = bug.logicalStatus?.trim().toLocaleLowerCase() ?? '';
       const status = bug.status?.trim().toLocaleLowerCase() ?? '';
-      return (!category || category === 'bug' || category === 'defect' || category === '缺陷'
+      const createdAfterMatches = createdAfterTimestamp === null
+        || (bug.gmtCreate !== null && bug.gmtCreate >= createdAfterTimestamp);
+      return createdAfterMatches
+        && (!category || category === 'bug' || category === 'defect' || category === '缺陷'
         || !['req', 'requirement', 'issue', 'task', '需求', '问题', '任务'].includes(category))
         && !logicalStatus.includes('archiv')
         && !logicalStatus.includes('归档')
@@ -136,6 +140,7 @@ export class YunxiaoMembersService {
       projectId,
       fetchedCount: bugs.length,
       openCount: openBugs.length,
+      createdAfter: createdAfter ?? null,
     }));
     return openBugs;
   }

@@ -703,7 +703,7 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
-  importYunxiaoBugs: (payload: { yunxiaoProjectId: string; projectId: string; versionId: string }) =>
+  importYunxiaoBugs: (payload: { yunxiaoProjectId: string; projectId: string; versionId: string; createdAfter?: string }) =>
     request<YunxiaoBugImportResult>('/integrations/yunxiao/import-bugs', {
       method: 'POST',
       body: JSON.stringify(payload),

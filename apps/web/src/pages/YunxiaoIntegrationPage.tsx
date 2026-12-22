@@ -43,6 +43,7 @@ export function YunxiaoIntegrationPage() {
   const [targetProjectName, setTargetProjectName] = useState('');
   const [targetVersionId, setTargetVersionId] = useState('');
   const [targetVersionName, setTargetVersionName] = useState('');
+  const [createdAfter, setCreatedAfter] = useState('2026-10-01');
   const [importingBugs, setImportingBugs] = useState(false);
   const isAdmin = session?.organization?.role === 'admin' || session?.organization?.role === 'sub_admin';
 
@@ -202,6 +203,7 @@ export function YunxiaoIntegrationPage() {
         yunxiaoProjectId: normalizedYunxiaoProjectId,
         projectId: targetProjectId,
         versionId: targetVersionId,
+        createdAfter,
       });
       toast.success(`云效 Bug 导入完成：新增 ${result.importedCount} 条，跳过 ${result.skippedCount} 条`);
     } catch (error) {
@@ -392,6 +394,18 @@ export function YunxiaoIntegrationPage() {
                   disabled={importingBugs || saving || !isAdmin}
                   aria-label="导入云效 Bug 的云效项目 ID"
                 />
+                <div className="space-y-1">
+                  <label htmlFor="yunxiao-bug-created-after" className="text-sm font-medium">
+                    创建时间起点（含当天）
+                  </label>
+                  <Input
+                    id="yunxiao-bug-created-after"
+                    type="date"
+                    value={createdAfter}
+                    onChange={(event) => setCreatedAfter(event.target.value)}
+                    disabled={importingBugs || saving || !isAdmin}
+                  />
+                </div>
                 <div className="grid gap-3 md:grid-cols-2">
                   <PagedSelect
                     value={targetProjectId}

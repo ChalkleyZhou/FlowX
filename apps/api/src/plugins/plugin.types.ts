@@ -16,6 +16,7 @@ export interface YunxiaoBugImportInput {
   yunxiaoProjectId: string;
   projectId: string;
   versionId: string;
+  createdAfter?: string;
 }
 
 export interface BuiltInPlugin {

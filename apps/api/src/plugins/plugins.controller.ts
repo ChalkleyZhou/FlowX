@@ -108,6 +108,7 @@ export class PluginsController {
       yunxiaoProjectId: dto.yunxiaoProjectId,
       projectId: dto.projectId,
       versionId: dto.versionId,
+      ...(dto.createdAfter ? { createdAfter: dto.createdAfter } : {}),
     });
   }
 
