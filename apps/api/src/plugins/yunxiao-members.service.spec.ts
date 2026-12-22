@@ -167,7 +167,7 @@ describe('YunxiaoMembersService', () => {
         sourceUrl: 'https://devops.aliyun.com/projex/project/space-1/bug#openWorkitemIdentifier=bug-open',
       }),
     ]);
-    expect(String(fetchMock.mock.calls[0][0])).toContain('/organization/org-1/listWorkitems');
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/oapi/v1/projex/organizations/org-1/workitems');
     expect(String(fetchMock.mock.calls[0][0])).toContain('category=Bug');
   });
 

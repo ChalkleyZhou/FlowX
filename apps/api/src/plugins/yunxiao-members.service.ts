@@ -209,66 +209,80 @@ export class YunxiaoMembersService {
     const result: YunxiaoBugWorkItem[] = [];
     let nextToken: string | undefined;
     do {
-      const url = new URL(
+      const paths = [
+        `/oapi/v1/projex/organizations/${encodeURIComponent(organizationId)}/workitems`,
         `/organization/${encodeURIComponent(organizationId)}/listWorkitems`,
-        this.getApiEndpoint(),
-      );
-      url.searchParams.set('category', 'Bug');
-      url.searchParams.set('spaceIdentifier', projectId);
-      url.searchParams.set('spaceType', 'Project');
-      url.searchParams.set('searchType', 'LIST');
-      url.searchParams.set('maxResults', '100');
-      if (nextToken) url.searchParams.set('nextToken', nextToken);
-      const response = await fetch(url, {
-        headers: {
-          accept: 'application/json',
-          authorization: `Bearer ${personalAccessToken}`,
-          'x-yunxiao-token': personalAccessToken,
-        },
-      });
-      let body: unknown = null;
-      try { body = await response.json(); } catch { body = null; }
-      if (!response.ok) {
-        throw new Error(`Yunxiao work item API request failed (${response.status}).`);
+      ];
+      let page: { rawItems: unknown[]; nextToken: string | undefined } | null = null;
+      for (const path of paths) {
+        const url = new URL(path, this.getApiEndpoint());
+        url.searchParams.set('category', 'Bug');
+        url.searchParams.set('spaceIdentifier', projectId);
+        url.searchParams.set('spaceType', 'Project');
+        url.searchParams.set('searchType', 'LIST');
+        url.searchParams.set('maxResults', '100');
+        if (nextToken) url.searchParams.set('nextToken', nextToken);
+        const response = await fetch(url, {
+          headers: {
+            accept: 'application/json',
+            authorization: `Bearer ${personalAccessToken}`,
+            'x-yunxiao-token': personalAccessToken,
+          },
+        });
+        let body: unknown = null;
+        let responseText = '';
+        try {
+          if (typeof response.text === 'function') {
+            responseText = await response.text();
+            body = responseText ? JSON.parse(responseText) : null;
+          } else {
+            body = await response.json();
+          }
+        } catch {
+          body = null;
+        }
+        const record = this.asRecord(body);
+        const data = this.asRecord(record?.data);
+        const rawItems = this.extractWorkitems(body, record, data);
+        this.logger.log(JSON.stringify({
+          event: 'YUNXIAO_PROJECT_BUGS_HTTP_RESPONSE',
+          organizationId,
+          projectId,
+          path: url.pathname,
+          status: response.status,
+          payloadKeys: record ? Object.keys(record) : Array.isArray(body) ? ['array'] : [],
+          dataKeys: data ? Object.keys(data) : [],
+          rawItemCount: rawItems.length,
+          responseBodyEmpty: !responseText && !body,
+          responseBodyLength: responseText.length,
+          sampleItemKeys: rawItems.slice(0, 3).map((item) => item && typeof item === 'object' ? Object.keys(item as Record<string, unknown>) : []),
+        }));
+        if (!response.ok) continue;
+        page = {
+          rawItems,
+          nextToken: this.pickString(record?.nextToken, data?.nextToken) ?? undefined,
+        };
+        if (rawItems.length > 0 || path === paths.at(-1)) break;
       }
-      const record = this.asRecord(body);
-      const data = this.asRecord(record?.data);
-      const rawItems = Array.isArray(body)
-        ? body
-        : Array.isArray(record?.workitems)
-        ? record.workitems
-        : Array.isArray(record?.workItems)
-          ? record.workItems
-        : Array.isArray(record?.items)
-          ? record.items
-        : Array.isArray(record?.list)
-          ? record.list
-        : Array.isArray(data?.workitems)
-          ? data.workitems
-          : Array.isArray(data?.workItems)
-            ? data.workItems
-          : Array.isArray(data?.items)
-            ? data.items
-          : Array.isArray(data?.list)
-            ? data.list
-          : Array.isArray(record?.data)
-            ? record.data
-            : [];
-      this.logger.log(JSON.stringify({
-        event: 'YUNXIAO_PROJECT_BUGS_HTTP_RESPONSE',
-        organizationId,
-        projectId,
-        path: url.pathname,
-        status: response.status,
-        payloadKeys: record ? Object.keys(record) : Array.isArray(body) ? ['array'] : [],
-        dataKeys: data ? Object.keys(data) : [],
-        rawItemCount: rawItems.length,
-        sampleItemKeys: rawItems.slice(0, 3).map((item) => item && typeof item === 'object' ? Object.keys(item as Record<string, unknown>) : []),
-      }));
-      result.push(...this.normalizeWorkitems(rawItems, projectId));
-      nextToken = this.pickString(record?.nextToken, data?.nextToken) ?? undefined;
+      if (!page) throw new Error('Yunxiao work item API request failed.');
+      result.push(...this.normalizeWorkitems(page.rawItems, projectId));
+      nextToken = page.nextToken;
     } while (nextToken);
     return result;
+  }
+
+  private extractWorkitems(body: unknown, record: Record<string, unknown> | null, data: Record<string, unknown> | null) {
+    if (Array.isArray(body)) return body;
+    if (Array.isArray(record?.workitems)) return record.workitems;
+    if (Array.isArray(record?.workItems)) return record.workItems;
+    if (Array.isArray(record?.items)) return record.items;
+    if (Array.isArray(record?.list)) return record.list;
+    if (Array.isArray(data?.workitems)) return data.workitems;
+    if (Array.isArray(data?.workItems)) return data.workItems;
+    if (Array.isArray(data?.items)) return data.items;
+    if (Array.isArray(data?.list)) return data.list;
+    if (Array.isArray(record?.data)) return record.data;
+    return [];
   }
 
   private normalizeWorkitems(items: unknown[], fallbackProjectId: string): YunxiaoBugWorkItem[] {
