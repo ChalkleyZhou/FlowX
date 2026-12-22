@@ -309,7 +309,23 @@ ${workspaceSection}
     input: GenerateBugReportInput,
     context?: AIInvocationContext,
   ): Promise<BugReportDraft> {
-    const prompt = `你是测试专家 Agent。请把用户提供的缺陷描述整理成可确认的 Bug 草稿。只返回符合 JSON Schema 的 JSON，不要输出 Markdown。\n\n字段职责必须严格区分：title 是一句短标题，description 是问题现象和影响的简短摘要，并且必须保留用户描述中的全部事实，包括设备、系统、浏览器、App 版本、构建号、网络、账号类型、测试环境等环境信息。不要因为这些信息看起来像辅助字段就丢弃它们。expectedBehavior 只写用户期望结果，actualBehavior 只写实际结果，reproductionSteps 只写可执行步骤。缺少事实时留空，不要编造环境、步骤或结论。severity 和 priority 必须从 schema 枚举中选择。客户端会保留原始描述，description 只作为整理结果供人工参考。\n\n问题描述：\n${input.description}\n\n附件名称：\n${(input.attachmentNames ?? []).join('\n') || '无'}`;
+    const prompt = `你是测试专家 Agent。请把用户提供的缺陷描述整理成可确认的 Bug 草稿。只返回符合 JSON Schema 的 JSON，不要输出 Markdown。
+
+必须把同一段原文拆到正确字段，不能把所有内容只复制到 description：
+- title 是一句短标题，只概括故障，不要塞入环境信息。
+- description 是不超过 500 字的问题现象和影响摘要。保留设备、系统、浏览器、App 版本、构建号、网络、账号类型和测试环境等环境事实，但不要复制整段原文。
+- expectedBehavior 只写用户期望或系统应该达到的结果。只要原文出现“期望、应该、预期、正常应当”等表达，就必须提取到这里。
+- actualBehavior 只写实际观察到的故障、错误、异常结果。只要原文出现“实际、结果、但是、报错、失败、空白、异常”等表达，就必须提取到这里。
+- reproductionSteps 是按执行顺序拆开的步骤数组。原文中的编号、列表、点击、打开、进入、选择、提交、重试等动作都要拆成独立步骤。
+- severity 和 priority 必须从 schema 枚举中选择。
+
+缺少某类事实时才留空，不要把原文全文放入 description 来代替字段整理。不要编造用户没有提供的环境、步骤或结论。客户端会保留原始描述，返回的 description 只供摘要参考。
+
+问题描述：
+${input.description}
+
+附件名称：
+${(input.attachmentNames ?? []).join('\n') || '无'}`;
     return this.runJsonStage<BugReportDraft>(
       'bug-report.output.schema.json',
       prompt,

@@ -94,6 +94,24 @@ export class ReviewArtifactsService {
     throw lastError instanceof Error ? lastError : new BadRequestException('在线 AI 不可用。');
   }
 
+  async organizeBug(id: string, dto: AssistBugDto, organizationId: string | null, userId: string | null, displayName: string | null) {
+    const bug = await this.getBug(id);
+    if (organizationId && bug.workspace?.organizationId && bug.workspace.organizationId !== organizationId) {
+      throw new BadRequestException('缺陷不属于当前组织。');
+    }
+    const draft = await this.assistBug(dto, organizationId, userId, displayName);
+    const updated = await this.updateBug(id, {
+      updatedAt: bug.updatedAt.toISOString(),
+      title: draft.title.trim() || bug.title,
+      expectedBehavior: draft.expectedBehavior.trim() || undefined,
+      actualBehavior: draft.actualBehavior.trim() || undefined,
+      reproductionSteps: draft.reproductionSteps,
+      severity: draft.severity,
+      priority: draft.priority,
+    });
+    return { bug: updated, draft, status: 'SUCCEEDED' as const };
+  }
+
   async getWorkflowRunReviewFindingsPage(workflowRunId: string, query: PaginationQuery = {}) {
     const paging = parsePagination(query);
     await this.prisma.workflowRun.findUniqueOrThrow({ where: { id: workflowRunId }, select: { id: true } });

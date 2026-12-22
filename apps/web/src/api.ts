@@ -1438,6 +1438,9 @@ export const api = {
       priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
       reasoning: string;
     }>('/bugs/assist', { method: 'POST', body: JSON.stringify(payload) }),
+  organizeBug: (id: string, payload: { description: string; attachmentNames?: string[]; aiProvider?: 'codex' | 'cursor' }) =>
+    request<{ bug: Bug; status: 'SUCCEEDED'; draft: { title: string; description: string; expectedBehavior: string; actualBehavior: string; reproductionSteps: string[]; severity: string; priority: string; reasoning: string } }>(
+      `/bugs/${id}/organize`, { method: 'POST', body: JSON.stringify(payload) }),
   startBugFixWorkflow: (
     bugId: string,
     payload?: {

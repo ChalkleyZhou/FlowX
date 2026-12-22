@@ -78,6 +78,17 @@ export class ReviewArtifactsController {
     );
   }
 
+  @Post('bugs/:id/organize')
+  organizeBug(@Param('id') id: string, @Body() dto: AssistBugDto, @Req() request: { authSession?: { user?: { id?: string; displayName?: string }; organization?: { id?: string | null } | null } }) {
+    return this.reviewArtifactsService.organizeBug(
+      id,
+      dto,
+      request.authSession?.organization?.id ?? null,
+      request.authSession?.user?.id ?? null,
+      request.authSession?.user?.displayName ?? null,
+    );
+  }
+
   @Post('bugs/:id/fix-workflow')
   startBugFixWorkflow(@Param('id') id: string, @Body() dto: StartBugFixWorkflowDto) {
     return this.reviewArtifactsService.startBugFixWorkflow(id, dto);

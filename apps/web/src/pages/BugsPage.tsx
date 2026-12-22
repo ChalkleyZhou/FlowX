@@ -159,18 +159,9 @@ export function BugsPage() {
       let aiAssistFailed = false;
       if (createWithAi) {
         try {
-          const draft = await api.assistBug({
+          await api.organizeBug(createdBug.id, {
             description: createDraft.description,
             attachmentNames: createFiles.map(file => file.name),
-          });
-          await api.updateBug(createdBug.id, {
-            updatedAt: createdBug.updatedAt,
-            title: draft.title,
-            expectedBehavior: draft.expectedBehavior || undefined,
-            actualBehavior: draft.actualBehavior || undefined,
-            reproductionSteps: draft.reproductionSteps,
-            severity: draft.severity,
-            priority: draft.priority,
           });
         } catch {
           aiAssistFailed = true;
