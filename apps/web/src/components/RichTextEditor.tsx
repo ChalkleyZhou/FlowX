@@ -7,6 +7,19 @@ type RichTextEditorProps = Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement
   onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => void;
 };
 
+export function richTextToPlainText(value: string) {
+  return value.replace(/\r\n/g, '\n')
+    .split(/^```[^\n]*\n([\s\S]*?)^```[ \t]*$/m)
+    .map((part, index) => index % 2 === 1 ? part.trimEnd() : part
+      .replace(/^#{1,6}[ \t]+/gm, '')
+      .replace(/^[ \t]*[-*+][ \t]+/gm, '• ')
+      .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+      .replace(/(?<!\*)\*(\S(?:[^*\n]*?\S)?)\*(?!\*)/g, '$1')
+      .replace(/`([^`\n]+)`/g, '$1'))
+    .join('')
+    .trim();
+}
+
 export function RichTextEditor({ value, onChange, ...props }: RichTextEditorProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 

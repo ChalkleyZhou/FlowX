@@ -691,6 +691,7 @@ describe('flowx-local MCP server', () => {
           participantUserIds: ['participant-1'],
           verifierUserId: 'verifier-1',
         });
+        expect(body).not.toHaveProperty('organizeWithAi');
         return new Response(JSON.stringify({ id: 'bug_1' }), { status: 201 });
       }
       if (url.endsWith('/work-items/bug_1') && init?.method === 'PATCH') {
@@ -733,6 +734,37 @@ describe('flowx-local MCP server', () => {
     expect(updated.isError).toBeUndefined();
     await client.close();
     await server.close();
+  });
+
+  it('将缺陷 AI 整理选项透传给平台，并返回整理失败的已创建缺陷', async () => {
+    const homeDir = makeHome();
+    delete process.env.FLOWX_API_TOKEN;
+    await writeCredentials({ apiBaseUrl: 'https://flowx.example/api', apiToken: 'fxpat_x' }, homeDir);
+    const description = '导出失败\n系统：OS_2.6';
+    const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+      expect(url).toBe('https://flowx.example/api/projects/proj_1/versions/ver-1/work-items');
+      expect(init.method).toBe('POST');
+      expect(JSON.parse(String(init.body))).toEqual({ kind: 'BUG', title: '导出失败', description, organizeWithAi: true });
+      return new Response(JSON.stringify({ id: 'bug_1', description, aiAssistStatus: 'FAILED' }), { status: 201 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { client, server } = await connectClient(homeDir);
+    try {
+      const tools = await client.listTools();
+      expect(tools.tools.find(tool => tool.name === 'flowx_create_work_item')?.inputSchema.properties?.organizeWithAi)
+        .toMatchObject({ type: 'boolean' });
+      const result = await client.callTool({ name: 'flowx_create_work_item', arguments: {
+        projectId: 'proj_1', versionId: 'ver-1', kind: 'BUG', title: '导出失败', description, organizeWithAi: true,
+      } });
+      expect(result.isError).toBeUndefined();
+      expect(JSON.parse((result.content as Array<{ text: string }>)[0].text)).toMatchObject({
+        id: 'bug_1', description, aiAssistStatus: 'FAILED',
+      });
+      expect(fetchMock).toHaveBeenCalledOnce();
+    } finally {
+      await client.close();
+      await server.close();
+    }
   });
 
   it('forwards requirement profile fields, edits, deletion and formal changes', async () => {

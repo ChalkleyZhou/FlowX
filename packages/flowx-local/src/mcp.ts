@@ -1224,10 +1224,11 @@ export function createLocalMcpServer(options: LocalMcpOptions = {}) {
     {
       title: 'Create FlowX Work Item',
       description:
-        'Create a FlowX WorkItem only after the user explicitly asked to register it or confirmed that choice. The kind selects REQUIREMENT, ISSUE or BUG; all use the same WorkItem root and execution plan. Never interpret ordinary code changes, current-project feature work, or requirement discussion as authorization to create FlowX data. Requires projectId, versionId, kind and title. Description, acceptance criteria, type-specific fields and repository scope are optional. 标签属于项目；先用 flowx_list_project_labels 查询已有 ID，再传可选 labelIds（最多 20 个）。标签实体由 Web 项目设置维护，不猜测 ID；标签不改变阶段。',
+        'Create a FlowX WorkItem only after the user explicitly asked to register it or confirmed that choice. The kind selects REQUIREMENT, ISSUE or BUG; all use the same WorkItem root and execution plan. Never interpret ordinary code changes, current-project feature work, or requirement discussion as authorization to create FlowX data. Requires projectId, versionId, kind and title. Description, acceptance criteria, type-specific fields and repository scope are optional. 登记新缺陷时可传 organizeWithAi=true，由平台测试专家在创建后整理，原始描述和环境事实保留。aiAssistStatus=FAILED 表示缺陷已创建但整理失败，使用返回的 id，避免重复提交。历史缺陷导入时省略此参数。标签属于项目；先用 flowx_list_project_labels 查询已有 ID，再传可选 labelIds（最多 20 个）。标签实体由 Web 项目设置维护，不猜测 ID；标签不改变阶段。',
       inputSchema: z.object({
         projectId: z.string().min(1),
         kind: z.enum(['REQUIREMENT', 'ISSUE', 'BUG']),
+        organizeWithAi: z.boolean().optional(),
         title: z.string().trim().min(1),
         description: z.string().optional(),
         acceptanceCriteria: z.string().optional(),
@@ -1265,6 +1266,7 @@ export function createLocalMcpServer(options: LocalMcpOptions = {}) {
             kind: input.kind,
             title: input.title,
             description: input.description,
+            ...(input.organizeWithAi ? { organizeWithAi: true } : {}),
             acceptanceCriteria: input.acceptanceCriteria,
             ...requirementProfileBody(input),
             ...(input.repositoryIds?.length ? { repositoryIds: input.repositoryIds } : {}),

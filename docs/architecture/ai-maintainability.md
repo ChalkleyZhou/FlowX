@@ -68,6 +68,8 @@ FlowX 的功能同时服务网页用户和本地 AI 工具。新增功能、修�
 
 ### 实现时：业务共用，入口适配
 
+在线 AI 必须通过 `AiInvocationContextService` 读取当前组织的 AI 凭据策略。`AI_EXECUTOR_DEFAULT_PROVIDER`、实例 `OPENAI_API_KEY` 和 `CURSOR_API_KEY` 不得作为组织在线 AI 的选择或授权依据。默认执行器按组织的优先项和已配置凭据确定。自动化的只读整理任务在默认执行器发生认证失败时，可以按同一组织策略尝试其他已配置执行器，不能静默切换到未配置或实例级凭据。
+
 调用链应复用现有边界：本地 AI → MCP/CLI/Adapter → API → 业务服务和状态机。Web 也通过 API 使用相同业务规则。
 
 - FlowX MCP 统一维护在 `packages/flowx-local/src/mcp.ts`。新增工具前先检查已有工具能否兼容扩展，避免维护多个等价入口。

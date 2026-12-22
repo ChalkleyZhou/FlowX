@@ -309,7 +309,7 @@ ${workspaceSection}
     input: GenerateBugReportInput,
     context?: AIInvocationContext,
   ): Promise<BugReportDraft> {
-    const prompt = `你是测试专家 Agent。请把用户提供的缺陷描述整理成可确认的 Bug 草稿。只返回符合 JSON Schema 的 JSON，不要输出 Markdown。\n\n规则：保留事实，不要编造未提供的环境或步骤。无法判断的字段使用空字符串、空数组或 MEDIUM。severity 和 priority 必须从 schema 枚举中选择。\n\n问题描述：\n${input.description}\n\n附件名称：\n${(input.attachmentNames ?? []).join('\n') || '无'}`;
+    const prompt = `你是测试专家 Agent。请把用户提供的缺陷描述整理成可确认的 Bug 草稿。只返回符合 JSON Schema 的 JSON，不要输出 Markdown。\n\n字段职责必须严格区分：title 是一句短标题，description 是问题现象和影响的简短摘要，并且必须保留用户描述中的全部事实，包括设备、系统、浏览器、App 版本、构建号、网络、账号类型、测试环境等环境信息。不要因为这些信息看起来像辅助字段就丢弃它们。expectedBehavior 只写用户期望结果，actualBehavior 只写实际结果，reproductionSteps 只写可执行步骤。缺少事实时留空，不要编造环境、步骤或结论。severity 和 priority 必须从 schema 枚举中选择。客户端会保留原始描述，description 只作为整理结果供人工参考。\n\n问题描述：\n${input.description}\n\n附件名称：\n${(input.attachmentNames ?? []).join('\n') || '无'}`;
     return this.runJsonStage<BugReportDraft>(
       'bug-report.output.schema.json',
       prompt,

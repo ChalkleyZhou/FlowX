@@ -16,6 +16,7 @@ import { WorkflowService } from '../workflow/workflow.service';
 import { assertExecutionSessionTransition } from '../execution-sessions/execution-session-state';
 import { reserveWorkItemDisplayCode } from './work-item-identifier.service';
 import { DingTalkNotificationService, type WorkItemChangeNotificationInput } from '../notifications/dingtalk-notification.service';
+import { ReviewArtifactsService } from '../review-artifacts/review-artifacts.service';
 
 type AuthSession = { user?: { id?: string; displayName?: string }; organization?: { id?: string | null } | null };
 
@@ -32,6 +33,7 @@ export class WorkItemsService {
     @Optional() @Inject(AI_EXECUTOR_REGISTRY) private readonly aiExecutorRegistry?: AIExecutorRegistry,
     @Optional() private readonly aiInvocationContextService?: AiInvocationContextService,
     @Optional() private readonly dingTalkNotificationService?: DingTalkNotificationService,
+    @Optional() private readonly reviewArtifactsService?: ReviewArtifactsService,
   ) {}
 
   async listByVersion(projectId: string, versionId: string, query: ListWorkItemsDto, auth?: AuthSession) {
@@ -145,6 +147,7 @@ export class WorkItemsService {
 
   async create(projectId: string, versionId: string, dto: CreateWorkItemDto, auth?: AuthSession) {
     const project = await this.assertProjectVersion(projectId, versionId, auth);
+    if (dto.organizeWithAi && dto.kind !== 'BUG') throw new BadRequestException('AI 整理仅支持缺陷。');
     const title = dto.title.trim();
     if (!title) throw new BadRequestException('请填写工作项标题。');
     if (dto.ownerUserId) await this.assertUserInOrganization(dto.ownerUserId, project.workspace.organizationId);
@@ -209,9 +212,33 @@ export class WorkItemsService {
         },
         include: { items: true },
       });
-      return { itemId: item.id, planId: plan.id };
+      return { itemId: item.id, planId: plan.id, updatedAt: item.updatedAt };
     });
-    return this.findOne(created.itemId, auth, created.planId);
+    const item = await this.findOne(created.itemId, auth, created.planId);
+    if (!dto.organizeWithAi) return item;
+
+    try {
+      const draft = await this.reviewArtifactsService?.assistBug(
+        { description: dto.description?.trim() || title },
+        auth?.organization?.id ?? null,
+        auth?.user?.id ?? null,
+        auth?.user?.displayName ?? null,
+      );
+      if (!draft) return { ...item, aiAssistStatus: 'FAILED' as const };
+      const updated = await this.update(item.id, {
+        updatedAt: created.updatedAt.toISOString(),
+        title: draft.title.trim() || title,
+        ...(!dto.expectedBehavior?.trim() && draft.expectedBehavior ? { expectedBehavior: draft.expectedBehavior } : {}),
+        ...(!dto.actualBehavior?.trim() && draft.actualBehavior ? { actualBehavior: draft.actualBehavior } : {}),
+        ...(dto.reproductionSteps === undefined ? { reproductionSteps: draft.reproductionSteps } : {}),
+        ...(!dto.severity?.trim() ? { severity: draft.severity } : {}),
+        ...(!dto.priority?.trim() ? { priority: draft.priority } : {}),
+      }, auth);
+      return { ...item, ...updated, aiAssistStatus: 'SUCCEEDED' as const };
+    } catch (error) {
+      this.logger.warn(`缺陷 ${item.id} 已保存，AI 整理${error instanceof ConflictException ? '因并发修改被跳过' : '失败'}。`);
+      return { ...item, aiAssistStatus: 'FAILED' as const };
+    }
   }
 
   async findOne(id: string, auth?: AuthSession, planId?: string) {
@@ -497,6 +524,28 @@ export class WorkItemsService {
 
   async remove(id: string, auth?: AuthSession) {
     const item = await this.findOne(id, auth);
+    if (item.kind === 'BUG') {
+      const finishedWorkflowStatuses = ['DONE', 'FAILED'];
+      try {
+        return await this.prisma.workItem.delete({ where: {
+          id,
+          workflowRuns: { none: { status: { notIn: finishedWorkflowStatuses } } },
+          OR: [{ fixWorkflowRunId: null }, { fixWorkflowRun: { is: { status: { in: finishedWorkflowStatuses } } } }],
+          executionPlans: { none: { items: { some: { OR: [
+            { status: { notIn: ['READY', 'COMPLETED', 'CANCELLED'] } },
+            { status: 'READY', executionPlan: { workflowRunId: { not: null } } },
+          ] } } } },
+        } });
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+          throw new ConflictException('缺陷已删除或仍有进行中的工作流或执行项，请刷新后重试。');
+        }
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+          throw new ConflictException('缺陷仍被其他记录引用，请解除关联后再删除。');
+        }
+        throw error;
+      }
+    }
     const activeWorkflow = item.workflowRuns.some((workflow) => !['DONE', 'FAILED'].includes(workflow.status));
     if (activeWorkflow) throw new ConflictException('工作项仍有进行中的工作流，不能删除。');
     const unfinished = item.executionPlans.some((plan) => plan.items.some((executionItem) => !['COMPLETED', 'CANCELLED'].includes(executionItem.status)));

@@ -37,6 +37,7 @@ description: 仅在用户明确要求把事项新建、登记或发起到 FlowX 
 
 4. **创建**
    调用 `flowx_create_work_item`，`kind` 传 `REQUIREMENT`，并且**必须传入**用户确认的 `versionId`（具体 id，不能为 `null`）。需求、问题和缺陷共用 WorkItem 根；问题或缺陷直接把 `kind` 改为 `ISSUE` 或 `BUG`，不再走另一套创建入口。
+   登记新缺陷时，用纯文本 `description` 保留原始现象及已知的设备、系统、构建版本和网络信息，传 `organizeWithAi: true`。标题可以先用现象的简短概括。平台在保存后整理；`aiAssistStatus: FAILED` 时回显已创建的缺陷 ID 和整理状态，避免重复提交。历史缺陷导入保留原字段，省略 `organizeWithAi`。
    成功后回显 `requirementId`、标题、项目、版本名。
    标题含糊时先问清再调用；选填描述缺省不阻塞创建。未通过“意图边界”不得调用。
 

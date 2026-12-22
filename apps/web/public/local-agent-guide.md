@@ -108,6 +108,12 @@ flowx-local login
 
 回归必须绑定本项目已完成修复的 Bug，使用修复工作流交付版本。失败结果独立关联缺陷，不能用手工结果入口覆盖本地事实。回归和显式汇总不会改写初测或旧报告。能力查询不支持时返回明确错误，不能改用旧 smoke 工具回传正式功能结果。
 
+### 登记新缺陷
+
+经用户授权后，用 `flowx_create_work_item` 指定项目、版本和 `kind: BUG`，提交临时标题、纯文本 `description` 和 `organizeWithAi: true`。把设备、系统、版本、网络等已知环境事实写入描述。平台先创建记录，再由测试专家整理标题并补齐未填写的预期、实际、复现步骤、严重级别和优先级，原始描述继续保留。
+
+创建请求会等待整理结果。返回 `aiAssistStatus: FAILED` 时，可继续使用已创建的 ID 关联失败用例。请求超时后，先按项目、版本和问题关键词查询缺陷，再决定是否重试创建。普通创建和历史缺陷导入可省略 `organizeWithAi`。使用该参数需要更新 FlowX 服务端及 `@flowx-ai/local`，并重新加载 IDE 中的 MCP 和 Skill。
+
 质量启动内部注入 `FLOWX_QUALITY_TEST_RUN_ID` 与 `FLOWX_QUALITY_EXECUTION_SESSION_ID`，让 MCP 使用交接的短期身份；无需手工配置。不要记录或分享交接 token。
 
 ## 分页读取记录

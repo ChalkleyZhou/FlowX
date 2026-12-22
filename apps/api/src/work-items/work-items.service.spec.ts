@@ -285,6 +285,104 @@ describe('WorkItemsService imported member roles', () => {
   });
 });
 
+describe('WorkItemsService bug organization', () => {
+  const description = '导出失败\n设备：Rokid Glasses\n系统：OS_2.6\n网络：Wi-Fi';
+  const auth = { user: { id: 'user-1', displayName: '测试员' }, organization: { id: 'org-1' } };
+  const updatedAt = new Date('2026-12-18T00:00:00Z');
+
+  function setup() {
+    const item = { id: 'bug-1', description, updatedAt, project: { workspace: { organizationId: 'org-1' } } };
+    let committed = false;
+    const prisma = {
+      project: { findUnique: vi.fn().mockResolvedValue({ workspaceId: 'ws-1', workspace: { organizationId: 'org-1', repositories: [] } }) },
+      projectVersion: { findFirst: vi.fn().mockResolvedValue({ id: 'version-1' }) },
+      workItemSequence: { upsert: vi.fn().mockResolvedValue({ nextValue: 1 }) },
+      workItem: { create: vi.fn().mockResolvedValue(item), findUnique: vi.fn().mockResolvedValue(item) },
+      executionPlan: { create: vi.fn().mockResolvedValue({ id: 'plan-1' }) },
+    };
+    const assistBug = vi.fn().mockImplementation(async () => {
+      expect(committed).toBe(true);
+      return {
+        title: '点击导出后页面空白', description: 'AI 重写的描述',
+        expectedBehavior: '出现下载提示', actualBehavior: '页面空白',
+        reproductionSteps: ['点击导出'], priority: 'HIGH', severity: 'HIGH',
+      };
+    });
+    const service = new WorkItemsService({
+      ...prisma,
+      $transaction: async (callback: (tx: typeof prisma) => Promise<unknown>) => {
+        const result = await callback(prisma);
+        committed = true;
+        return result;
+      },
+    } as never, {} as never, undefined, undefined, undefined, { assistBug } as never);
+    const update = vi.spyOn(service, 'update').mockResolvedValue({ ...item, title: '点击导出后页面空白' } as never);
+    return { service, prisma, assistBug, update };
+  }
+
+  it('提交缺陷后复用平台整理，只补写未填的字段并保留描述', async () => {
+    const { service, prisma, assistBug, update } = setup();
+    const result = await service.create('project-1', 'version-1', {
+      kind: 'BUG', title: '导出失败', description, organizeWithAi: true,
+      expectedBehavior: '下载 CSV', priority: 'LOW',
+    }, auth);
+
+    expect(prisma.workItem.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ description }) }));
+    expect(assistBug).toHaveBeenCalledWith({ description }, 'org-1', 'user-1', '测试员');
+    expect(update).toHaveBeenCalledWith('bug-1', {
+      updatedAt: updatedAt.toISOString(), title: '点击导出后页面空白',
+      actualBehavior: '页面空白', reproductionSteps: ['点击导出'], severity: 'HIGH',
+    }, auth);
+    expect(result).toMatchObject({ id: 'bug-1', description, aiAssistStatus: 'SUCCEEDED' });
+  });
+
+  it.each(['executor', 'concurrent update'])('整理失败时保留已创建的缺陷（%s）', async (failure) => {
+    const { service, prisma, assistBug, update } = setup();
+    if (failure === 'executor') assistBug.mockRejectedValueOnce(new Error('AI 不可用'));
+    else update.mockRejectedValueOnce(new ConflictException());
+
+    await expect(service.create('project-1', 'version-1', {
+      kind: 'BUG', title: '导出失败', description, organizeWithAi: true,
+    }, auth)).resolves.toMatchObject({ id: 'bug-1', description, aiAssistStatus: 'FAILED' });
+    expect(prisma.workItem.create).toHaveBeenCalledOnce();
+    if (failure === 'executor') expect(update).not.toHaveBeenCalled();
+  });
+
+  it('旧版缺陷提交省略参数时不调用 AI，并拒绝为其他工作项开启整理', async () => {
+    const { service, prisma, assistBug } = setup();
+    const result = await service.create('project-1', 'version-1', { kind: 'BUG', title: '导入缺陷' }, auth);
+    expect(result).not.toHaveProperty('aiAssistStatus');
+    await expect(service.create('project-1', 'version-1', {
+      kind: 'ISSUE', title: '问题', organizeWithAi: true,
+    }, auth)).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.workItem.create).toHaveBeenCalledOnce();
+    expect(assistBug).not.toHaveBeenCalled();
+  });
+});
+
+describe('WorkItemsService bug deletion', () => {
+  it('允许删除只有未启动默认执行项的缺陷，并在写入时校验执行状态', async () => {
+    const prisma = {
+      workItem: {
+        findUnique: vi.fn().mockResolvedValue({ id: 'bug-1', kind: 'BUG', project: { workspace: { organizationId: 'org-1' } } }),
+        delete: vi.fn().mockResolvedValue({ id: 'bug-1' }),
+      },
+    };
+    const service = new WorkItemsService(prisma as never, {} as never);
+
+    await expect(service.remove('bug-1', { organization: { id: 'org-1' } })).resolves.toMatchObject({ id: 'bug-1' });
+    expect(prisma.workItem.delete).toHaveBeenCalledWith({ where: {
+      id: 'bug-1',
+      workflowRuns: { none: { status: { notIn: ['DONE', 'FAILED'] } } },
+      OR: [{ fixWorkflowRunId: null }, { fixWorkflowRun: { is: { status: { in: ['DONE', 'FAILED'] } } } }],
+      executionPlans: { none: { items: { some: { OR: [
+        { status: { notIn: ['READY', 'COMPLETED', 'CANCELLED'] } },
+        { status: 'READY', executionPlan: { workflowRunId: { not: null } } },
+      ] } } } },
+    } });
+  });
+});
+
 describe('WorkItemsService version removal', () => {
   it('clears versionId without deleting the work item', async () => {
     const existing = {

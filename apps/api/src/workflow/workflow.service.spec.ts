@@ -1068,6 +1068,22 @@ describe('WorkflowService cursor credential policy', () => {
     await expect(service.resolveOnlineProvider('org-1', 'codex')).rejects.toThrow(/未配置 Codex/);
     await expect(service.resolveOnlineProvider(null)).rejects.toThrow(/在线 AI 不可用/);
   });
+
+  it('returns the platform default first and configured alternatives after it', async () => {
+    const service = createInvocationContextService({
+      getOnlineAiPolicy: async () => ({
+        preferredProvider: 'codex',
+        defaultProvider: 'codex',
+        onlineAvailable: true,
+        providers: [
+          { id: 'cursor', label: 'Cursor CLI', configured: true },
+          { id: 'codex', label: 'Codex', configured: true },
+        ],
+      }),
+    });
+
+    await expect(service.resolveOnlineProviderCandidates('org-1')).resolves.toEqual(['codex', 'cursor']);
+  });
 });
 
 describe('WorkflowService publish retry after partial failure', () => {

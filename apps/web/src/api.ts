@@ -376,6 +376,7 @@ export const api = {
   updateWorkItem: (id: string, payload: { labelIds?: string[]; title?: string; description?: string; remark?: string; status?: string; priority?: string; ownerUserId?: string | null; versionId?: string | null; updatedAt?: string }) =>
     request<WorkItem>(`/work-items/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deleteWorkItem: (id: string) => request<{ id: string }>(`/work-items/${id}`, { method: 'DELETE' }),
+  deleteBug: (id: string) => request<{ id: string }>(`/work-items/${id}`, { method: 'DELETE' }),
   startWorkItemWorkflow: (id: string, payload?: { repositoryIds?: string[]; aiProvider?: 'codex' | 'cursor'; splitMode?: 'AI' | 'SINGLE' | 'MANUAL' }) =>
     request<WorkflowRun>(`/work-items/${id}/workflow-runs`, { method: 'POST', body: JSON.stringify(payload ?? {}) }),
   addExecutionItem: (workItemId: string, planId: string, payload: { title: string; description?: string; target?: string; ownerHint?: string | null; ownerUserId?: string | null; required?: boolean; dependsOnIds?: string[]; sortOrder?: number; verification?: string }) =>

@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api } from '../api';
+import { richTextToPlainText } from '../components/RichTextEditor';
 import { BugsPage } from './BugsPage';
 import { IssuesPage } from './IssuesPage';
 import { ProjectsPage } from './ProjectsPage';
@@ -41,17 +42,22 @@ it('缺陷翻页向API请求下一页，并使用服务端项目统计', async (
 
 it('每次新建缺陷默认勾选 AI 整理，允许本次取消', async () => {
   await act(async () => root.render(<MemoryRouter><BugsPage /></MemoryRouter>));
-  const open = [...container.querySelectorAll('button')].find(button => button.textContent === '新建缺陷')!;
+  const open = Array.from(container.querySelectorAll('button')).find(button => button.textContent === '新建缺陷')!;
   await act(async () => open.click());
   const checkbox = document.querySelector<HTMLInputElement>('[role="dialog"] input[type="checkbox"]')!;
   expect(checkbox.checked).toBe(true);
   await act(async () => checkbox.click());
   expect(checkbox.checked).toBe(false);
 
-  const close = [...document.querySelectorAll('[role="dialog"] button')].find(button => button.textContent === 'Close') as HTMLButtonElement;
+  const close = Array.from(document.querySelectorAll('[role="dialog"] button')).find(button => button.textContent === 'Close') as HTMLButtonElement;
   await act(async () => close.click());
   await act(async () => open.click());
   expect(document.querySelector<HTMLInputElement>('[role="dialog"] input[type="checkbox"]')?.checked).toBe(true);
+});
+
+it('缺陷描述去掉编辑器格式后保留环境标识和日志内容', () => {
+  expect(richTextToPlainText('**导出失败**\n- 系统：OS_2.6\n- 网络：Wi-Fi\n```log\nERROR_ID=*missing*\n```'))
+    .toBe('导出失败\n• 系统：OS_2.6\n• 网络：Wi-Fi\nERROR_ID=*missing*');
 });
 
 it('问题列表恢复URL第二页，空页删除回退最后有效页', async () => {

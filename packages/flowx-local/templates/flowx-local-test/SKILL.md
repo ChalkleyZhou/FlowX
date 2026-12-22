@@ -14,6 +14,8 @@ description: 在用户明确要求执行 FlowX 功能测试或缺陷回归时，
 7. 用户停止测试时先停止设备操作，再 release 或 cancel 剩余范围；服务端取消不会终止本机进程。使用 `flowx_test_reports` 查看历史或生成阶段报告；最终报告需用户要求结束轮次后以最新 revision 调用 `flowx_finish_test_run`；不会把阻塞或未测用例改成通过。`flowx_test_reports` 的 request 动作必须明确 `runIds`、`baseline`，回归替代关系通过 `supersessions` 声明。
 8. 缺陷修复完成后创建独立 `REGRESSION` 轮次，关联 `sourceBugId`，不覆盖初测事实。可以用 `flowx_link_test_bug` 将本项目已有缺陷关联到失败用例结果，支持完成后补关联。旧 `flowx-local-smoke` 和四个 smoke 工具继续只做原有冒烟。
 
+用户明确要求登记新缺陷时，使用 `flowx_create_work_item`，传 `kind: BUG`、目标项目和版本、临时标题及 `organizeWithAi: true`。用纯文本 `description` 保留原始现象和已知环境事实。平台测试专家在保存后整理。收到 `aiAssistStatus: FAILED` 仍使用已返回的缺陷 ID，可继续用 `flowx_link_test_bug` 关联失败用例，避免重复提交。
+
 服务端或本地版本不支持时明确报告升级要求，不自动用冒烟工具代替功能测试。更新本地包后重新加载 IDE 的 FlowX MCP。
 
 ## 分页读取约定

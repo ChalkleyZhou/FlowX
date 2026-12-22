@@ -28,6 +28,19 @@ import type { AssistBugDto } from './dto/assist-bug.dto';
 
 type FindingType = 'ISSUE' | 'BUG' | 'MISSING_TEST' | 'SUGGESTION';
 
+function toPlainText(value: string) {
+  return value
+    .replace(/```[\s\S]*?```/g, (block) => block.replace(/^```[^\n]*\n?/, '').replace(/```$/, ''))
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*+]\s+/gm, '• ')
+    .replace(/^\s*\d+\.\s+/gm, '')
+    .replace(/[*_~`]/g, '')
+    .replace(/\r\n/g, '\n')
+    .trim();
+}
+
 const MAX_BUG_ATTACHMENT_BYTES = 100 * 1024 * 1024;
 const BUG_ATTACHMENT_CHUNK_BYTES = 5 * 1024 * 1024;
 
@@ -57,16 +70,28 @@ export class ReviewArtifactsService {
     }
     const description = dto.description.trim();
     if (!description) throw new BadRequestException('请先描述遇到的问题。');
-    const provider = await this.aiInvocationContextService.resolveOnlineProvider(organizationId, dto.aiProvider);
-    const context = await this.aiInvocationContextService.resolveInvocationContext(provider, {
-      flowxUserId: userId ?? 'system',
-      displayName: displayName ?? 'FlowX',
-      flowxOrganizationId: organizationId,
-    });
-    return this.aiExecutorRegistry.get(provider).generateBugReport({
-      description,
-      attachmentNames: dto.attachmentNames,
-    }, context);
+    const providers = await this.aiInvocationContextService.resolveOnlineProviderCandidates(organizationId, dto.aiProvider);
+    let lastError: unknown;
+    for (const provider of providers) {
+      try {
+        const context = await this.aiInvocationContextService.resolveInvocationContext(provider, {
+          flowxUserId: userId ?? 'system',
+          displayName: displayName ?? 'FlowX',
+          flowxOrganizationId: organizationId,
+        });
+        return await this.aiExecutorRegistry.get(provider).generateBugReport({
+          description,
+          attachmentNames: dto.attachmentNames,
+        }, context);
+      } catch (error) {
+        lastError = error;
+        const message = error instanceof Error ? error.message : String(error);
+        if (!/AUTH_|authentication failed|invalid[_ ]api[_ ]key|credential/i.test(message) || provider === providers[providers.length - 1]) {
+          throw error;
+        }
+      }
+    }
+    throw lastError instanceof Error ? lastError : new BadRequestException('在线 AI 不可用。');
   }
 
   async getWorkflowRunReviewFindingsPage(workflowRunId: string, query: PaginationQuery = {}) {
@@ -427,11 +452,11 @@ export class ReviewArtifactsService {
           labels: labelIds.length ? { create: labelIds.map(labelId => ({ labelId })) } : undefined,
           displayCode,
           kind: 'BUG', status: 'OPEN', severity: dto.severity ?? 'MEDIUM', priority: dto.priority ?? 'MEDIUM',
-          title: dto.title.trim(), description: dto.description.trim(), expectedBehavior: dto.expectedBehavior?.trim() || null,
-          actualBehavior: dto.actualBehavior?.trim() || null, reproductionSteps: dto.reproductionSteps ?? [], screenshots: [],
+          title: toPlainText(dto.title), description: toPlainText(dto.description), expectedBehavior: dto.expectedBehavior ? toPlainText(dto.expectedBehavior) : null,
+          actualBehavior: dto.actualBehavior ? toPlainText(dto.actualBehavior) : null, reproductionSteps: (dto.reproductionSteps ?? []).map(toPlainText).filter(Boolean), screenshots: [],
           workspaceId: dto.workspaceId, projectId, versionId: dto.versionId ?? null, repositoryId: dto.repositoryId ?? null, branchName: dto.branchName?.trim() || null,
           reportedByUserId: userId,
-          executionPlans: { create: { status: 'CONFIRMED', strategy: 'SINGLE', ...(userId ? { createdByUserId: userId } : {}), items: { create: { title: dto.title.trim(), description: dto.description.trim(), target: 'LOCAL', status: 'READY' } } } },
+          executionPlans: { create: { status: 'CONFIRMED', strategy: 'SINGLE', ...(userId ? { createdByUserId: userId } : {}), items: { create: { title: toPlainText(dto.title), description: toPlainText(dto.description), target: 'LOCAL', status: 'READY' } } } },
         },
         include: { labels: workItemLabelsInclude, workspace: true, project: true, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true },
       });
@@ -511,10 +536,10 @@ export class ReviewArtifactsService {
       return tx.workItem.update({
         where: { id },
         data: {
-          ...(dto.title !== undefined ? { title: dto.title } : {}), ...(dto.description !== undefined ? { description: dto.description } : {}),
+          ...(dto.title !== undefined ? { title: toPlainText(dto.title) } : {}), ...(dto.description !== undefined ? { description: toPlainText(dto.description) } : {}),
           ...(dto.status !== undefined ? { status: dto.status } : {}), ...(dto.severity !== undefined ? { severity: dto.severity } : {}),
-          ...(dto.priority !== undefined ? { priority: dto.priority } : {}), ...(dto.expectedBehavior !== undefined ? { expectedBehavior: dto.expectedBehavior } : {}),
-          ...(dto.actualBehavior !== undefined ? { actualBehavior: dto.actualBehavior } : {}), ...(dto.reproductionSteps !== undefined ? { reproductionSteps: dto.reproductionSteps } : {}),
+          ...(dto.priority !== undefined ? { priority: dto.priority } : {}), ...(dto.expectedBehavior !== undefined ? { expectedBehavior: toPlainText(dto.expectedBehavior) } : {}),
+          ...(dto.actualBehavior !== undefined ? { actualBehavior: toPlainText(dto.actualBehavior) } : {}), ...(dto.reproductionSteps !== undefined ? { reproductionSteps: dto.reproductionSteps.map(toPlainText).filter(Boolean) } : {}),
           ...(dto.resolution !== undefined ? { resolution: dto.resolution } : {}), ...(dto.branchName !== undefined ? { branchName: dto.branchName } : {}),
           ...(nextScreenshots !== undefined ? { screenshots: nextScreenshots } : {}),
         },

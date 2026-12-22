@@ -32,7 +32,7 @@ import { Card, CardContent, CardHeader } from '../components/ui/card';
 import { Input as UiInput } from '../components/ui/input';
 import { Spinner } from '../components/ui/spinner';
 import { Textarea } from '../components/ui/textarea';
-import { RichTextEditor } from '../components/RichTextEditor';
+import { RichTextEditor, richTextToPlainText } from '../components/RichTextEditor';
 import { useToast } from '../components/ui/toast';
 import {
   Select,
@@ -121,11 +121,12 @@ export function BugsPage() {
 
   async function handleCreateBug(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!createDraft.workspaceId || !createDraft.description.trim()) {
+    const plainDescription = richTextToPlainText(createDraft.description);
+    if (!createDraft.workspaceId || !plainDescription) {
       toast.error('请描述一下遇到的问题');
       return;
     }
-    const generatedTitle = createDraft.description.trim().split(/\r?\n/)[0].trim().slice(0, 80);
+    const generatedTitle = plainDescription.split('\n')[0].trim().slice(0, 80);
     const title = createDraft.title.trim() || generatedTitle || '未命名缺陷';
     setCreateSubmitting(true);
     try {
@@ -135,7 +136,7 @@ export function BugsPage() {
         projectId: createDraft.projectId || undefined,
         versionId: createDraft.versionId || undefined,
         title,
-        description: createDraft.description.trim(),
+        description: plainDescription,
         severity: createDraft.severity,
         priority: createDraft.priority,
         expectedBehavior: createDraft.expectedBehavior.trim() || undefined,
@@ -159,12 +160,12 @@ export function BugsPage() {
       if (createWithAi) {
         try {
           const draft = await api.assistBug({
-            description: createDraft.description.trim(),
+            description: createDraft.description,
             attachmentNames: createFiles.map(file => file.name),
           });
           await api.updateBug(createdBug.id, {
+            updatedAt: createdBug.updatedAt,
             title: draft.title,
-            description: draft.description,
             expectedBehavior: draft.expectedBehavior || undefined,
             actualBehavior: draft.actualBehavior || undefined,
             reproductionSteps: draft.reproductionSteps,

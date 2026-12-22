@@ -1,5 +1,5 @@
 import { IsArray as LabelIsArray, IsString as LabelIsString, ValidateIf as LabelValidateIf } from 'class-validator';
-import { IsArray, IsIn, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsArray, IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export const WORK_ITEM_KINDS = ['REQUIREMENT', 'ISSUE', 'BUG'] as const;
 export const WORK_ITEM_STATUSES = ['ACTIVE', 'OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED', 'WONT_FIX', 'CONFIRMED', 'FIXING', 'FIXED', 'VERIFIED', 'DONE', 'FAILED', 'CANCELLED', 'ARCHIVED'] as const;
@@ -19,6 +19,10 @@ export class CreateWorkItemDto {
 
   @IsIn(WORK_ITEM_KINDS)
   kind!: (typeof WORK_ITEM_KINDS)[number];
+
+  @IsOptional()
+  @IsBoolean()
+  organizeWithAi?: boolean;
 
   @IsOptional()
   @IsIn(WORK_ITEM_STATUSES)

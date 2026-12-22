@@ -30,7 +30,6 @@ import {
   SelectValue,
 } from '../components/ui/select';
 import { Textarea } from '../components/ui/textarea';
-import { RichTextEditor } from '../components/RichTextEditor';
 import { useConfirm } from '../components/ConfirmDialog';
 import {
   Dialog,
@@ -211,6 +210,24 @@ export function BugDetailPage() {
     }
   }
 
+  async function deleteBug() {
+    if (!bug || !bugId) return;
+    const confirmed = await confirm({
+      title: '删除缺陷',
+      description: `删除「${bug.title}」后，缺陷、评论、附件和执行计划都会被移除。进行中的工作流或已启动但未结束的执行项会阻止删除。确认继续吗？`,
+      confirmLabel: '删除缺陷',
+      destructive: true,
+    });
+    if (!confirmed) return;
+    try {
+      await api.deleteBug(bugId);
+      toast.success('缺陷已删除');
+      navigate(returnTo);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '删除缺陷失败');
+    }
+  }
+
   useEffect(() => {
     void refresh();
   }, [bugId]);
@@ -308,7 +325,8 @@ export function BugDetailPage() {
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!draft.title.trim() || !draft.description.trim()) {
+    const plainDescription = draft.description.trim();
+    if (!draft.title.trim() || !plainDescription) {
       setSaveFeedback({
         variant: 'destructive',
         title: '保存失败',
@@ -320,7 +338,7 @@ export function BugDetailPage() {
 
     await submit({
       title: draft.title.trim(),
-      description: draft.description.trim(),
+      description: plainDescription,
       status: draft.status,
       severity: draft.severity,
       priority: draft.priority,
@@ -381,6 +399,7 @@ export function BugDetailPage() {
               <UiButton variant="outline" asChild>
                 <Link to={returnTo}>返回缺陷列表</Link>
               </UiButton>
+              <UiButton variant="destructive" onClick={() => void deleteBug()}>删除缺陷</UiButton>
               {bug?.fixWorkflowRun?.id ? (
                 <UiButton variant="outline" asChild>
                   <Link to={`/workflow-runs/${bug.fixWorkflowRun.id}`}>查看修复工作流</Link>
@@ -432,8 +451,9 @@ export function BugDetailPage() {
                 </div>
                 <div className="flex flex-col gap-2">
                   <label className="text-sm font-semibold text-foreground" htmlFor="bug-description">描述</label>
-                  <RichTextEditor
+                  <Textarea
                     id="bug-description"
+                    rows={7}
                     value={draft.description}
                     onChange={(event) => setDraft((current) => ({ ...current, description: event.target.value }))}
                   />

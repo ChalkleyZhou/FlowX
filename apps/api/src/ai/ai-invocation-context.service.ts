@@ -85,6 +85,32 @@ export class AiInvocationContextService {
     return policy.defaultProvider;
   }
 
+  async resolveOnlineProviderCandidates(
+    organizationId?: string | null,
+    requested?: string | null,
+  ): Promise<AIExecutorProvider[]> {
+    const orgId = organizationId?.trim();
+    if (!orgId) throw new BadRequestException(ONLINE_AI_UNAVAILABLE_MESSAGE);
+    const policy = await this.aiCredentialsService.getOnlineAiPolicy(orgId);
+    const explicit = parseAiExecutorProvider(requested);
+    const configured = policy.providers.filter((provider) => provider.configured).map((provider) => provider.id);
+    if (explicit) {
+      if (!configured.includes(explicit)) {
+        throw new BadRequestException(
+          explicit === 'cursor'
+            ? '当前组织未配置 Cursor 凭据，在线 AI 不可用。'
+            : '当前组织未配置 Codex 凭据，在线 AI 不可用。',
+        );
+      }
+      return [explicit];
+    }
+    const preferred = policy.defaultProvider && configured.includes(policy.defaultProvider)
+      ? policy.defaultProvider
+      : configured[0];
+    if (!preferred) throw new BadRequestException(ONLINE_AI_UNAVAILABLE_MESSAGE);
+    return [preferred, ...configured.filter((provider) => provider !== preferred)];
+  }
+
   async resolveInvocationContext(
     provider: string | null | undefined,
     recipient?: AiInvocationRecipient | null,
