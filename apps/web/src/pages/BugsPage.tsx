@@ -156,23 +156,23 @@ export function BugsPage() {
           failedAttachmentCount += 1;
         }
       }
-      let aiAssistFailed = false;
       if (createWithAi) {
-        try {
-          await api.organizeBug(createdBug.id, {
-            description: createDraft.description,
-            attachmentNames: createFiles.map(file => file.name),
+        const organizeRequest = api.organizeBug(createdBug.id, {
+          description: createDraft.description,
+          attachmentNames: createFiles.map(file => file.name),
+        });
+        void organizeRequest
+          .then(() => {
+            toast.success('AI 整理已完成');
+            void refresh();
+          })
+          .catch(() => {
+            toast.error('缺陷已创建，但 AI 整理失败，当前描述已保留。');
           });
-        } catch {
-          aiAssistFailed = true;
-        }
       }
-      toast.success('缺陷已创建');
+      toast.success(createWithAi ? '缺陷已创建，AI 整理将在后台执行' : '缺陷已创建');
       if (failedAttachmentCount > 0) {
         toast.error(`缺陷已创建，但 ${failedAttachmentCount} 个附件上传失败，可在详情页重试。`);
-      }
-      if (aiAssistFailed) {
-        toast.error('缺陷已创建，但 AI 整理失败，当前描述已保留。');
       }
       setCreateLabels([]);
       setCreateAdvancedOpen(false);
