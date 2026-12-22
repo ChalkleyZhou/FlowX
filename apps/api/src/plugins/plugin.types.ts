@@ -12,6 +12,12 @@ export interface YunxiaoMemberMappingInput {
   flowxUserId: string | null;
 }
 
+export interface YunxiaoBugImportInput {
+  yunxiaoProjectId: string;
+  projectId: string;
+  versionId: string;
+}
+
 export interface BuiltInPlugin {
   id: string;
   name: string;
@@ -29,5 +35,10 @@ export interface BuiltInPlugin {
     organizationId: string,
     actingUserId: string,
     input: YunxiaoMemberMappingInput,
+  ): Promise<unknown>;
+  importBugs(
+    organizationId: string,
+    actingUserId: string,
+    input: YunxiaoBugImportInput,
   ): Promise<unknown>;
 }

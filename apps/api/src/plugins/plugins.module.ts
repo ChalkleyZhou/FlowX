@@ -9,9 +9,10 @@ import { YunxiaoPlugin } from './yunxiao.plugin';
 import { ExternalIntegrationsService } from './external-integrations.service';
 import { PluginsController } from './plugins.controller';
 import { YunxiaoMembersService } from './yunxiao-members.service';
+import { WorkItemsModule } from '../work-items/work-items.module';
 
 @Module({
-  imports: [ConfigModule, PrismaModule, NotificationsModule],
+  imports: [ConfigModule, PrismaModule, NotificationsModule, WorkItemsModule],
   controllers: [PluginsController, YunxiaoWebhooksController],
   providers: [
     BuiltInPluginRegistry,

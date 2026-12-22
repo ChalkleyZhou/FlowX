@@ -56,4 +56,20 @@ describe('PluginsController', () => {
     })).resolves.toEqual({ deletedCount: 2 });
     expect(clearUnmatchedRecipients).toHaveBeenCalledWith('org-1', 'user-1');
   });
+
+  it('管理员请求导入云效 Bug 时透传目标项目和版本', async () => {
+    const importBugs = vi.fn().mockResolvedValue({ importedCount: 2 });
+    const controller = new PluginsController({
+      get: vi.fn().mockReturnValue({ importBugs }),
+    } as never);
+
+    await expect(controller.importYunxiaoBugs({
+      yunxiaoProjectId: 'space-1', projectId: 'project-1', versionId: 'version-1',
+    }, {
+      authSession: { user: { id: 'admin-1' }, organization: { id: 'org-1' } },
+    })).resolves.toEqual({ importedCount: 2 });
+    expect(importBugs).toHaveBeenCalledWith('org-1', 'admin-1', {
+      yunxiaoProjectId: 'space-1', projectId: 'project-1', versionId: 'version-1',
+    });
+  });
 });

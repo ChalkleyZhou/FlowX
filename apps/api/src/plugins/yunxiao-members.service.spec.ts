@@ -144,4 +144,30 @@ describe('YunxiaoMembersService', () => {
       'Yunxiao project member API request failed (403).',
     );
   });
+
+  it('查询项目 Bug 时排除已归档和已关闭记录，并保留来源链接', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        workitems: [
+          { identifier: 'bug-open', categoryIdentifier: 'Bug', logicalStatus: 'NORMAL', status: '处理中', subject: '开放缺陷', document: '<p>复现步骤</p>', serialNumber: 'BUG-1', spaceIdentifier: 'space-1' },
+          { identifier: 'bug-closed', categoryIdentifier: 'Bug', logicalStatus: 'NORMAL', status: '已关闭', subject: '关闭缺陷', spaceIdentifier: 'space-1' },
+          { identifier: 'bug-archived', categoryIdentifier: 'Bug', logicalStatus: 'ARCHIVED', status: '处理中', subject: '归档缺陷', spaceIdentifier: 'space-1' },
+        ],
+      }),
+    });
+
+    await expect(createService({ YUNXIAO_PERSONAL_ACCESS_TOKEN: 'token' }).listProjectBugs('org-1', 'space-1')).resolves.toEqual([
+      expect.objectContaining({
+        identifier: 'bug-open',
+        subject: '开放缺陷',
+        document: '<p>复现步骤</p>',
+        sourceUrl: 'https://devops.aliyun.com/projex/project/space-1/bug#openWorkitemIdentifier=bug-open',
+      }),
+    ]);
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/organization/org-1/listWorkitems');
+    expect(String(fetchMock.mock.calls[0][0])).toContain('category=Bug');
+  });
 });

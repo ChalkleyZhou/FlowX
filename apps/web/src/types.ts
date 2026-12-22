@@ -1291,6 +1291,16 @@ export interface YunxiaoProjectMembersResponse {
   identityScope?: 'organization' | 'project';
 }
 
+export interface YunxiaoBugImportResult {
+  yunxiaoProjectId: string;
+  projectId: string;
+  versionId: string;
+  fetchedCount: number;
+  importedCount: number;
+  skippedCount: number;
+  items: Array<{ id: string; sourceId: string; title: string }>;
+}
+
 export interface AiCredentialStatus {
   provider: 'cursor' | 'codex';
   configured: boolean;

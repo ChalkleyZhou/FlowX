@@ -86,6 +86,7 @@ import type {
   YunxiaoIntegrationStatus,
   YunxiaoProjectMembersResponse,
   YunxiaoUnmatchedRecipient,
+  YunxiaoBugImportResult,
 } from './types';
 
 const configuredApiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
@@ -700,6 +701,11 @@ export const api = {
   }) =>
     request<YunxiaoIntegrationStatus>('/integrations/yunxiao', {
       method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  importYunxiaoBugs: (payload: { yunxiaoProjectId: string; projectId: string; versionId: string }) =>
+    request<YunxiaoBugImportResult>('/integrations/yunxiao/import-bugs', {
+      method: 'POST',
       body: JSON.stringify(payload),
     }),
   getOnlineAiPolicy: () => request<OnlineAiPolicy>('/auth/ai-credentials/policy'),

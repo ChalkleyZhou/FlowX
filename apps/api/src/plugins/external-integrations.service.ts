@@ -13,8 +13,10 @@ import { isOrganizationAdminRole } from '../auth/organization-role';
 import { YunxiaoMembersService } from './yunxiao-members.service';
 import type {
   BuiltInPluginUpdateOptions,
+  YunxiaoBugImportInput,
   YunxiaoMemberMappingInput,
 } from './plugin.types';
+import { WorkItemsService } from '../work-items/work-items.service';
 
 const YUNXIAO_PROVIDER = 'YUNXIAO';
 
@@ -26,6 +28,7 @@ export class ExternalIntegrationsService {
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
     private readonly yunxiaoMembers: YunxiaoMembersService,
+    private readonly workItemsService?: WorkItemsService,
   ) {}
 
   async getYunxiaoStatus(organizationId: string) {
@@ -375,6 +378,104 @@ export class ExternalIntegrationsService {
     return mapping;
   }
 
+  async importYunxiaoBugs(
+    organizationId: string,
+    actingUserId: string,
+    input: YunxiaoBugImportInput,
+  ) {
+    const membership = await this.prisma.userOrganization.findUnique({
+      where: { userId_organizationId: { userId: actingUserId, organizationId } },
+    });
+    if (!membership || !isOrganizationAdminRole(membership.role)) {
+      throw new ForbiddenException('Organization admin permission required.');
+    }
+    if (!this.workItemsService) {
+      throw new BadRequestException('工作项服务未配置，暂时无法导入云效缺陷。');
+    }
+    const yunxiaoProjectId = input.yunxiaoProjectId.trim();
+    const projectId = input.projectId.trim();
+    const versionId = input.versionId.trim();
+    if (!yunxiaoProjectId || !projectId || !versionId) {
+      throw new BadRequestException('云效项目、FlowX 项目和版本均为必填项。');
+    }
+    const targetProject = await this.prisma.project.findFirst({
+      where: { id: projectId, workspace: { organizationId } },
+      select: { id: true },
+    });
+    if (!targetProject) throw new BadRequestException('目标 FlowX 项目不存在或不属于当前组织。');
+    const targetVersion = await this.prisma.projectVersion.findFirst({
+      where: { id: versionId, projectId },
+      select: { id: true },
+    });
+    if (!targetVersion) throw new BadRequestException('目标 FlowX 版本不存在或不属于当前项目。');
+
+    const bugs = await this.yunxiaoMembers.listProjectBugs(
+      await this.requireYunxiaoOrganizationIdentifier(organizationId),
+      yunxiaoProjectId,
+    );
+    const sourceIds = bugs.map((bug) => bug.identifier);
+    const existing = sourceIds.length
+      ? await this.prisma.workItem.findMany({
+        where: { sourceProvider: 'yunxiao', sourceId: { in: sourceIds } },
+        select: { sourceId: true },
+      })
+      : [];
+    const existingIds = new Set(existing.map((item) => item.sourceId).filter((value): value is string => Boolean(value)));
+    let importedCount = 0;
+    let skippedCount = existingIds.size;
+    const imported: Array<{ id: string; sourceId: string; title: string }> = [];
+    for (const bug of bugs) {
+      if (existingIds.has(bug.identifier)) continue;
+      try {
+        const item = await this.workItemsService.create(
+          projectId,
+          versionId,
+          {
+            kind: 'BUG',
+            status: 'OPEN',
+            title: bug.subject,
+            description: bug.document ?? '',
+            sourceProvider: 'yunxiao',
+            sourceId: bug.identifier,
+            sourceUrl: bug.sourceUrl,
+            remark: bug.serialNumber ? `云效编号：${bug.serialNumber}` : undefined,
+          },
+          { user: { id: actingUserId }, organization: { id: organizationId } },
+        );
+        imported.push({ id: item.id, sourceId: bug.identifier, title: bug.subject });
+        importedCount += 1;
+        existingIds.add(bug.identifier);
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+          skippedCount += 1;
+          existingIds.add(bug.identifier);
+          continue;
+        }
+        throw error;
+      }
+    }
+    this.logger.log(JSON.stringify({
+      event: 'YUNXIAO_BUGS_IMPORTED',
+      organizationId,
+      actingUserId,
+      yunxiaoProjectId,
+      projectId,
+      versionId,
+      fetchedCount: bugs.length,
+      importedCount,
+      skippedCount,
+    }));
+    return {
+      yunxiaoProjectId,
+      projectId,
+      versionId,
+      fetchedCount: bugs.length,
+      importedCount,
+      skippedCount,
+      items: imported,
+    };
+  }
+
   private toStatus(enabled: boolean, yunxiaoOrganizationIdentifier: string | null) {
     const configured = this.hasWebhookSecret();
     return {
@@ -415,5 +516,15 @@ export class ExternalIntegrationsService {
         && this.configService.get<string>('YUNXIAO_ACCESS_KEY_SECRET')?.trim()
       ),
     );
+  }
+
+  private async requireYunxiaoOrganizationIdentifier(organizationId: string) {
+    const integration = await this.prisma.externalIntegration.findFirst({
+      where: { organizationId, provider: YUNXIAO_PROVIDER },
+      select: { yunxiaoOrganizationIdentifier: true },
+    });
+    const identifier = integration?.yunxiaoOrganizationIdentifier?.trim();
+    if (!identifier) throw new BadRequestException('请先绑定云效组织 ID。');
+    return identifier;
   }
 }

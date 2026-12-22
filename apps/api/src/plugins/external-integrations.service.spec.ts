@@ -17,12 +17,21 @@ describe('ExternalIntegrationsService', () => {
   const organizationMemberFindMany = vi.fn();
   const listProjectMembers = vi.fn();
   const getOrganizationMember = vi.fn();
+  const projectFindFirst = vi.fn();
+  const projectVersionFindFirst = vi.fn();
+  const workItemFindMany = vi.fn();
+  const listProjectBugs = vi.fn();
+  const createWorkItem = vi.fn();
 
   beforeEach(() => {
     vi.clearAllMocks();
     mappingFindMany.mockResolvedValue([]);
     mappingDeleteMany.mockResolvedValue({ count: 1 });
     recipientDeleteMany.mockResolvedValue({ count: 2 });
+    projectFindFirst.mockResolvedValue({ id: 'project-1', workspaceId: 'workspace-1' });
+    projectVersionFindFirst.mockResolvedValue({ id: 'version-1' });
+    workItemFindMany.mockResolvedValue([]);
+    createWorkItem.mockResolvedValue({ id: 'flowx-bug-1' });
   });
 
   function createService(secret = 'yunxiao-secret', personalAccessToken?: string) {
@@ -36,13 +45,17 @@ describe('ExternalIntegrationsService', () => {
           deleteMany: mappingDeleteMany,
         },
         yunxiaoWebhookRecipient: { deleteMany: recipientDeleteMany, findMany: recipientFindMany, count: recipientCount },
+        project: { findFirst: projectFindFirst },
+        projectVersion: { findFirst: projectVersionFindFirst },
+        workItem: { findMany: workItemFindMany },
       } as never,
       {
         get: (key: string) => key === 'YUNXIAO_WEBHOOK_SECRET'
           ? secret
           : key === 'YUNXIAO_PERSONAL_ACCESS_TOKEN' ? personalAccessToken : undefined,
       } as never,
-      { listProjectMembers, getOrganizationMember } as never,
+      { listProjectMembers, getOrganizationMember, listProjectBugs } as never,
+      { create: createWorkItem } as never,
     );
   }
 
@@ -294,6 +307,27 @@ describe('ExternalIntegrationsService', () => {
     const result = await createService().listYunxiaoUnmatchedRecipients('org-1', { page: 2, pageSize: 20, q: '测试人' } as never);
     expect(result).toMatchObject({ items: [{ id: 'recipient-21' }], total: 41, page: 2, pageSize: 20, totalPages: 3 });
     expect(recipientFindMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 20, take: 20, where: expect.objectContaining({ organizationId: 'org-1', OR: expect.any(Array) }) }));
+  });
+
+  it('管理员导入云效 Bug 时复用工作项创建并按来源幂等跳过', async () => {
+    findUnique.mockResolvedValue({ role: 'admin' });
+    findFirst.mockResolvedValue({ yunxiaoOrganizationIdentifier: 'yunxiao-org-1' });
+    listProjectBugs.mockResolvedValue([
+      { identifier: 'bug-1', subject: '开放缺陷', document: '复现步骤', serialNumber: 'BUG-1', sourceUrl: 'https://example/bug-1' },
+      { identifier: 'bug-2', subject: '第二个缺陷', document: null, serialNumber: null, sourceUrl: 'https://example/bug-2' },
+    ]);
+    workItemFindMany.mockResolvedValue([{ sourceId: 'bug-2' }]);
+
+    await expect(createService().importYunxiaoBugs('org-1', 'admin-1', {
+      yunxiaoProjectId: 'space-1', projectId: 'project-1', versionId: 'version-1',
+    })).resolves.toMatchObject({ fetchedCount: 2, importedCount: 1, skippedCount: 1 });
+    expect(listProjectBugs).toHaveBeenCalledWith('yunxiao-org-1', 'space-1');
+    expect(createWorkItem).toHaveBeenCalledWith(
+      'project-1',
+      'version-1',
+      expect.objectContaining({ kind: 'BUG', title: '开放缺陷', sourceProvider: 'yunxiao', sourceId: 'bug-1' }),
+      expect.objectContaining({ organization: { id: 'org-1' } }),
+    );
   });
 
 });

@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 import { ConfigService } from '@nestjs/config';
 import YunxiaoClient, {
   ListProjectMembersRequest,
+  ListWorkitemsRequest,
 } from '@alicloud/devops20210625';
 import { $OpenApiUtil } from '@alicloud/openapi-core';
 
@@ -17,6 +18,20 @@ export type YunxiaoProjectMember = {
   stamp: string | null;
   roleName: string | null;
   roleId: string | null;
+};
+
+export type YunxiaoBugWorkItem = {
+  identifier: string;
+  categoryIdentifier: string | null;
+  serialNumber: string | null;
+  subject: string;
+  document: string | null;
+  status: string | null;
+  logicalStatus: string | null;
+  spaceIdentifier: string | null;
+  gmtCreate: number | null;
+  gmtModified: number | null;
+  sourceUrl: string;
 };
 
 @Injectable()
@@ -95,6 +110,146 @@ export class YunxiaoMembersService {
     }
 
     return this.normalizeMembers(body.members ?? []);
+  }
+
+  async listProjectBugs(organizationId: string, projectId: string): Promise<YunxiaoBugWorkItem[]> {
+    const personalAccessToken = this.getPersonalAccessToken();
+    const bugs = personalAccessToken
+      ? await this.listWorkitemsWithPersonalAccessToken(organizationId, projectId, personalAccessToken)
+      : await this.listWorkitemsWithAccessKey(organizationId, projectId);
+    const openBugs = bugs.filter((bug) => {
+      const category = bug.categoryIdentifier?.trim().toLocaleLowerCase();
+      const logicalStatus = bug.logicalStatus?.trim().toLocaleLowerCase() ?? '';
+      const status = bug.status?.trim().toLocaleLowerCase() ?? '';
+      return (!category || category === 'bug' || category === 'defect' || category === '缺陷'
+        || !['req', 'requirement', 'issue', 'task', '需求', '问题', '任务'].includes(category))
+        && !logicalStatus.includes('archiv')
+        && !logicalStatus.includes('归档')
+        && !status.includes('closed')
+        && !status.includes('close')
+        && !status.includes('关闭')
+        && !status.includes('归档');
+    });
+    this.logger.log(JSON.stringify({
+      event: 'YUNXIAO_PROJECT_BUGS_FILTERED',
+      organizationId,
+      projectId,
+      fetchedCount: bugs.length,
+      openCount: openBugs.length,
+    }));
+    return openBugs;
+  }
+
+  private async listWorkitemsWithAccessKey(organizationId: string, projectId: string) {
+    const accessKeyId = this.configService.get<string>('YUNXIAO_ACCESS_KEY_ID')?.trim();
+    const accessKeySecret = this.configService.get<string>('YUNXIAO_ACCESS_KEY_SECRET')?.trim();
+    if (!accessKeyId || !accessKeySecret) {
+      throw new Error('Yunxiao API credentials are not configured.');
+    }
+    const client = new YunxiaoClient(new $OpenApiUtil.Config({
+      accessKeyId,
+      accessKeySecret,
+      regionId: this.configService.get<string>('YUNXIAO_REGION_ID')?.trim() || 'cn-hangzhou',
+      endpoint: this.configService.get<string>('YUNXIAO_API_ENDPOINT')?.trim() || undefined,
+    }));
+    const result: YunxiaoBugWorkItem[] = [];
+    let nextToken: string | undefined;
+    do {
+      const response = await client.listWorkitems(organizationId, new ListWorkitemsRequest({
+        category: 'Bug',
+        spaceIdentifier: projectId,
+        spaceType: 'Project',
+        searchType: 'LIST',
+        maxResults: '100',
+        nextToken,
+      }));
+      if (!response.body?.success) {
+        throw new Error('Yunxiao work item API request failed.');
+      }
+      result.push(...this.normalizeWorkitems(response.body.workitems ?? [], projectId));
+      nextToken = response.body.nextToken || undefined;
+    } while (nextToken);
+    return result;
+  }
+
+  private async listWorkitemsWithPersonalAccessToken(
+    organizationId: string,
+    projectId: string,
+    personalAccessToken: string,
+  ) {
+    const result: YunxiaoBugWorkItem[] = [];
+    let nextToken: string | undefined;
+    do {
+      const url = new URL(
+        `/organization/${encodeURIComponent(organizationId)}/listWorkitems`,
+        this.getApiEndpoint(),
+      );
+      url.searchParams.set('category', 'Bug');
+      url.searchParams.set('spaceIdentifier', projectId);
+      url.searchParams.set('spaceType', 'Project');
+      url.searchParams.set('searchType', 'LIST');
+      url.searchParams.set('maxResults', '100');
+      if (nextToken) url.searchParams.set('nextToken', nextToken);
+      const response = await fetch(url, {
+        headers: {
+          accept: 'application/json',
+          authorization: `Bearer ${personalAccessToken}`,
+          'x-yunxiao-token': personalAccessToken,
+        },
+      });
+      let body: unknown = null;
+      try { body = await response.json(); } catch { body = null; }
+      if (!response.ok) {
+        throw new Error(`Yunxiao work item API request failed (${response.status}).`);
+      }
+      const record = this.asRecord(body);
+      const data = this.asRecord(record?.data);
+      const rawItems = Array.isArray(body)
+        ? body
+        : Array.isArray(record?.workitems)
+        ? record.workitems
+        : Array.isArray(record?.workItems)
+          ? record.workItems
+        : Array.isArray(data?.workitems)
+          ? data.workitems
+          : Array.isArray(data?.workItems)
+            ? data.workItems
+          : Array.isArray(record?.data)
+            ? record.data
+            : [];
+      result.push(...this.normalizeWorkitems(rawItems, projectId));
+      nextToken = this.pickString(record?.nextToken, data?.nextToken) ?? undefined;
+    } while (nextToken);
+    return result;
+  }
+
+  private normalizeWorkitems(items: unknown[], fallbackProjectId: string): YunxiaoBugWorkItem[] {
+    return items.map((value) => {
+      const item = this.asRecord(value);
+      const identifier = this.pickString(item?.identifier, item?.id);
+      if (!item || !identifier) return null;
+      const projectId = this.pickString(item.spaceIdentifier) ?? fallbackProjectId;
+      const status = this.asRecord(item.status);
+      const category = this.asRecord(item.category);
+      return {
+        identifier,
+        categoryIdentifier: this.pickString(item.categoryIdentifier, item.category, category?.identifier, category?.name),
+        serialNumber: this.pickStringOrNumber(item.serialNumber),
+        subject: this.pickString(item.subject, item.title) ?? identifier,
+        document: this.pickString(item.document, item.description),
+        status: this.pickString(item.status, item.statusName, item.statusIdentifier, status?.displayName, status?.name, status?.identifier),
+        logicalStatus: this.pickString(item.logicalStatus, status?.logicalStatus),
+        spaceIdentifier: projectId || null,
+        gmtCreate: typeof item.gmtCreate === 'number' ? item.gmtCreate : null,
+        gmtModified: typeof item.gmtModified === 'number' ? item.gmtModified : null,
+        sourceUrl: this.resolveWorkItemUrl(projectId, identifier),
+      } satisfies YunxiaoBugWorkItem;
+    }).filter((item): item is YunxiaoBugWorkItem => item !== null);
+  }
+
+  private resolveWorkItemUrl(projectId: string, workItemId: string) {
+    if (!projectId) return `https://devops.aliyun.com/projex/workitem/${encodeURIComponent(workItemId)}`;
+    return `https://devops.aliyun.com/projex/project/${encodeURIComponent(projectId)}/bug#openWorkitemIdentifier=${encodeURIComponent(workItemId)}`;
   }
 
   private async listProjectMembersWithPersonalAccessToken(
@@ -319,6 +474,11 @@ export class YunxiaoMembersService {
       }
     }
     return null;
+  }
+
+  private pickStringOrNumber(value: unknown) {
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+    return this.pickString(value);
   }
 
   private summarizeMember(value: unknown) {

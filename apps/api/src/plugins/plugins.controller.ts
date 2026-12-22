@@ -5,12 +5,14 @@ import {
   Delete,
   Get,
   Patch,
+  Post,
   Query,
   Req,
   UnauthorizedException,
 } from '@nestjs/common';
 import { UpdateYunxiaoIntegrationDto } from './dto/update-yunxiao-integration.dto';
 import { UpdateYunxiaoMemberMappingDto } from './dto/update-yunxiao-member-mapping.dto';
+import { ImportYunxiaoBugsDto } from './dto/import-yunxiao-bugs.dto';
 import { BuiltInPluginRegistry } from './plugin.registry';
 
 type IntegrationRequest = {
@@ -90,6 +92,23 @@ export class PluginsController {
       ? undefined
       : { yunxiaoOrganizationIdentifier: dto.yunxiaoOrganizationIdentifier };
     return this.registry.get('yunxiao').updateStatus(organizationId, userId, dto.enabled, options);
+  }
+
+  @Post('yunxiao/import-bugs')
+  importYunxiaoBugs(
+    @Body() dto: ImportYunxiaoBugsDto,
+    @Req() req: IntegrationRequest,
+  ) {
+    const organizationId = this.requireOrganizationId(req);
+    const userId = req.authSession?.user?.id?.trim();
+    if (!userId) {
+      throw new UnauthorizedException('Missing authenticated user.');
+    }
+    return this.registry.get('yunxiao').importBugs(organizationId, userId, {
+      yunxiaoProjectId: dto.yunxiaoProjectId,
+      projectId: dto.projectId,
+      versionId: dto.versionId,
+    });
   }
 
   private requireOrganizationId(req: IntegrationRequest) {

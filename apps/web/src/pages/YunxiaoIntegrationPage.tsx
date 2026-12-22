@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { PlugZap, RefreshCw, Save, Trash2, Users } from 'lucide-react';
+import { Download, PlugZap, RefreshCw, Save, Trash2, Users } from 'lucide-react';
 import { useAuth } from '../auth';
 import { useListPage } from '../hooks/use-list-page';
 import { ListPagination } from '../components/ListPagination';
@@ -12,6 +12,7 @@ import { Input } from '../components/ui/input';
 import { useToast } from '../components/ui/toast';
 import { useConfirm } from '../components/ConfirmDialog';
 import type {
+  ProjectVersionSummary,
   YunxiaoIntegrationStatus,
   YunxiaoProjectMember,
 } from '../types';
@@ -38,6 +39,11 @@ export function YunxiaoIntegrationPage() {
   const [saving, setSaving] = useState(false);
   const [clearingUnmatched, setClearingUnmatched] = useState(false);
   const [memberSearch, setMemberSearch] = useState('');
+  const [targetProjectId, setTargetProjectId] = useState('');
+  const [targetProjectName, setTargetProjectName] = useState('');
+  const [targetVersionId, setTargetVersionId] = useState('');
+  const [targetVersionName, setTargetVersionName] = useState('');
+  const [importingBugs, setImportingBugs] = useState(false);
   const isAdmin = session?.organization?.role === 'admin' || session?.organization?.role === 'sub_admin';
 
   useEffect(() => {
@@ -180,6 +186,28 @@ export function YunxiaoIntegrationPage() {
       toast.error(error instanceof Error ? error.message : '保存云效组织绑定失败');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function importYunxiaoBugs() {
+    if (!isAdmin) return;
+    const normalizedYunxiaoProjectId = projectId.trim();
+    if (!normalizedYunxiaoProjectId || !targetProjectId || !targetVersionId) {
+      toast.error('请填写云效项目 ID，并选择 FlowX 项目和版本');
+      return;
+    }
+    setImportingBugs(true);
+    try {
+      const result = await api.importYunxiaoBugs({
+        yunxiaoProjectId: normalizedYunxiaoProjectId,
+        projectId: targetProjectId,
+        versionId: targetVersionId,
+      });
+      toast.success(`云效 Bug 导入完成：新增 ${result.importedCount} 条，跳过 ${result.skippedCount} 条`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '导入云效 Bug 失败');
+    } finally {
+      setImportingBugs(false);
     }
   }
 
@@ -349,6 +377,66 @@ export function YunxiaoIntegrationPage() {
                 ) : (
                   <p className="text-sm text-muted-foreground">输入项目 ID 后加载全部成员。</p>
                 )}
+              </div>
+              <div className="space-y-3 border-t border-border pt-5">
+                <div>
+                  <h3 className="text-sm font-semibold">导入云效 Bug</h3>
+                  <p className="text-sm text-muted-foreground">
+                    从指定云效项目导入全部未归档、未关闭的 Bug。重复导入会自动跳过已有来源记录。
+                  </p>
+                </div>
+                <Input
+                  value={projectId}
+                  onChange={(event) => setProjectId(event.target.value)}
+                  placeholder="输入云效项目 ID，例如 spaceIdentifier"
+                  disabled={importingBugs || saving || !isAdmin}
+                  aria-label="导入云效 Bug 的云效项目 ID"
+                />
+                <div className="grid gap-3 md:grid-cols-2">
+                  <PagedSelect
+                    value={targetProjectId}
+                    selectedLabel={targetProjectName}
+                    label="选择 FlowX 项目"
+                    placeholder="选择目标项目"
+                    disabled={importingBugs || saving || !isAdmin}
+                    scopeKey="yunxiao-import-project"
+                    loadPage={async query => {
+                      const result = await api.getProjects(query);
+                      return { ...result, items: result.items.map(item => ({ id: item.id, name: item.name })) };
+                    }}
+                    onValueChange={value => {
+                      setTargetProjectId(value);
+                      setTargetProjectName('');
+                      setTargetVersionId('');
+                      setTargetVersionName('');
+                    }}
+                  />
+                  <PagedSelect
+                    value={targetVersionId}
+                    selectedLabel={targetVersionName}
+                    label="选择 FlowX 版本"
+                    placeholder={targetProjectId ? '选择目标版本' : '请先选择项目'}
+                    disabled={importingBugs || saving || !isAdmin || !targetProjectId}
+                    scopeKey={`yunxiao-import-version:${targetProjectId}`}
+                    loadPage={async query => {
+                      const result = await api.listProjectVersions(targetProjectId, query);
+                      return { ...result, items: result.items.map((item: ProjectVersionSummary) => ({ id: item.id, name: item.name })) };
+                    }}
+                    onValueChange={value => {
+                      setTargetVersionId(value);
+                      setTargetVersionName('');
+                    }}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  onClick={() => void importYunxiaoBugs()}
+                  disabled={importingBugs || saving || !isAdmin || !projectId.trim() || !targetProjectId || !targetVersionId}
+                >
+                  <Download size={16} />
+                  {importingBugs ? '导入中...' : '导入未关闭 Bug'}
+                </Button>
+                {!isAdmin ? <p className="text-sm text-muted-foreground">只有组织管理员可以导入云效 Bug。</p> : null}
               </div>
               <div className="space-y-3 border-t border-border pt-5">
                 <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">

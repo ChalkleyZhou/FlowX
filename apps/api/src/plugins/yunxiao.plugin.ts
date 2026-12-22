@@ -5,6 +5,7 @@ import type {
   BuiltInPlugin,
   BuiltInPluginUpdateOptions,
   YunxiaoMemberMappingInput,
+  YunxiaoBugImportInput,
 } from './plugin.types';
 
 @Injectable()
@@ -53,5 +54,9 @@ export class YunxiaoPlugin implements BuiltInPlugin {
       actingUserId,
       input,
     );
+  }
+
+  importBugs(organizationId: string, actingUserId: string, input: YunxiaoBugImportInput) {
+    return this.integrations.importYunxiaoBugs(organizationId, actingUserId, input);
   }
 }
