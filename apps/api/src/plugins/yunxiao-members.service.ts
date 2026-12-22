@@ -215,10 +215,18 @@ export class YunxiaoMembersService {
         ? record.workitems
         : Array.isArray(record?.workItems)
           ? record.workItems
+        : Array.isArray(record?.items)
+          ? record.items
+        : Array.isArray(record?.list)
+          ? record.list
         : Array.isArray(data?.workitems)
           ? data.workitems
           : Array.isArray(data?.workItems)
             ? data.workItems
+          : Array.isArray(data?.items)
+            ? data.items
+          : Array.isArray(data?.list)
+            ? data.list
           : Array.isArray(record?.data)
             ? record.data
             : [];
@@ -245,8 +253,8 @@ export class YunxiaoMembersService {
         status: this.pickString(item.status, item.statusName, item.statusIdentifier, status?.displayName, status?.name, status?.identifier),
         logicalStatus: this.pickString(item.logicalStatus, status?.logicalStatus),
         spaceIdentifier: projectId || null,
-        gmtCreate: typeof item.gmtCreate === 'number' ? item.gmtCreate : null,
-        gmtModified: typeof item.gmtModified === 'number' ? item.gmtModified : null,
+        gmtCreate: this.parseTimestamp(item.gmtCreate),
+        gmtModified: this.parseTimestamp(item.gmtModified),
         sourceUrl: this.resolveWorkItemUrl(projectId, identifier),
       } satisfies YunxiaoBugWorkItem;
     }).filter((item): item is YunxiaoBugWorkItem => item !== null);
@@ -484,6 +492,18 @@ export class YunxiaoMembersService {
   private pickStringOrNumber(value: unknown) {
     if (typeof value === 'number' && Number.isFinite(value)) return String(value);
     return this.pickString(value);
+  }
+
+  private parseTimestamp(value: unknown) {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value !== 'string' || !value.trim()) return null;
+    const normalized = value.trim();
+    if (/^\d+$/.test(normalized)) {
+      const timestamp = Number(normalized);
+      return Number.isFinite(timestamp) ? timestamp : null;
+    }
+    const timestamp = Date.parse(normalized);
+    return Number.isNaN(timestamp) ? null : timestamp;
   }
 
   private summarizeMember(value: unknown) {

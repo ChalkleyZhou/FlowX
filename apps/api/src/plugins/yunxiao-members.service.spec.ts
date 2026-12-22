@@ -187,4 +187,17 @@ describe('YunxiaoMembersService', () => {
     await expect(createService({ YUNXIAO_PERSONAL_ACCESS_TOKEN: 'token' }).listProjectBugs('org-1', 'space-1', '2026-10-01'))
       .resolves.toEqual([expect.objectContaining({ identifier: 'bug-new' })]);
   });
+
+  it('兼容云效用字符串返回创建时间和工作项数组字段', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: { items: [
+        { identifier: 'bug-string-date', categoryIdentifier: 'Bug', status: '处理中', subject: '字符串时间', gmtCreate: '2026-10-02T00:00:00.000Z' },
+      ] } }),
+    });
+
+    await expect(createService({ YUNXIAO_PERSONAL_ACCESS_TOKEN: 'token' }).listProjectBugs('org-1', 'space-1', '2026-10-01'))
+      .resolves.toEqual([expect.objectContaining({ identifier: 'bug-string-date' })]);
+  });
 });
