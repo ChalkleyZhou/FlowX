@@ -45,6 +45,15 @@ export function YunxiaoIntegrationPage() {
   const [targetVersionName, setTargetVersionName] = useState('');
   const [createdAfter, setCreatedAfter] = useState('2026-10-01');
   const [importingBugs, setImportingBugs] = useState(false);
+  const [importDiagnostics, setImportDiagnostics] = useState<{
+    cloudFetchedCount: number;
+    cloudEligibleCount: number;
+    cloudExcludedByTimeCount: number;
+    cloudExcludedByStatusCount: number;
+    cloudMissingCreatedAtCount: number;
+    importedCount: number;
+    skippedCount: number;
+  } | null>(null);
   const isAdmin = session?.organization?.role === 'admin' || session?.organization?.role === 'sub_admin';
 
   useEffect(() => {
@@ -204,6 +213,15 @@ export function YunxiaoIntegrationPage() {
         projectId: targetProjectId,
         versionId: targetVersionId,
         createdAfter,
+      });
+      setImportDiagnostics({
+        cloudFetchedCount: result.cloudFetchedCount ?? result.fetchedCount,
+        cloudEligibleCount: result.cloudEligibleCount ?? result.fetchedCount,
+        cloudExcludedByTimeCount: result.cloudExcludedByTimeCount ?? 0,
+        cloudExcludedByStatusCount: result.cloudExcludedByStatusCount ?? 0,
+        cloudMissingCreatedAtCount: result.cloudMissingCreatedAtCount ?? 0,
+        importedCount: result.importedCount,
+        skippedCount: result.skippedCount,
       });
       toast.success(`云效 Bug 导入完成：新增 ${result.importedCount} 条，跳过 ${result.skippedCount} 条`);
     } catch (error) {
@@ -450,6 +468,13 @@ export function YunxiaoIntegrationPage() {
                   <Download size={16} />
                   {importingBugs ? '导入中...' : '导入未关闭 Bug'}
                 </Button>
+                {importDiagnostics ? (
+                  <div className="rounded-md bg-muted p-3 text-sm text-muted-foreground">
+                    云效返回 {importDiagnostics.cloudFetchedCount} 条，符合时间和状态条件 {importDiagnostics.cloudEligibleCount} 条，
+                    时间排除 {importDiagnostics.cloudExcludedByTimeCount} 条，状态排除 {importDiagnostics.cloudExcludedByStatusCount} 条，
+                    缺少创建时间 {importDiagnostics.cloudMissingCreatedAtCount} 条。新增 {importDiagnostics.importedCount} 条，跳过 {importDiagnostics.skippedCount} 条。
+                  </div>
+                ) : null}
                 {!isAdmin ? <p className="text-sm text-muted-foreground">只有组织管理员可以导入云效 Bug。</p> : null}
               </div>
               <div className="space-y-3 border-t border-border pt-5">

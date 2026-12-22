@@ -1298,6 +1298,11 @@ export interface YunxiaoBugImportResult {
   fetchedCount: number;
   importedCount: number;
   skippedCount: number;
+  cloudFetchedCount?: number;
+  cloudEligibleCount?: number;
+  cloudExcludedByTimeCount?: number;
+  cloudExcludedByStatusCount?: number;
+  cloudMissingCreatedAtCount?: number;
   items: Array<{ id: string; sourceId: string; title: string }>;
 }
 

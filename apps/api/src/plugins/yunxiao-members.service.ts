@@ -34,6 +34,15 @@ export type YunxiaoBugWorkItem = {
   sourceUrl: string;
 };
 
+export type YunxiaoBugQueryResult = {
+  items: YunxiaoBugWorkItem[];
+  fetchedCount: number;
+  eligibleCount: number;
+  excludedByTimeCount: number;
+  excludedByStatusCount: number;
+  missingCreatedAtCount: number;
+};
+
 @Injectable()
 export class YunxiaoMembersService {
   private readonly logger = new Logger(YunxiaoMembersService.name);
@@ -113,19 +122,21 @@ export class YunxiaoMembersService {
   }
 
   async listProjectBugs(organizationId: string, projectId: string, createdAfter?: string): Promise<YunxiaoBugWorkItem[]> {
+    const result = await this.listProjectBugsWithDiagnostics(organizationId, projectId, createdAfter);
+    return result.items;
+  }
+
+  async listProjectBugsWithDiagnostics(organizationId: string, projectId: string, createdAfter?: string): Promise<YunxiaoBugQueryResult> {
     const personalAccessToken = this.getPersonalAccessToken();
     const bugs = personalAccessToken
       ? await this.listWorkitemsWithPersonalAccessToken(organizationId, projectId, personalAccessToken)
       : await this.listWorkitemsWithAccessKey(organizationId, projectId);
     const createdAfterTimestamp = createdAfter ? Date.parse(`${createdAfter}T00:00:00.000Z`) : null;
-    const openBugs = bugs.filter((bug) => {
+    const statusEligibleBugs = bugs.filter((bug) => {
       const category = bug.categoryIdentifier?.trim().toLocaleLowerCase();
       const logicalStatus = bug.logicalStatus?.trim().toLocaleLowerCase() ?? '';
       const status = bug.status?.trim().toLocaleLowerCase() ?? '';
-      const createdAfterMatches = createdAfterTimestamp === null
-        || (bug.gmtCreate !== null && bug.gmtCreate >= createdAfterTimestamp);
-      return createdAfterMatches
-        && (!category || category === 'bug' || category === 'defect' || category === '缺陷'
+      return (!category || category === 'bug' || category === 'defect' || category === '缺陷'
         || !['req', 'requirement', 'issue', 'task', '需求', '问题', '任务'].includes(category))
         && !logicalStatus.includes('archiv')
         && !logicalStatus.includes('归档')
@@ -134,15 +145,28 @@ export class YunxiaoMembersService {
         && !status.includes('关闭')
         && !status.includes('归档');
     });
+    const openBugs = statusEligibleBugs.filter((bug) => createdAfterTimestamp === null
+      || (bug.gmtCreate !== null && bug.gmtCreate >= createdAfterTimestamp));
+    const result = {
+      items: openBugs,
+      fetchedCount: bugs.length,
+      eligibleCount: openBugs.length,
+      excludedByTimeCount: statusEligibleBugs.length - openBugs.length,
+      excludedByStatusCount: bugs.length - statusEligibleBugs.length,
+      missingCreatedAtCount: statusEligibleBugs.filter((bug) => bug.gmtCreate === null).length,
+    } satisfies YunxiaoBugQueryResult;
     this.logger.log(JSON.stringify({
       event: 'YUNXIAO_PROJECT_BUGS_FILTERED',
       organizationId,
       projectId,
       fetchedCount: bugs.length,
       openCount: openBugs.length,
+      excludedByTimeCount: result.excludedByTimeCount,
+      excludedByStatusCount: result.excludedByStatusCount,
+      missingCreatedAtCount: result.missingCreatedAtCount,
       createdAfter: createdAfter ?? null,
     }));
-    return openBugs;
+    return result;
   }
 
   private async listWorkitemsWithAccessKey(organizationId: string, projectId: string) {
@@ -230,6 +254,17 @@ export class YunxiaoMembersService {
           : Array.isArray(record?.data)
             ? record.data
             : [];
+      this.logger.log(JSON.stringify({
+        event: 'YUNXIAO_PROJECT_BUGS_HTTP_RESPONSE',
+        organizationId,
+        projectId,
+        path: url.pathname,
+        status: response.status,
+        payloadKeys: record ? Object.keys(record) : Array.isArray(body) ? ['array'] : [],
+        dataKeys: data ? Object.keys(data) : [],
+        rawItemCount: rawItems.length,
+        sampleItemKeys: rawItems.slice(0, 3).map((item) => item && typeof item === 'object' ? Object.keys(item as Record<string, unknown>) : []),
+      }));
       result.push(...this.normalizeWorkitems(rawItems, projectId));
       nextToken = this.pickString(record?.nextToken, data?.nextToken) ?? undefined;
     } while (nextToken);

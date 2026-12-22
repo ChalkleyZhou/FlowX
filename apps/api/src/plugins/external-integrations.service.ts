@@ -413,11 +413,18 @@ export class ExternalIntegrationsService {
     });
     if (!targetVersion) throw new BadRequestException('目标 FlowX 版本不存在或不属于当前项目。');
 
-    const bugs = await this.yunxiaoMembers.listProjectBugs(
-      await this.requireYunxiaoOrganizationIdentifier(organizationId),
-      yunxiaoProjectId,
-      createdAfter,
-    );
+    const yunxiaoOrganizationIdentifier = await this.requireYunxiaoOrganizationIdentifier(organizationId);
+    const queryResult = typeof this.yunxiaoMembers.listProjectBugsWithDiagnostics === 'function'
+      ? await this.yunxiaoMembers.listProjectBugsWithDiagnostics(yunxiaoOrganizationIdentifier, yunxiaoProjectId, createdAfter)
+      : {
+        items: await this.yunxiaoMembers.listProjectBugs(yunxiaoOrganizationIdentifier, yunxiaoProjectId, createdAfter),
+        fetchedCount: 0,
+        eligibleCount: 0,
+        excludedByTimeCount: 0,
+        excludedByStatusCount: 0,
+        missingCreatedAtCount: 0,
+      };
+    const bugs = queryResult.items;
     const sourceIds = bugs.map((bug) => bug.identifier);
     const existing = sourceIds.length
       ? await this.prisma.workItem.findMany({
@@ -469,6 +476,11 @@ export class ExternalIntegrationsService {
       fetchedCount: bugs.length,
       importedCount,
       skippedCount,
+      cloudFetchedCount: queryResult.fetchedCount,
+      cloudEligibleCount: queryResult.eligibleCount,
+      cloudExcludedByTimeCount: queryResult.excludedByTimeCount,
+      cloudExcludedByStatusCount: queryResult.excludedByStatusCount,
+      cloudMissingCreatedAtCount: queryResult.missingCreatedAtCount,
     }));
     return {
       yunxiaoProjectId,
@@ -477,6 +489,11 @@ export class ExternalIntegrationsService {
       fetchedCount: bugs.length,
       importedCount,
       skippedCount,
+      cloudFetchedCount: queryResult.fetchedCount,
+      cloudEligibleCount: queryResult.eligibleCount,
+      cloudExcludedByTimeCount: queryResult.excludedByTimeCount,
+      cloudExcludedByStatusCount: queryResult.excludedByStatusCount,
+      cloudMissingCreatedAtCount: queryResult.missingCreatedAtCount,
       items: imported,
     };
   }
