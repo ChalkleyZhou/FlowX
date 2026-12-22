@@ -450,18 +450,21 @@ export class ExternalIntegrationsService {
     const existing = sourceIds.length
       ? await this.prisma.workItem.findMany({
         where: { sourceProvider: 'yunxiao', sourceId: { in: sourceIds } },
-        select: { id: true, sourceId: true },
+        select: { id: true, sourceId: true, description: true },
       })
       : [];
     const existingIds = new Set(existing.map((item) => item.sourceId).filter((value): value is string => Boolean(value)));
-    const existingBySourceId = new Map(existing.map((item) => [item.sourceId, item.id]));
+    const existingBySourceId = new Map(existing.map((item) => [item.sourceId, item]));
     let importedCount = 0;
     let skippedCount = existingIds.size;
     const imported: Array<{ id: string; sourceId: string; title: string }> = [];
     for (const bug of bugs) {
       if (existingIds.has(bug.identifier)) {
-        const existingId = existingBySourceId.get(bug.identifier);
-        if (existingId) void this.syncImportedAttachments(existingId, yunxiaoOrganizationIdentifier, bug.identifier, organizationId, actingUserId);
+        const existingItem = existingBySourceId.get(bug.identifier);
+        if (existingItem?.id && !existingItem.description?.trim() && bug.document?.trim()) {
+          void this.workItemsService.update(existingItem.id, { description: bug.document }, { user: { id: actingUserId }, organization: { id: organizationId } });
+        }
+        if (existingItem?.id) void this.syncImportedAttachments(existingItem.id, yunxiaoOrganizationIdentifier, bug.identifier, organizationId, actingUserId);
         continue;
       }
       try {
@@ -487,7 +490,7 @@ export class ExternalIntegrationsService {
         imported.push({ id: item.id, sourceId: bug.identifier, title: bug.subject });
         importedCount += 1;
         existingIds.add(bug.identifier);
-        existingBySourceId.set(bug.identifier, item.id);
+        existingBySourceId.set(bug.identifier, { id: item.id, sourceId: bug.identifier, description: bug.document ?? '' });
         void this.syncImportedAttachments(item.id, yunxiaoOrganizationIdentifier, bug.identifier, organizationId, actingUserId);
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {

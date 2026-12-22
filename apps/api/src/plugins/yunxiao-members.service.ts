@@ -304,6 +304,7 @@ export class YunxiaoMembersService {
         responseContentType: contentType || null,
         responseBodyPreview: responseText ? responseText.trim().slice(0, 180).replace(/\s+/g, ' ') : null,
         sampleItemKeys: rawItems.slice(0, 3).map((item) => item && typeof item === 'object' ? Object.keys(item as Record<string, unknown>) : []),
+        sampleDescriptionLengths: rawItems.slice(0, 3).map((item) => item && typeof item === 'object' ? (this.pickText((item as Record<string, unknown>).description, (item as Record<string, unknown>).document)?.length ?? 0) : 0),
       }));
       if (!response.ok) {
         throw new Error(`Yunxiao work item search API request failed (${response.status}).`);
@@ -373,7 +374,7 @@ export class YunxiaoMembersService {
         categoryIdentifier: this.pickString(item.categoryIdentifier, item.category, category?.identifier, category?.name),
         serialNumber: this.pickStringOrNumber(item.serialNumber),
         subject: this.pickString(item.subject, item.title) ?? identifier,
-        document: this.pickString(item.document, item.description),
+        document: this.pickText(item.document, item.description, item.content, item.richText, this.pickCustomField(item.customFieldValues, ['description', '描述'])),
         status: statusText || null,
         logicalStatus: this.pickString(item.logicalStatus, status?.logicalStatus),
         spaceIdentifier: projectId || null,
@@ -400,6 +401,22 @@ export class YunxiaoMembersService {
       const values = Array.isArray(field?.values) ? field.values : [];
       const first = this.asRecord(values[0]);
       return this.pickString(first?.displayValue, first?.value, field?.value);
+    }
+    return null;
+  }
+
+  private pickText(...values: unknown[]): string | null {
+    for (const value of values) {
+      if (typeof value === 'string' && value.trim()) return value.trim();
+      if (Array.isArray(value)) {
+        const text = value.map((item) => this.pickText(item)).filter(Boolean).join('\n').trim();
+        if (text) return text;
+      }
+      const record = this.asRecord(value);
+      if (record) {
+        const text = this.pickText(record.content, record.html, record.text, record.value, record.description);
+        if (text) return text;
+      }
     }
     return null;
   }
