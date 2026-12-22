@@ -1464,6 +1464,8 @@ export const api = {
       labelIds?: string[];
       title?: string;
       description?: string;
+      versionId?: string | null;
+      ownerUserId?: string | null;
       status?: string;
       severity?: string;
       priority?: string;

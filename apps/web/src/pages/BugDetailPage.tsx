@@ -30,6 +30,7 @@ import {
   SelectValue,
 } from '../components/ui/select';
 import { Textarea } from '../components/ui/textarea';
+import { PagedSelect } from '../components/PagedSelect';
 import { useConfirm } from '../components/ConfirmDialog';
 import {
   Dialog,
@@ -82,6 +83,8 @@ export function BugDetailPage() {
   const [draft, setDraft] = useState({
     title: '',
     description: '',
+    versionId: '',
+    ownerUserId: '',
     status: 'OPEN',
     severity: 'MEDIUM',
     priority: 'MEDIUM',
@@ -119,6 +122,8 @@ export function BugDetailPage() {
       setDraft({
         title: nextBug.title,
         description: nextBug.description,
+        versionId: nextBug.versionId ?? '',
+        ownerUserId: nextBug.ownerUserId ?? '',
         status: nextBug.status,
         severity: nextBug.severity,
         priority: nextBug.priority,
@@ -263,6 +268,8 @@ export function BugDetailPage() {
   async function submit(values: {
     title: string;
     description: string;
+    versionId?: string | null;
+    ownerUserId?: string | null;
     status: string;
     severity: string;
     priority: string;
@@ -295,6 +302,8 @@ export function BugDetailPage() {
       setDraft({
         title: nextBug.title,
         description: nextBug.description,
+        versionId: nextBug.versionId ?? '',
+        ownerUserId: nextBug.ownerUserId ?? '',
         status: nextBug.status,
         severity: nextBug.severity,
         priority: nextBug.priority,
@@ -339,6 +348,8 @@ export function BugDetailPage() {
     await submit({
       title: draft.title.trim(),
       description: plainDescription,
+      versionId: draft.versionId || null,
+      ownerUserId: draft.ownerUserId || null,
       status: draft.status,
       severity: draft.severity,
       priority: draft.priority,
@@ -459,6 +470,39 @@ export function BugDetailPage() {
                   />
                 </div>
                 <div className="space-y-2"><label className="text-sm font-semibold">标签（可选）</label><ProjectLabelSelect projectId={bug?.projectId ?? bug?.project?.id ?? ''} value={labels} onChange={setLabels} disabled={saving} /></div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="flex flex-col gap-2">
+                    <label className="text-sm font-semibold text-foreground">版本</label>
+                    <PagedSelect
+                      value={draft.versionId}
+                      selectedLabel={bug?.version?.id === draft.versionId ? bug.version.name : undefined}
+                      label="版本"
+                      placeholder="未挂版本"
+                      allowClear
+                      emptyLabel="未挂版本"
+                      scopeKey={bug?.projectId ?? bug?.project?.id ?? ''}
+                      loadPage={query => api.listProjectVersions(bug?.projectId ?? bug?.project?.id ?? '', query)}
+                      onValueChange={value => setDraft(current => ({ ...current, versionId: value }))}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <label className="text-sm font-semibold text-foreground">负责人</label>
+                    <PagedSelect
+                      value={draft.ownerUserId}
+                      selectedLabel={bug?.ownerUser?.id === draft.ownerUserId ? bug.ownerUser.displayName : undefined}
+                      label="负责人"
+                      placeholder="未指定负责人"
+                      allowClear
+                      emptyLabel="未指定负责人"
+                      scopeKey={bug?.workspaceId ?? bug?.workspace?.id ?? ''}
+                      loadPage={async query => {
+                        const result = await api.getOrganizationMembers({ ...query, status: 'ACTIVE' });
+                        return { ...result, items: result.items.map(member => ({ id: member.id, name: member.displayName ?? member.account ?? member.id })) };
+                      }}
+                      onValueChange={value => setDraft(current => ({ ...current, ownerUserId: value }))}
+                    />
+                  </div>
+                </div>
                 <div className="flex flex-wrap gap-3">
                   <div className="flex min-w-[220px] flex-1 flex-col gap-2">
                     <label className="text-sm font-semibold text-foreground">状态</label>

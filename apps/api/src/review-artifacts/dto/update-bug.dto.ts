@@ -20,6 +20,14 @@ export class UpdateBugDto {
 
   @IsOptional()
   @IsString()
+  versionId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  ownerUserId?: string | null;
+
+  @IsOptional()
+  @IsString()
   @IsIn(['OPEN', 'CONFIRMED', 'FIXING', 'FIXED', 'VERIFIED', 'CLOSED', 'WONT_FIX'])
   status?: string;
 

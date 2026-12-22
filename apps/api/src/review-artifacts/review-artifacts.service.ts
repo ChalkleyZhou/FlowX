@@ -503,7 +503,7 @@ export class ReviewArtifactsService {
           reportedByUserId: userId,
           executionPlans: { create: { status: 'CONFIRMED', strategy: 'SINGLE', ...(userId ? { createdByUserId: userId } : {}), items: { create: { title: toPlainText(dto.title), description: toPlainText(dto.description), target: 'LOCAL', status: 'READY' } } } },
         },
-        include: { labels: workItemLabelsInclude, workspace: true, project: true, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true },
+        include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true },
       });
     });
 
@@ -513,7 +513,7 @@ export class ReviewArtifactsService {
       const updated = await this.prisma.workItem.update({
         where: { id: bug.id },
         data: { screenshots: screenshots as unknown as Prisma.InputJsonValue },
-        include: { labels: workItemLabelsInclude, workspace: true, project: true, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true },
+        include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true },
       });
       return { ...withProjectLabels(updated), workflowRun: updated.sourceWorkflowRun, workflowRunId: updated.sourceWorkflowRunId, workItemId: updated.id };
     } catch (error) {
@@ -542,7 +542,7 @@ export class ReviewArtifactsService {
       ...(query.q?.trim() ? { OR: [{ title: { contains: query.q.trim() } }, { description: { contains: query.q.trim() } }, { displayCode: { contains: query.q.trim() } }, { workspace: { name: { contains: query.q.trim() } } }] } : {}),
     };
     const [items, total, openCount, criticalCount] = await Promise.all([
-      this.prisma.workItem.findMany({ where, skip: paging.skip, take: paging.take, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], include: { labels: workItemLabelsInclude, workspace: true, project: true, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true } }),
+      this.prisma.workItem.findMany({ where, skip: paging.skip, take: paging.take, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true } }),
       this.prisma.workItem.count({ where }), this.prisma.workItem.count({ where: { ...where, status: 'OPEN' } }), this.prisma.workItem.count({ where: { ...where, severity: 'CRITICAL' } }),
     ]);
     return { ...pageResult(items.map(item => ({ ...withProjectLabels(item), workflowRun: item.sourceWorkflowRun, workflowRunId: item.sourceWorkflowRunId, workItemId: item.id })), total, paging), summary: { total, visible: total, openCount, criticalCount } };
@@ -551,19 +551,27 @@ export class ReviewArtifactsService {
   async getBugs(filters: { workspaceId?: string; workflowRunId?: string; status?: string }) {
     const items = await this.prisma.workItem.findMany({
       where: { kind: 'BUG', ...(filters.workspaceId ? { workspaceId: filters.workspaceId } : {}), ...(filters.workflowRunId ? { sourceWorkflowRunId: filters.workflowRunId } : {}), ...(filters.status ? { status: filters.status } : {}) },
-      include: { labels: workItemLabelsInclude, workspace: true, project: true, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true }, orderBy: { createdAt: 'desc' },
+      include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true }, orderBy: { createdAt: 'desc' },
     });
     return items.map(item => ({ ...withProjectLabels(item), workflowRun: item.sourceWorkflowRun, workflowRunId: item.sourceWorkflowRunId, workItemId: item.id }));
   }
 
   async getBug(id: string) {
-    const bug = await this.prisma.workItem.findFirst({ where: { id, kind: 'BUG' }, include: { labels: workItemLabelsInclude, workspace: true, project: true, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true, executionPlans: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], include: { items: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] } } } } });
+    const bug = await this.prisma.workItem.findFirst({ where: { id, kind: 'BUG' }, include: { labels: workItemLabelsInclude, workspace: true, project: { include: { workspace: true } }, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true, executionPlans: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], include: { items: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] } } } } });
     if (!bug) throw new NotFoundException('Bug not found.');
     return { ...withProjectLabels(bug), workflowRun: bug.sourceWorkflowRun, workflowRunId: bug.sourceWorkflowRunId, workItemId: bug.id };
   }
 
   async updateBug(id: string, dto: UpdateBugDto) {
     const bug = await this.getBug(id);
+    if (dto.versionId !== undefined && dto.versionId !== null) {
+      const version = await this.prisma.projectVersion.findFirst({ where: { id: dto.versionId, projectId: bug.projectId }, select: { id: true } });
+      if (!version) throw new BadRequestException('版本不存在或不属于当前项目。');
+    }
+    if (dto.ownerUserId) {
+      const membership = await this.prisma.userOrganization.findFirst({ where: { userId: dto.ownerUserId, organizationId: bug.project?.workspace.organizationId ?? bug.workspaceId }, select: { id: true } });
+      if (!membership) throw new BadRequestException('负责人不属于当前组织。');
+    }
     const labelIds = dto.labelIds === undefined ? undefined : labelIdsInput(dto.labelIds);
     const existingScreenshots = parseBugScreenshots(bug.screenshots);
     let nextScreenshots: Prisma.InputJsonValue | undefined;
@@ -582,13 +590,14 @@ export class ReviewArtifactsService {
         where: { id },
         data: {
           ...(dto.title !== undefined ? { title: toPlainText(dto.title) } : {}), ...(dto.description !== undefined ? { description: toPlainText(dto.description) } : {}),
+          ...(dto.versionId !== undefined ? { versionId: dto.versionId } : {}), ...(dto.ownerUserId !== undefined ? { ownerUserId: dto.ownerUserId } : {}),
           ...(dto.status !== undefined ? { status: dto.status } : {}), ...(dto.severity !== undefined ? { severity: normalizeBugSeverity(dto.severity) } : {}),
           ...(dto.priority !== undefined ? { priority: normalizeBugPriority(dto.priority) } : {}), ...(dto.expectedBehavior !== undefined ? { expectedBehavior: toPlainText(dto.expectedBehavior) } : {}),
           ...(dto.actualBehavior !== undefined ? { actualBehavior: toPlainText(dto.actualBehavior) } : {}), ...(dto.reproductionSteps !== undefined ? { reproductionSteps: dto.reproductionSteps.map(toPlainText).filter(Boolean) } : {}),
           ...(dto.resolution !== undefined ? { resolution: dto.resolution } : {}), ...(dto.branchName !== undefined ? { branchName: dto.branchName } : {}),
           ...(nextScreenshots !== undefined ? { screenshots: nextScreenshots } : {}),
         },
-        include: { labels: workItemLabelsInclude, workspace: true, project: true, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true },
+        include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true },
       });
     });
     return { ...withProjectLabels(updated), workflowRun: updated.sourceWorkflowRun, workflowRunId: updated.sourceWorkflowRunId, workItemId: updated.id };

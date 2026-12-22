@@ -506,6 +506,7 @@ export function BugsPage() {
                 details={
                   <>
                     <p className="text-sm leading-6 text-muted-foreground">来源工作项：{item.workItem ? `${item.workItem.displayCode ?? item.workItem.id} · ${item.workItem.title}` : '未关联工作项'}</p>
+                    <p className="text-sm leading-6 text-muted-foreground">版本：{item.version?.name ?? '未挂版本'} · 负责人：{item.ownerUser?.displayName ?? '未指定'}</p>
                     <p className="text-sm leading-6 text-muted-foreground">分支：{item.branchName ?? '未记录分支'}</p>
                   </>
                 }

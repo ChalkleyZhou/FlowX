@@ -733,6 +733,10 @@ export interface Bug {
   project?: { id: string; name: string } | null;
   projectId?: string | null;
   workspaceId?: string;
+  versionId?: string | null;
+  version?: ProjectVersionSummary | null;
+  ownerUserId?: string | null;
+  ownerUser?: { id: string; displayName: string; avatarUrl?: string | null } | null;
   workItem?: WorkItemReference | null;
   workflowRun?: { id: string; status: string } | null;
   fixWorkflowRun?: { id: string; status: string } | null;
