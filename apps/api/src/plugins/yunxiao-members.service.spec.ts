@@ -212,4 +212,16 @@ describe('YunxiaoMembersService', () => {
     await expect(createService({ YUNXIAO_PERSONAL_ACCESS_TOKEN: 'token' }).listProjectBugs('org-1', 'space-1', '2026-10-01'))
       .resolves.toEqual([expect.objectContaining({ identifier: 'bug-prefixed' })]);
   });
+
+  it('云效工作项接口返回门户 HTML 时给出明确配置错误', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'text/html;charset=UTF-8' }),
+      text: async () => '<!doctype html><html><body>Cloud portal</body></html>',
+    });
+
+    await expect(createService({ YUNXIAO_PERSONAL_ACCESS_TOKEN: 'token' }).listProjectBugs('org-1', 'space-1', '2026-10-01'))
+      .rejects.toThrow('Personal Token cannot access the work item list API');
+  });
 });

@@ -128,9 +128,11 @@ export class YunxiaoMembersService {
 
   async listProjectBugsWithDiagnostics(organizationId: string, projectId: string, createdAfter?: string): Promise<YunxiaoBugQueryResult> {
     const personalAccessToken = this.getPersonalAccessToken();
-    const bugs = personalAccessToken
-      ? await this.listWorkitemsWithPersonalAccessToken(organizationId, projectId, personalAccessToken)
-      : await this.listWorkitemsWithAccessKey(organizationId, projectId);
+    const bugs = this.hasAccessKeyCredentials()
+      ? await this.listWorkitemsWithAccessKey(organizationId, projectId)
+      : personalAccessToken
+        ? await this.listWorkitemsWithPersonalAccessToken(organizationId, projectId, personalAccessToken)
+        : await this.listWorkitemsWithAccessKey(organizationId, projectId);
     const createdAfterTimestamp = createdAfter ? Date.parse(`${createdAfter}T00:00:00.000Z`) : null;
     const statusEligibleBugs = bugs.filter((bug) => {
       const category = bug.categoryIdentifier?.trim().toLocaleLowerCase();
@@ -241,6 +243,10 @@ export class YunxiaoMembersService {
         } catch {
           body = null;
         }
+        const contentType = response.headers?.get?.('content-type')?.toLocaleLowerCase() ?? '';
+        if (contentType.includes('text/html') || /^\s*<!doctype html/i.test(responseText)) {
+          throw new Error('Yunxiao work item API returned an HTML portal page. Personal Token cannot access the work item list API. Please configure YUNXIAO_ACCESS_KEY_ID and YUNXIAO_ACCESS_KEY_SECRET for Bug import.');
+        }
         const record = this.asRecord(body);
         const data = this.asRecord(record?.data);
         const rawItems = this.extractWorkitems(body, record, data);
@@ -255,7 +261,7 @@ export class YunxiaoMembersService {
           rawItemCount: rawItems.length,
           responseBodyEmpty: !responseText && !body,
           responseBodyLength: responseText.length,
-          responseContentType: response.headers?.get?.('content-type') ?? null,
+          responseContentType: contentType || null,
           responseBodyPreview: responseText ? responseText.trim().slice(0, 180).replace(/\s+/g, ' ') : null,
           sampleItemKeys: rawItems.slice(0, 3).map((item) => item && typeof item === 'object' ? Object.keys(item as Record<string, unknown>) : []),
         }));
