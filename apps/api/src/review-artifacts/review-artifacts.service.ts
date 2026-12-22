@@ -28,6 +28,29 @@ import type { AssistBugDto } from './dto/assist-bug.dto';
 
 type FindingType = 'ISSUE' | 'BUG' | 'MISSING_TEST' | 'SUGGESTION';
 
+const BUG_SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
+const BUG_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as const;
+
+function normalizeBugSeverity(value: string | null | undefined) {
+  const normalized = value?.trim().toUpperCase() ?? '';
+  if (BUG_SEVERITIES.includes(normalized as typeof BUG_SEVERITIES[number])) return normalized;
+  if (['P0', 'BLOCKER', 'FATAL', '严重', '致命', 'URGENT'].includes(normalized)) return 'CRITICAL';
+  if (['P1', 'MAJOR', 'HIGH', '高'].includes(normalized)) return 'HIGH';
+  if (['P2', 'NORMAL', 'MEDIUM', '中'].includes(normalized)) return 'MEDIUM';
+  if (['P3', 'MINOR', 'LOW', '低'].includes(normalized)) return 'LOW';
+  return 'MEDIUM';
+}
+
+function normalizeBugPriority(value: string | null | undefined) {
+  const normalized = value?.trim().toUpperCase() ?? '';
+  if (BUG_PRIORITIES.includes(normalized as typeof BUG_PRIORITIES[number])) return normalized;
+  if (['P0', 'BLOCKER', 'FATAL', 'CRITICAL', '严重', '致命'].includes(normalized)) return 'URGENT';
+  if (['P1', 'MAJOR', 'HIGH', '高'].includes(normalized)) return 'HIGH';
+  if (['P2', 'NORMAL', 'MEDIUM', '中'].includes(normalized)) return 'MEDIUM';
+  if (['P3', 'MINOR', 'LOW', '低'].includes(normalized)) return 'LOW';
+  return 'MEDIUM';
+}
+
 function toPlainText(value: string) {
   return value
     .replace(/```[\s\S]*?```/g, (block) => block.replace(/^```[^\n]*\n?/, '').replace(/```$/, ''))
@@ -106,10 +129,14 @@ export class ReviewArtifactsService {
       expectedBehavior: draft.expectedBehavior.trim() || undefined,
       actualBehavior: draft.actualBehavior.trim() || undefined,
       reproductionSteps: draft.reproductionSteps,
-      severity: draft.severity,
-      priority: draft.priority,
+      severity: normalizeBugSeverity(draft.severity),
+      priority: normalizeBugPriority(draft.priority),
     });
-    return { bug: updated, draft, status: 'SUCCEEDED' as const };
+    return {
+      bug: updated,
+      draft: { ...draft, severity: normalizeBugSeverity(draft.severity) as typeof draft.severity, priority: normalizeBugPriority(draft.priority) as typeof draft.priority },
+      status: 'SUCCEEDED' as const,
+    };
   }
 
   async getWorkflowRunReviewFindingsPage(workflowRunId: string, query: PaginationQuery = {}) {
@@ -335,8 +362,8 @@ export class ReviewArtifactsService {
       ? await this.prisma.workItem.create({
           data: {
             displayCode: await reserveWorkItemDisplayCode(this.prisma, workflowRun.workItem.projectId, 'BUG'),
-            status: 'OPEN', kind: 'BUG', severity: dto.severity ?? finding.severity,
-            priority: dto.priority ?? this.mapSeverityToPriority(dto.severity ?? finding.severity),
+            status: 'OPEN', kind: 'BUG', severity: normalizeBugSeverity(dto.severity ?? finding.severity),
+            priority: normalizeBugPriority(dto.priority ?? this.mapSeverityToPriority(dto.severity ?? finding.severity)),
             title: dto.title ?? this.getFindingDefaultTitle(finding), description: dto.description ?? this.getFindingDefaultDescription(finding),
             expectedBehavior: dto.expectedBehavior, actualBehavior: dto.actualBehavior, reproductionSteps: dto.reproductionSteps ?? [],
             workspaceId: workflowRun.workItem.workspaceId, projectId: workflowRun.workItem.projectId, sourceWorkflowRunId: workflowRun.id,
@@ -469,7 +496,7 @@ export class ReviewArtifactsService {
         data: {
           labels: labelIds.length ? { create: labelIds.map(labelId => ({ labelId })) } : undefined,
           displayCode,
-          kind: 'BUG', status: 'OPEN', severity: dto.severity ?? 'MEDIUM', priority: dto.priority ?? 'MEDIUM',
+          kind: 'BUG', status: 'OPEN', severity: normalizeBugSeverity(dto.severity), priority: normalizeBugPriority(dto.priority),
           title: toPlainText(dto.title), description: toPlainText(dto.description), expectedBehavior: dto.expectedBehavior ? toPlainText(dto.expectedBehavior) : null,
           actualBehavior: dto.actualBehavior ? toPlainText(dto.actualBehavior) : null, reproductionSteps: (dto.reproductionSteps ?? []).map(toPlainText).filter(Boolean), screenshots: [],
           workspaceId: dto.workspaceId, projectId, versionId: dto.versionId ?? null, repositoryId: dto.repositoryId ?? null, branchName: dto.branchName?.trim() || null,
@@ -555,8 +582,8 @@ export class ReviewArtifactsService {
         where: { id },
         data: {
           ...(dto.title !== undefined ? { title: toPlainText(dto.title) } : {}), ...(dto.description !== undefined ? { description: toPlainText(dto.description) } : {}),
-          ...(dto.status !== undefined ? { status: dto.status } : {}), ...(dto.severity !== undefined ? { severity: dto.severity } : {}),
-          ...(dto.priority !== undefined ? { priority: dto.priority } : {}), ...(dto.expectedBehavior !== undefined ? { expectedBehavior: toPlainText(dto.expectedBehavior) } : {}),
+          ...(dto.status !== undefined ? { status: dto.status } : {}), ...(dto.severity !== undefined ? { severity: normalizeBugSeverity(dto.severity) } : {}),
+          ...(dto.priority !== undefined ? { priority: normalizeBugPriority(dto.priority) } : {}), ...(dto.expectedBehavior !== undefined ? { expectedBehavior: toPlainText(dto.expectedBehavior) } : {}),
           ...(dto.actualBehavior !== undefined ? { actualBehavior: toPlainText(dto.actualBehavior) } : {}), ...(dto.reproductionSteps !== undefined ? { reproductionSteps: dto.reproductionSteps.map(toPlainText).filter(Boolean) } : {}),
           ...(dto.resolution !== undefined ? { resolution: dto.resolution } : {}), ...(dto.branchName !== undefined ? { branchName: dto.branchName } : {}),
           ...(nextScreenshots !== undefined ? { screenshots: nextScreenshots } : {}),

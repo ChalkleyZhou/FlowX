@@ -46,4 +46,19 @@ describe('ReviewArtifactsService.organizeBug', () => {
     });
     expect(result).toMatchObject({ status: 'SUCCEEDED', draft, bug: { description: bug.description } });
   });
+
+  it('把测试专家返回的别名归一化为平台枚举', async () => {
+    const service = new ReviewArtifactsService({} as never, {} as never);
+    const bug = { id: 'bug-2', title: '原始', description: '失败', updatedAt: new Date(), workspace: { organizationId: 'org-1' } };
+    vi.spyOn(service, 'getBug').mockResolvedValue(bug as never);
+    vi.spyOn(service, 'assistBug').mockResolvedValue({
+      title: '失败', description: '失败', expectedBehavior: '', actualBehavior: '失败', reproductionSteps: [],
+      severity: 'P0', priority: 'P1', reasoning: '',
+    } as never);
+    const updateBug = vi.spyOn(service, 'updateBug').mockResolvedValue(bug as never);
+
+    await service.organizeBug('bug-2', { description: '失败' }, 'org-1', 'user-1', '测试员');
+
+    expect(updateBug).toHaveBeenCalledWith('bug-2', expect.objectContaining({ severity: 'CRITICAL', priority: 'HIGH' }));
+  });
 });
