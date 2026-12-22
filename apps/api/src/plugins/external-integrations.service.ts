@@ -17,6 +17,7 @@ import type {
   YunxiaoMemberMappingInput,
 } from './plugin.types';
 import { WorkItemsService } from '../work-items/work-items.service';
+import { ReviewArtifactsService } from '../review-artifacts/review-artifacts.service';
 
 const YUNXIAO_PROVIDER = 'YUNXIAO';
 
@@ -29,6 +30,7 @@ export class ExternalIntegrationsService {
     private readonly configService: ConfigService,
     private readonly yunxiaoMembers: YunxiaoMembersService,
     private readonly workItemsService?: WorkItemsService,
+    private readonly reviewArtifactsService?: ReviewArtifactsService,
   ) {}
 
   async getYunxiaoStatus(organizationId: string) {
@@ -447,15 +449,20 @@ export class ExternalIntegrationsService {
     const existing = sourceIds.length
       ? await this.prisma.workItem.findMany({
         where: { sourceProvider: 'yunxiao', sourceId: { in: sourceIds } },
-        select: { sourceId: true },
+        select: { id: true, sourceId: true },
       })
       : [];
     const existingIds = new Set(existing.map((item) => item.sourceId).filter((value): value is string => Boolean(value)));
+    const existingBySourceId = new Map(existing.map((item) => [item.sourceId, item.id]));
     let importedCount = 0;
     let skippedCount = existingIds.size;
     const imported: Array<{ id: string; sourceId: string; title: string }> = [];
     for (const bug of bugs) {
-      if (existingIds.has(bug.identifier)) continue;
+      if (existingIds.has(bug.identifier)) {
+        const existingId = existingBySourceId.get(bug.identifier);
+        if (existingId) void this.organizeImportedBug(existingId, bug.document ?? bug.subject, organizationId, actingUserId);
+        continue;
+      }
       try {
         const item = await this.workItemsService.create(
           projectId,
@@ -479,6 +486,8 @@ export class ExternalIntegrationsService {
         imported.push({ id: item.id, sourceId: bug.identifier, title: bug.subject });
         importedCount += 1;
         existingIds.add(bug.identifier);
+        existingBySourceId.set(bug.identifier, item.id);
+        void this.organizeImportedBug(item.id, bug.document ?? bug.subject, organizationId, actingUserId);
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
           skippedCount += 1;
@@ -518,6 +527,31 @@ export class ExternalIntegrationsService {
       cloudMissingCreatedAtCount: queryResult.missingCreatedAtCount,
       items: imported,
     };
+  }
+
+  private async organizeImportedBug(workItemId: string, description: string, organizationId: string, actingUserId: string) {
+    if (!this.reviewArtifactsService || !this.workItemsService) return;
+    try {
+      const plainDescription = description.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 10000);
+      if (!plainDescription) return;
+      const draft = await this.reviewArtifactsService.assistBug(
+        { description: plainDescription },
+        organizationId,
+        actingUserId,
+        null,
+      );
+      await this.workItemsService.update(workItemId, {
+        title: draft.title.trim() || undefined,
+        expectedBehavior: draft.expectedBehavior?.trim() || undefined,
+        actualBehavior: draft.actualBehavior?.trim() || undefined,
+        reproductionSteps: draft.reproductionSteps,
+        severity: draft.severity,
+        priority: draft.priority,
+      }, { user: { id: actingUserId }, organization: { id: organizationId } });
+      this.logger.log(JSON.stringify({ event: 'YUNXIAO_BUG_AI_ORGANIZED', workItemId, organizationId }));
+    } catch (error) {
+      this.logger.warn(JSON.stringify({ event: 'YUNXIAO_BUG_AI_ORGANIZE_FAILED', workItemId, organizationId, reason: error instanceof Error ? error.message : 'unknown' }));
+    }
   }
 
   private toStatus(enabled: boolean, yunxiaoOrganizationIdentifier: string | null) {
