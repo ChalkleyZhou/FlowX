@@ -119,8 +119,8 @@ export function WorkflowRunsPage() {
           <ListToolbar
             filters={(
               <>
-                <PagedSelect className="w-[220px]" value={workspaceId} selectedLabel={selectedWorkspace?.name} label="按工作区查看" placeholder="按工作区查看" allowClear emptyLabel="全部工作区" loadPage={query => api.getWorkspaces(query)} onValueChange={value => updateFilter('workspaceId',value)} />
-                <PagedSelect className="w-[220px]" value={workItemId} selectedLabel={selectedRequirement ? `${selectedRequirement.displayCode ?? selectedRequirement.id} · ${selectedRequirement.title}` : undefined} label="按需求查看" placeholder="按需求查看" allowClear emptyLabel="全部需求" disabled={!projectId} scopeKey={`${projectId}:${workspaceId}`}
+                <PagedSelect className="w-full" value={workspaceId} selectedLabel={selectedWorkspace?.name} label="按工作区查看" placeholder="按工作区查看" allowClear emptyLabel="全部工作区" loadPage={query => api.getWorkspaces(query)} onValueChange={value => updateFilter('workspaceId',value)} />
+                <PagedSelect className="w-full" value={workItemId} selectedLabel={selectedRequirement ? `${selectedRequirement.displayCode ?? selectedRequirement.id} · ${selectedRequirement.title}` : undefined} label="按需求查看" placeholder="按需求查看" allowClear emptyLabel="全部需求" disabled={!projectId} scopeKey={`${projectId}:${workspaceId}`}
                   loadPage={async query => { const result = await api.getRequirements({...query,projectId:projectId!,workspaceId:workspaceId || undefined}); return {...result,items:result.items.map(item => ({id:item.id,name:`${item.displayCode ?? item.id} · ${item.title}`}))}; }} onValueChange={value => updateFilter('workItemId',value)} />
                 <Select
                   value={runType || '__all__'}
@@ -134,7 +134,7 @@ export function WorkflowRunsPage() {
                     navigate(`/workflow-runs?${next.toString()}`);
                   }}
                 >
-                  <SelectTrigger className="w-[220px]">
+                  <SelectTrigger className="w-full">
                     <SelectValue placeholder="按流程类型" />
                   </SelectTrigger>
                   <SelectContent>

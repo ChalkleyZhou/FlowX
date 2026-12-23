@@ -166,7 +166,7 @@ export function ProjectsPage() {
         <CardContent className="p-5 pt-0">
           <ListToolbar
             filters={(
-              <PagedSelect value={selectedWorkspaceId ?? ''} label="按工作区筛选" placeholder="全部工作区" allowClear emptyLabel="全部工作区" className="w-[220px]" loadPage={api.getWorkspaces}
+              <PagedSelect value={selectedWorkspaceId ?? ''} label="按工作区筛选" placeholder="全部工作区" allowClear emptyLabel="全部工作区" className="w-full" loadPage={api.getWorkspaces}
                 onValueChange={value => setFilter('workspaceId', value || undefined)} />
             )}
           />

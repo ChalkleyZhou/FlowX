@@ -118,7 +118,7 @@ export function QualityRunsPage() {
               filters={(
                 <>
                   <Select value={queryDraft.draft.runType} onValueChange={(value) => queryDraft.patch({ runType: value })}>
-                    <SelectTrigger className="w-full sm:w-[140px]" aria-label="按轮次类型筛选">
+                    <SelectTrigger className="w-full" aria-label="按轮次类型筛选">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -129,7 +129,7 @@ export function QualityRunsPage() {
                     </SelectContent>
                   </Select>
                   <Select value={queryDraft.draft.status} onValueChange={(value) => queryDraft.patch({ status: value })}>
-                    <SelectTrigger className="w-full sm:w-[140px]" aria-label="按执行状态筛选">
+                    <SelectTrigger className="w-full" aria-label="按执行状态筛选">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

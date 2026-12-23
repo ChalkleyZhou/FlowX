@@ -72,10 +72,10 @@ export function PagedMultiSelect({ values, onValuesChange, loadPage, label, plac
     onValuesChange(next);
   }
   const labels = values.map(id => selectedOptions.find(item => item.id === id)?.name ?? id);
-  return <div ref={rootRef} className={cn('relative min-w-[180px]', className)}>
-    <button type="button" aria-label={label} aria-expanded={open} aria-haspopup="dialog" disabled={disabled} onClick={() => setOpen(value => !value)} className="flex h-10 w-full items-center gap-2 rounded-md border border-input bg-card px-3 py-2 text-left text-sm">
-      <span className={cn('flex min-w-0 flex-1 items-center gap-1 overflow-hidden', values.length === 0 && 'text-muted-foreground')}>
-        {values.length === 0 ? <span className="truncate">{placeholder}</span> : <>{labels.slice(0, 2).map((item, index) => <span key={`${item}-${index}`} className="max-w-[9rem] truncate rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">{item}</span>)}{labels.length > 2 ? <span className="shrink-0 text-xs text-muted-foreground">+{labels.length - 2}</span> : null}</>}
+  return <div ref={rootRef} className={cn('relative min-w-0 w-full', className)}>
+    <button type="button" aria-label={label} aria-expanded={open} aria-haspopup="dialog" disabled={disabled} title={values.length ? labels.join('、') : placeholder} onClick={() => setOpen(value => !value)} className="flex h-10 w-full min-w-0 items-center gap-2 overflow-hidden rounded-md border border-input bg-card px-3 py-2 text-left text-sm">
+      <span className={cn('min-w-0 flex-1 truncate', values.length === 0 && 'text-muted-foreground')}>
+        {values.length === 0 ? placeholder : labels.join('、')}
       </span><ChevronDown className={cn('h-4 w-4 shrink-0 opacity-50', open && 'rotate-180')} aria-hidden="true" />
     </button>
     {open ? <div role="dialog" aria-label={label} className="absolute left-0 top-full z-50 mt-1 w-full min-w-[16rem] overflow-hidden rounded-md border border-border bg-popover p-2 text-popover-foreground shadow-md">

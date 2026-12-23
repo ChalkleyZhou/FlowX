@@ -432,7 +432,7 @@ export function BugsPage() {
             )}
             filters={(
               <>
-                <div className="min-w-48"><ProjectLabelSelect projectId={scopedProjectId} value={labelFilter.draft} onChange={labelFilter.setDraft} label="按标签筛选" />{labelFilter.error ? <p role="alert" className="text-xs text-destructive">{labelFilter.error}</p> : null}</div>
+                <div className="min-w-0"><ProjectLabelSelect projectId={scopedProjectId} value={labelFilter.draft} onChange={labelFilter.setDraft} label="按标签筛选" />{labelFilter.error ? <p role="alert" className="text-xs text-destructive">{labelFilter.error}</p> : null}</div>
                 <PagedSelect
                   value={queryDraft.draft.versionId}
                   selectedLabel={filterVersion?.id === queryDraft.draft.versionId ? filterVersion.name : queryDraft.draft.versionId ? '已选择版本' : undefined}
@@ -440,7 +440,7 @@ export function BugsPage() {
                   placeholder="全部版本"
                   allowClear
                   emptyLabel="全部版本"
-                  className="w-[180px]"
+                  className="w-full"
                   disabled={!scopedProjectId}
                   scopeKey={scopedProjectId ?? ''}
                   loadPage={query => api.listProjectVersions(scopedProjectId!, query)}
@@ -450,7 +450,7 @@ export function BugsPage() {
                   values={queryDraft.draft.ownerId}
                   label="按负责人筛选"
                   placeholder="全部负责人"
-                  className="w-[220px]"
+                  className="w-full"
                   scopeKey={scopedProjectId ?? ''}
                   loadPage={async query => {
                     const result = await api.getOrganizationMembers({ ...query, status: 'ACTIVE' });

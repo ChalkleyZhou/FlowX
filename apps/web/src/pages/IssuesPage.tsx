@@ -118,10 +118,10 @@ export function IssuesPage() {
                 )}
                 filters={(
                   <>
-                    <div className="min-w-48"><ProjectLabelSelect projectId={scopedProjectId} value={labelFilter.draft} onChange={labelFilter.setDraft} label="按标签筛选" />{labelFilter.error ? <p role="alert" className="text-xs text-destructive">{labelFilter.error}</p> : null}</div>
-                    <PagedSelect value={queryDraft.draft.versionId} selectedLabel={filterVersion?.id === queryDraft.draft.versionId ? filterVersion.name : queryDraft.draft.versionId ? '已选择版本' : undefined} label="按发布版本筛选" placeholder="全部版本" allowClear emptyLabel="全部版本" className="w-[180px]" disabled={!scopedProjectId} scopeKey={scopedProjectId ?? ''}
+                    <div className="min-w-0"><ProjectLabelSelect projectId={scopedProjectId} value={labelFilter.draft} onChange={labelFilter.setDraft} label="按标签筛选" />{labelFilter.error ? <p role="alert" className="text-xs text-destructive">{labelFilter.error}</p> : null}</div>
+                    <PagedSelect value={queryDraft.draft.versionId} selectedLabel={filterVersion?.id === queryDraft.draft.versionId ? filterVersion.name : queryDraft.draft.versionId ? '已选择版本' : undefined} label="按发布版本筛选" placeholder="全部版本" allowClear emptyLabel="全部版本" className="w-full" disabled={!scopedProjectId} scopeKey={scopedProjectId ?? ''}
                       loadPage={query => api.listProjectVersions(scopedProjectId!, query)} onValueChange={value => queryDraft.patch({ versionId: value })} />
-                    <PagedMultiSelect values={queryDraft.draft.ownerId} label="按负责人筛选" placeholder="全部负责人" className="w-[220px]" scopeKey={scopedProjectId ?? ''}
+                    <PagedMultiSelect values={queryDraft.draft.ownerId} label="按负责人筛选" placeholder="全部负责人" className="w-full" scopeKey={scopedProjectId ?? ''}
                       loadPage={async query => { const result = await api.getOrganizationMembers({ ...query, status: 'ACTIVE' }); return { ...result, items: result.items.map(member => ({ id: member.id, name: member.displayName || member.account || member.id })) }; }} onValuesChange={ownerId => queryDraft.patch({ ownerId })} />
                     <MultiSelectFilter label="按状态筛选" value={queryDraft.draft.status} options={['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED', 'WONT_FIX'].map(value => ({ value, label: formatIssueStatus(value) }))} onChange={status => queryDraft.patch({ status })} />
                     <MultiSelectFilter label="按优先级筛选" value={queryDraft.draft.priority} options={['LOW', 'MEDIUM', 'HIGH', 'URGENT'].map(value => ({ value, label: formatPriority(value) }))} onChange={priority => queryDraft.patch({ priority })} />

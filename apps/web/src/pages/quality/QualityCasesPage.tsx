@@ -433,13 +433,13 @@ export function QualityCasesPage() {
               )}
               filters={(
                 <>
-                  <PagedSelect className="w-full min-w-0 sm:w-40 sm:min-w-40" label="按工作区筛选" value={queryDraft.draft.workspaceId} selectedLabel={workspaces.find(item => item.id === queryDraft.draft.workspaceId)?.name} placeholder="选择工作区" disabled={queryDraft.draft.caseScope === 'project'} onValueChange={value => queryDraft.patch({ workspaceId: value })} loadPage={query => api.getWorkspaces(query)} />
+                  <PagedSelect className="w-full" label="按工作区筛选" value={queryDraft.draft.workspaceId} selectedLabel={workspaces.find(item => item.id === queryDraft.draft.workspaceId)?.name} placeholder="选择工作区" disabled={queryDraft.draft.caseScope === 'project'} onValueChange={value => queryDraft.patch({ workspaceId: value })} loadPage={query => api.getWorkspaces(query)} />
                   <Select
                     value={queryDraft.draft.caseScope}
                     onValueChange={(value) => queryDraft.patch({ caseScope: value })}
                     disabled={!currentProjectId && queryDraft.draft.caseScope === 'shared'}
                   >
-                    <SelectTrigger className="w-full sm:w-[190px]" aria-label="按项目范围筛选">
+                    <SelectTrigger className="w-full" aria-label="按项目范围筛选">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -448,7 +448,7 @@ export function QualityCasesPage() {
                     </SelectContent>
                   </Select>
                   <Select value={queryDraft.draft.priority} onValueChange={(value) => queryDraft.patch({ priority: value })}>
-                    <SelectTrigger className="w-full sm:w-[130px]" aria-label="按优先级筛选">
+                    <SelectTrigger className="w-full" aria-label="按优先级筛选">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

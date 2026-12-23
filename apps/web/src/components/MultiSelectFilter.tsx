@@ -26,10 +26,10 @@ export function MultiSelectFilter({ label, value, options, onChange, className, 
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', escape); };
   }, [open]);
   const selectedLabels = value.map(item => options.find(option => option.value === item)?.label ?? item);
-  return <div ref={rootRef} className={cn('relative min-w-[160px]', className)}>
-    <button type="button" className="flex h-10 w-full items-center justify-between gap-2 rounded-md border border-input bg-card px-3 py-2 text-left text-sm" aria-label={label} aria-expanded={open} aria-haspopup="dialog" disabled={disabled} onClick={() => setOpen(current => !current)}>
-      <span className={cn('flex min-w-0 flex-1 items-center gap-1 overflow-hidden', value.length === 0 && 'text-muted-foreground')}>
-        {value.length === 0 ? <span className="truncate">{label}</span> : <>{selectedLabels.slice(0, 2).map((item, index) => <span key={`${item}-${index}`} className="max-w-[9rem] truncate rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">{item}</span>)}{selectedLabels.length > 2 ? <span className="shrink-0 text-xs text-muted-foreground">+{selectedLabels.length - 2}</span> : null}</>}
+  return <div ref={rootRef} className={cn('relative min-w-0 w-full', className)}>
+    <button type="button" className="flex h-10 w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-md border border-input bg-card px-3 py-2 text-left text-sm" aria-label={label} aria-expanded={open} aria-haspopup="dialog" disabled={disabled} title={value.length ? selectedLabels.join('、') : label} onClick={() => setOpen(current => !current)}>
+      <span className={cn('min-w-0 flex-1 truncate', value.length === 0 && 'text-muted-foreground')}>
+        {value.length === 0 ? label : selectedLabels.join('、')}
       </span><ChevronDown className="h-4 w-4 shrink-0 opacity-50" aria-hidden="true" />
     </button>
     {open ? <div role="dialog" aria-label={label} className="absolute left-0 top-full z-50 mt-1 min-w-full overflow-hidden rounded-md border border-border bg-popover p-2 text-popover-foreground shadow-md">

@@ -336,7 +336,7 @@ export function OrganizationUsersPage() {
                 onKeyDown={(event) => submitQueryOnEnter(event, applySearch)}
               />
             )}
-            filters={<ListQueryActions onQuery={applySearch} onClear={clearSearch} showClear={Boolean(search || queryDraft.draft.q)} />}
+            actions={<ListQueryActions onQuery={applySearch} onClear={clearSearch} showClear={Boolean(search || queryDraft.draft.q)} />}
           />
 
           {loading ? (

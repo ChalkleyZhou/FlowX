@@ -144,7 +144,7 @@ export function QualityRequestsPage() {
               filters={(
                 <>
                   <Select value={queryDraft.draft.status} onValueChange={(value) => queryDraft.patch({ status: value })}>
-                    <SelectTrigger className="w-full sm:w-[150px]" aria-label="按状态筛选">
+                    <SelectTrigger className="w-full" aria-label="按状态筛选">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

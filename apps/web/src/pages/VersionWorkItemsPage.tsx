@@ -385,16 +385,16 @@ export function VersionWorkItemsPage({
             search={<Input aria-label="搜索标题或描述" placeholder="搜索标题或描述" value={queryDraft.draft.q} onChange={event => queryDraft.patch({ q: event.target.value })} onKeyDown={event => submitQueryOnEnter(event, applyFilters)} />}
             filters={(
               <>
-                <div className="min-w-48"><ProjectLabelSelect projectId={projectId} value={labelFilter.draft} onChange={labelFilter.setDraft} label="按标签筛选" />{labelFilter.error ? <p role="alert" className="text-xs text-destructive">{labelFilter.error}</p> : null}</div>
+                <div className="min-w-0"><ProjectLabelSelect projectId={projectId} value={labelFilter.draft} onChange={labelFilter.setDraft} label="按标签筛选" />{labelFilter.error ? <p role="alert" className="text-xs text-destructive">{labelFilter.error}</p> : null}</div>
                 <Select value={queryDraft.draft.priority || '__all__'} onValueChange={value => queryDraft.patch({ priority: value === '__all__' ? '' : value })}>
-                  <SelectTrigger className="w-[140px]" aria-label="按优先级"><SelectValue placeholder="优先级" /></SelectTrigger>
+                  <SelectTrigger className="w-full" aria-label="按优先级"><SelectValue placeholder="优先级" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__all__">全部优先级</SelectItem>
                     {priorityOptions.map(value => <SelectItem key={value} value={value}>{formatPriority(value)}</SelectItem>)}
                   </SelectContent>
                 </Select>
                 <Select value={queryDraft.draft.status || '__all__'} onValueChange={value => queryDraft.patch({ status: value === '__all__' ? '' : value })}>
-                  <SelectTrigger className="w-[140px]" aria-label="按状态"><SelectValue placeholder="状态" /></SelectTrigger>
+                  <SelectTrigger className="w-full" aria-label="按状态"><SelectValue placeholder="状态" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__all__">全部状态</SelectItem>
                     {statusOptions[kind].map(value => <SelectItem key={value} value={value}>{formatWorkItemStatus(value)}</SelectItem>)}

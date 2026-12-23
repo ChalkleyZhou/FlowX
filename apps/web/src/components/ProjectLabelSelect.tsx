@@ -4,7 +4,7 @@ import type { ProjectLabelSummary } from '../types';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { PROJECT_LABEL_SELECT_DISMISS_EVENT } from './ui/dialog';
-import { ProjectLabelBadge, ProjectLabelBadges } from './ProjectLabelBadges';
+import { ProjectLabelBadge } from './ProjectLabelBadges';
 
 /** 摘要随草稿保存，分页或请求失败不能覆盖已选标签。 */
 export function ProjectLabelSelect({ projectId, value, onChange, disabled = false, label = '标签（可选）' }: {
@@ -68,8 +68,8 @@ export function ProjectLabelSelect({ projectId, value, onChange, disabled = fals
     if (value.length >= 20) { setError('每个工作项最多选择 20 个标签'); return; }
     onChange([...value, item]);
   }
-  return <div ref={root} data-project-label-panel={open ? 'open' : undefined} className="relative min-w-48">
-    <Button type="button" variant="outline" className="h-auto min-h-10 w-full justify-start" aria-label={label} aria-expanded={open} aria-haspopup="dialog" disabled={disabled || !projectId} onClick={() => setOpen(x => !x)}>{value.length ? <><ProjectLabelBadges labels={value} /><span className="ml-auto text-xs">已选 {value.length}</span></> : <span>{label}</span>}</Button>
+  return <div ref={root} data-project-label-panel={open ? 'open' : undefined} className="relative min-w-0 w-full">
+    <Button type="button" variant="outline" className="h-10 w-full min-w-0 justify-start overflow-hidden" aria-label={label} aria-expanded={open} aria-haspopup="dialog" disabled={disabled || !projectId} title={value.length ? value.map(item => item.name).join('、') : label} onClick={() => setOpen(x => !x)}>{value.length ? <span className="min-w-0 truncate">{value.map(item => item.name).join('、')}</span> : <span className="truncate">{label}</span>}</Button>
     {notice ? <p role="status" className="mt-1 text-xs text-muted-foreground">{notice}</p> : null}
     {open ? <div role="dialog" aria-label="选择项目标签" className="absolute left-0 top-full z-50 mt-1 w-full min-w-72 rounded-md border bg-popover p-3 text-popover-foreground shadow-lg">
       <Input aria-label="搜索标签" placeholder="搜索标签" value={q} onChange={event => { setQ(event.target.value); setPage(1); }} onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); root.current?.querySelector<HTMLButtonElement>('[role="checkbox"]')?.focus(); } }} />

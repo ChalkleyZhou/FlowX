@@ -731,8 +731,8 @@ export function RequirementsPage() {
             )}
             filters={(
               <>
-                <div className="min-w-48"><ProjectLabelSelect projectId={selectedProjectId ?? ''} value={labelFilter.draft} onChange={labelFilter.setDraft} label="按标签筛选" />{labelFilter.error ? <p role="alert" className="text-xs text-destructive">{labelFilter.error}</p> : null}</div>
-                <PagedSelect className="w-[220px]" value={queryDraft.draft.versionId} selectedLabel={filterVersion && filterVersion.id === queryDraft.draft.versionId ? filterVersion.name : undefined} label="按发布版本" placeholder="按发布版本" allowClear emptyLabel="全部版本" disabled={!selectedProjectId} scopeKey={selectedProjectId ?? ''}
+                <div className="min-w-0"><ProjectLabelSelect projectId={selectedProjectId ?? ''} value={labelFilter.draft} onChange={labelFilter.setDraft} label="按标签筛选" />{labelFilter.error ? <p role="alert" className="text-xs text-destructive">{labelFilter.error}</p> : null}</div>
+                <PagedSelect className="w-full" value={queryDraft.draft.versionId} selectedLabel={filterVersion && filterVersion.id === queryDraft.draft.versionId ? filterVersion.name : undefined} label="按发布版本" placeholder="按发布版本" allowClear emptyLabel="全部版本" disabled={!selectedProjectId} scopeKey={selectedProjectId ?? ''}
                   loadPage={query => api.listProjectVersions(selectedProjectId!, query)} onValueChange={value => queryDraft.patch({ versionId: value })} />
                 <MultiSelectFilter label="按优先级" value={queryDraft.draft.priority} options={priorityOptions.map(option => ({ value: option.id, label: option.label }))} onChange={priority => queryDraft.patch({ priority })} />
                 <MultiSelectFilter label="按状态" value={queryDraft.draft.status} options={[{ value: 'ACTIVE', label: '进行中' }, { value: 'DONE', label: '已完成' }, { value: 'CANCELLED', label: '已取消' }]} onChange={status => queryDraft.patch({ status })} />
