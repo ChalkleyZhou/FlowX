@@ -2,6 +2,8 @@
 
 > 本文描述当前代码已经具备的系统边界，并链接到后续建设采用的目标架构。规划能力不能当作已上线能力对外承诺。
 
+全局架构约束与领域规范入口见 [ARCHITECTURE.md](../ARCHITECTURE.md)。工作项及其各类型的公共能力和跨入口契约见 [WorkItem 领域规范](architecture/domains/work-item.md)。
+
 ## 项目工作项标签
 
 `ProjectLabel` 是项目所有版本及三类 `WorkItem` 共用的标签实体，保存规范化名称、`nameKey` 和预置颜色标识；`(projectId, nameKey)` 唯一。`WorkItemLabel` 使用 `(workItemId, labelId)` 主键建立显式多对多关联，并为标签反查建立索引。标签或工作项删除时级联清理关联，工作项换版本或解除版本归属时保留关联。
@@ -309,6 +311,7 @@ FlowX 端侧执行平面
 
 ## 11. 文档维护规则
 
+- 根目录 `ARCHITECTURE.md` 维护全局架构与领域一致性约束，`docs/architecture/domains/` 维护领域能力和契约，根目录 `DESIGN.md` 管理 UI 规范入口。
 - 本文维护当前实现边界和目标演进索引。
 - `docs/architecture/edge-cloud-ai-rd-platform.md` 维护目标架构和实施原则。
 - 具体功能设计继续放在对应专题文档中。

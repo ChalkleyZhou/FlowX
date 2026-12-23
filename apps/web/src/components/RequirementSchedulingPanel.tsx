@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useListPage } from '../hooks/use-list-page';
 import { ListPagination } from './ListPagination';
+import { ResizableListTable, ResizableListTableCell, ResizableListTableHeaderRow, type ResizableListColumn } from './ResizableListTable';
 import { PagedSelect } from './PagedSelect';
 import { ScheduleAssignmentDialog } from './ScheduleAssignmentDialog';
 import { Badge } from './ui/badge';
@@ -21,6 +22,13 @@ import type { Requirement, RequirementAssignment } from '../types';
 import { displayEstimatedDays } from '../utils/business-days';
 import { formatAssignmentRole, formatPlanningStatus, formatPriority } from '../utils/label-utils';
 
+const scheduleColumns: ResizableListColumn[] = [
+  { id: 'member', label: '成员', defaultWidth: 160, minWidth: 112 },
+  { id: 'role', label: '角色', defaultWidth: 120, minWidth: 96 },
+  { id: 'period', label: '计划周期', defaultWidth: 240, minWidth: 160 },
+  { id: 'days', label: '人天', defaultWidth: 88, minWidth: 72 },
+  { id: 'actions', label: '操作', defaultWidth: 160, minWidth: 140, sticky: true },
+];
 const PRIORITY_OPTIONS = ['LOW', 'MEDIUM', 'HIGH'] as const;
 const PLANNING_OPTIONS = ['UNSCHEDULED', 'SCHEDULED', 'IN_PROGRESS', 'DONE'] as const;
 const UNVERSIONED = '';
@@ -165,28 +173,20 @@ export function RequirementSchedulingPanel({ requirement, onChanged }: Requireme
           </div>
         ) : assignments.length > 0 ? (
           <div className="overflow-x-auto rounded-md border border-border">
-            <table className="min-w-full text-sm">
-              <thead className="bg-muted/40 text-left text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-3 font-medium">成员</th>
-                  <th className="px-4 py-3 font-medium">角色</th>
-                  <th className="px-4 py-3 font-medium">计划周期</th>
-                  <th className="px-4 py-3 font-medium">人天</th>
-                  <th className="px-4 py-3 font-medium">操作</th>
-                </tr>
-              </thead>
+            <ResizableListTable storageKey="requirement-schedule" columns={scheduleColumns}>
+              <ResizableListTableHeaderRow />
               <tbody>
                 {assignments.map((assignment) => (
                   <tr key={assignment.id} className="border-t border-border">
-                    <td className="px-4 py-3 text-foreground">{assignment.user?.displayName ?? assignment.userId}</td>
-                    <td className="px-4 py-3">
+                    <ResizableListTableCell columnId="member" className="text-foreground">{assignment.user?.displayName ?? assignment.userId}</ResizableListTableCell>
+                    <ResizableListTableCell columnId="role">
                       <Badge variant="outline">{formatAssignmentRole(assignment.role)}</Badge>
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">
+                    </ResizableListTableCell>
+                    <ResizableListTableCell columnId="period" className="text-muted-foreground">
                       {assignment.plannedStartDate} ~ {assignment.plannedEndDate}
-                    </td>
-                    <td className="px-4 py-3 text-foreground">{displayEstimatedDays(assignment)}</td>
-                    <td className="px-4 py-3">
+                    </ResizableListTableCell>
+                    <ResizableListTableCell columnId="days" className="text-foreground">{displayEstimatedDays(assignment)}</ResizableListTableCell>
+                    <ResizableListTableCell columnId="actions">
                       <div className="flex gap-2">
                         <Button variant="outline" size="sm" onClick={() => openEditDialog(assignment)}>
                           编辑
@@ -195,11 +195,11 @@ export function RequirementSchedulingPanel({ requirement, onChanged }: Requireme
                           删除
                         </Button>
                       </div>
-                    </td>
+                    </ResizableListTableCell>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </ResizableListTable>
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">还没有配置人员排期，添加后会自动标记为已排期。</p>

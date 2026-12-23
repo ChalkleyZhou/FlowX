@@ -15,6 +15,7 @@ import { ListToolbar } from '../components/ListToolbar';
 import { PageHeader } from '../components/PageHeader';
 import { PagedSelect } from '../components/PagedSelect';
 import { RequirementListTable } from '../components/RequirementListTable';
+import { ResizableListTable, ResizableListTableCell, ResizableListTableHeaderRow, type ResizableListColumn } from '../components/ResizableListTable';
 import { WorkItemEditDialog } from '../components/WorkItemEditDialog';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -54,9 +55,28 @@ function formatKindLabel(kind: WorkItemKind) {
   return kindTabs.find(tab => tab.value === kind)?.label ?? '工作项';
 }
 
-function TableHeader({ labels }: { labels: string[] }) {
-  return <thead className="bg-muted/40 text-left text-muted-foreground"><tr>{labels.map(label => <th key={label} className={label === '操作' ? 'sticky right-0 z-20 whitespace-nowrap border-l border-border bg-muted px-4 py-3 font-medium' : 'whitespace-nowrap px-4 py-3 font-medium'}>{label}</th>)}</tr></thead>;
-}
+const versionIssueColumns: ResizableListColumn[] = [
+  { id: 'title', label: '问题标题', defaultWidth: 272, minWidth: 160 },
+  { id: 'description', label: '问题描述', defaultWidth: 320, minWidth: 140 },
+  { id: 'labels', label: '标签', defaultWidth: 200, minWidth: 120 },
+  { id: 'status', label: '状态', defaultWidth: 112, minWidth: 96 },
+  { id: 'priority', label: '优先级', defaultWidth: 96, minWidth: 88 },
+  { id: 'workflow', label: '来源工作流', defaultWidth: 148, minWidth: 120 },
+  { id: 'branch', label: '分支', defaultWidth: 140, minWidth: 96 },
+  { id: 'actions', label: '操作', defaultWidth: 180, minWidth: 148, sticky: true },
+];
+
+const versionBugColumns: ResizableListColumn[] = [
+  { id: 'title', label: '缺陷标题', defaultWidth: 272, minWidth: 160 },
+  { id: 'description', label: '缺陷描述', defaultWidth: 320, minWidth: 140 },
+  { id: 'labels', label: '标签', defaultWidth: 200, minWidth: 120 },
+  { id: 'severity', label: '严重级别', defaultWidth: 112, minWidth: 96 },
+  { id: 'priority', label: '优先级', defaultWidth: 96, minWidth: 88 },
+  { id: 'status', label: '状态', defaultWidth: 112, minWidth: 96 },
+  { id: 'workflow', label: '来源工作流', defaultWidth: 148, minWidth: 120 },
+  { id: 'branch', label: '分支', defaultWidth: 140, minWidth: 96 },
+  { id: 'actions', label: '操作', defaultWidth: 180, minWidth: 148, sticky: true },
+];
 
 function EditButton({ onClick }: { onClick: () => void }) {
   return <Button variant="default" size="sm" onClick={onClick}>编辑</Button>;
@@ -71,30 +91,30 @@ function RowActions({ onEdit, onRemove, onChange }: { onEdit: () => void; onRemo
 }
 
 function IssueTable({ items, onEdit, onRemove }: { items: Issue[]; onEdit: (item: Issue) => void; onRemove: (item: Issue) => void }) {
-  return <table className="w-max min-w-full text-sm"><TableHeader labels={['问题标题', '问题描述', '标签', '状态', '优先级', '来源工作流', '分支', '操作']} /><tbody>{items.map(item => <tr key={item.id} className="border-t border-border">
-    <td className="whitespace-nowrap px-4 py-3 font-medium"><div className="flex min-w-[220px] flex-col gap-1"><button type="button" onClick={() => onEdit(item)} title={item.title} className="block max-w-[260px] truncate text-left text-foreground hover:text-primary">{item.title}</button><span className="text-xs font-normal text-muted-foreground">{item.displayCode ?? item.id}</span></div></td>
-    <td className="max-w-md whitespace-normal break-words px-4 py-3 text-muted-foreground">{item.description?.trim() || '未填写'}</td>
-    <td className="max-w-80 px-4 py-3"><ProjectLabelBadges labels={item.labels} /></td>
-    <td className="whitespace-nowrap px-4 py-3"><Badge variant="secondary">{formatIssueStatus(item.status)}</Badge></td>
-    <td className="whitespace-nowrap px-4 py-3">{formatPriority(item.priority)}</td>
-    <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{item.sourceWorkflowRun?.id ? <Link className="text-primary hover:underline" to={`/workflow-runs/${item.sourceWorkflowRun.id}`}>查看来源流程</Link> : '未关联'}</td>
-    <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{item.branchName || '未记录'}</td>
-    <td className="sticky right-0 z-10 whitespace-nowrap border-l border-t border-border bg-card px-4 py-3"><RowActions onEdit={() => onEdit(item)} onRemove={() => onRemove(item)} /></td>
-  </tr>)}</tbody></table>;
+  return <ResizableListTable storageKey="version-issues" columns={versionIssueColumns}><ResizableListTableHeaderRow /><tbody>{items.map(item => <tr key={item.id} className="border-t border-border">
+    <ResizableListTableCell columnId="title" className="font-medium"><div className="flex min-w-0 flex-col gap-1"><button type="button" onClick={() => onEdit(item)} title={item.title} className="block min-w-0 truncate text-left text-foreground hover:text-primary">{item.title}</button><span className="block min-w-0 truncate text-xs font-normal text-muted-foreground">{item.displayCode ?? item.id}</span></div></ResizableListTableCell>
+    <ResizableListTableCell columnId="description" className="text-muted-foreground"><span className="block min-w-0 truncate" title={item.description?.trim() || '未填写'}>{item.description?.trim() || '未填写'}</span></ResizableListTableCell>
+    <ResizableListTableCell columnId="labels"><ProjectLabelBadges labels={item.labels} /></ResizableListTableCell>
+    <ResizableListTableCell columnId="status"><Badge variant="secondary">{formatIssueStatus(item.status)}</Badge></ResizableListTableCell>
+    <ResizableListTableCell columnId="priority">{formatPriority(item.priority)}</ResizableListTableCell>
+    <ResizableListTableCell columnId="workflow" className="text-muted-foreground">{item.sourceWorkflowRun?.id ? <Link className="text-primary hover:underline" to={`/workflow-runs/${item.sourceWorkflowRun.id}`}>查看来源流程</Link> : '未关联'}</ResizableListTableCell>
+    <ResizableListTableCell columnId="branch" className="text-muted-foreground">{item.branchName || '未记录'}</ResizableListTableCell>
+    <ResizableListTableCell columnId="actions"><RowActions onEdit={() => onEdit(item)} onRemove={() => onRemove(item)} /></ResizableListTableCell>
+  </tr>)}</tbody></ResizableListTable>;
 }
 
 function BugTable({ items, onEdit, onRemove }: { items: Bug[]; onEdit: (item: Bug) => void; onRemove: (item: Bug) => void }) {
-  return <table className="w-max min-w-full text-sm"><TableHeader labels={['缺陷标题', '缺陷描述', '标签', '严重级别', '优先级', '状态', '来源工作流', '分支', '操作']} /><tbody>{items.map(item => <tr key={item.id} className="border-t border-border">
-    <td className="whitespace-nowrap px-4 py-3 font-medium"><div className="flex min-w-[220px] flex-col gap-1"><button type="button" onClick={() => onEdit(item)} title={item.title} className="block max-w-[260px] truncate text-left text-foreground hover:text-primary">{item.title}</button><span className="text-xs font-normal text-muted-foreground">{item.displayCode ?? item.id}</span></div></td>
-    <td className="max-w-md whitespace-normal break-words px-4 py-3 text-muted-foreground">{item.description?.trim() || '未填写'}</td>
-    <td className="max-w-80 px-4 py-3"><ProjectLabelBadges labels={item.labels} /></td>
-    <td className="whitespace-nowrap px-4 py-3"><Badge variant="destructive">{formatSeverity(item.severity)}</Badge></td>
-    <td className="whitespace-nowrap px-4 py-3">{formatPriority(item.priority)}</td>
-    <td className="whitespace-nowrap px-4 py-3"><Badge variant="secondary">{formatBugStatus(item.status)}</Badge></td>
-    <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{item.workflowRun?.id ? <Link className="text-primary hover:underline" to={`/workflow-runs/${item.workflowRun.id}`}>查看来源流程</Link> : '未关联'}</td>
-    <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{item.branchName || '未记录'}</td>
-    <td className="sticky right-0 z-10 whitespace-nowrap border-l border-t border-border bg-card px-4 py-3"><RowActions onEdit={() => onEdit(item)} onRemove={() => onRemove(item)} /></td>
-  </tr>)}</tbody></table>;
+  return <ResizableListTable storageKey="version-bugs" columns={versionBugColumns}><ResizableListTableHeaderRow /><tbody>{items.map(item => <tr key={item.id} className="border-t border-border">
+    <ResizableListTableCell columnId="title" className="font-medium"><div className="flex min-w-0 flex-col gap-1"><button type="button" onClick={() => onEdit(item)} title={item.title} className="block min-w-0 truncate text-left text-foreground hover:text-primary">{item.title}</button><span className="block min-w-0 truncate text-xs font-normal text-muted-foreground">{item.displayCode ?? item.id}</span></div></ResizableListTableCell>
+    <ResizableListTableCell columnId="description" className="text-muted-foreground"><span className="block min-w-0 truncate" title={item.description?.trim() || '未填写'}>{item.description?.trim() || '未填写'}</span></ResizableListTableCell>
+    <ResizableListTableCell columnId="labels"><ProjectLabelBadges labels={item.labels} /></ResizableListTableCell>
+    <ResizableListTableCell columnId="severity"><Badge variant="destructive">{formatSeverity(item.severity)}</Badge></ResizableListTableCell>
+    <ResizableListTableCell columnId="priority">{formatPriority(item.priority)}</ResizableListTableCell>
+    <ResizableListTableCell columnId="status"><Badge variant="secondary">{formatBugStatus(item.status)}</Badge></ResizableListTableCell>
+    <ResizableListTableCell columnId="workflow" className="text-muted-foreground">{item.workflowRun?.id ? <Link className="text-primary hover:underline" to={`/workflow-runs/${item.workflowRun.id}`}>查看来源流程</Link> : '未关联'}</ResizableListTableCell>
+    <ResizableListTableCell columnId="branch" className="text-muted-foreground">{item.branchName || '未记录'}</ResizableListTableCell>
+    <ResizableListTableCell columnId="actions"><RowActions onEdit={() => onEdit(item)} onRemove={() => onRemove(item)} /></ResizableListTableCell>
+  </tr>)}</tbody></ResizableListTable>;
 }
 
 export function VersionWorkItemsPage({

@@ -1,0 +1,92 @@
+# WorkItem 领域规范
+
+上级规范为 [ARCHITECTURE.md](../../../ARCHITECTURE.md)。本文件定义需求、问题、缺陷的统一业务契约及功能一致性基线。工作项的页面模板、属性分组和编辑方式见 [工作项 UI 规范](../../../apps/web/docs/domain-patterns/work-item.md)。
+
+## 领域模型
+
+`WorkItem` 是需求、问题、缺陷的统一业务根，通过 `kind` 区分 `REQUIREMENT`、`ISSUE`、`BUG`。同一个工作项可从需求/问题/缺陷列表、版本工作台、工作流及关联业务入口访问，使用同一个 `id`。
+
+```mermaid
+flowchart TD
+    P["Project"] --> V["ProjectVersion"]
+    P --> W["WorkItem"]
+    V -. "可选版本归属" .-> W
+    W --> R["REQUIREMENT"]
+    W --> I["ISSUE"]
+    W --> B["BUG"]
+    W --> Member["WorkItemMember"]
+    W --> Label["WorkItemLabel"]
+    W --> Run["WorkflowRun"]
+    W --> Plan["ExecutionPlan → ExecutionItem"]
+    W --> Activity["评论 / 附件"]
+```
+
+工作项编号 `displayCode` 用于用户识别，内部 `id` 用于接口、路由和关联。项目归属、版本归属及组织权限由服务端验证。工作流和执行计划通过工作项关联，状态遵循各自的生命周期。
+
+## 能力矩阵
+
+下表定义公共能力的适用范围，完整详情及完整编辑的交互由 UI 规范规定。适用表示领域应提供能力，现存入口的差异见本文末尾。
+
+| 能力 | REQUIREMENT | ISSUE | BUG | 契约或领域说明 |
+| --- | :---: | :---: | :---: | --- |
+| 编号、标题、描述、备注 | ✓ | ✓ | ✓ | 使用统一标识与内容字段 |
+| 项目、发布版本 | ✓ | ✓ | ✓ | `projectId`、`versionId` |
+| 业务状态、优先级 | ✓ | ✓ | ✓ | `status`、`priority`，状态集合及转换可按类型约束 |
+| 负责人 | ✓ | ✓ | ✓ | `ownerUserId`，单选 |
+| 参与人 | ✓ | ✓ | ✓ | `WorkItemMember(role=PARTICIPANT)`，多选 |
+| 项目标签 | ✓ | ✓ | ✓ | 项目内 `WorkItemLabel` 关联 |
+| 评论、普通附件 | ✓ | ✓ | ✓ | `WorkItemComment`、`WorkItemAttachment`，目标共享能力 |
+| 工作流、执行计划 | ✓ | ✓ | ✓ | 按状态和类型确定可执行操作 |
+| 需求专属内容、需求变更 | ✓ | — | — | 验收标准、功能模块、风险影响、产品需求文档及 `RequirementChange` |
+| 需求排期与构思 | ✓ | — | — | 需求规划、ideation 和既有排期服务 |
+| 严重程度、分支、预期与实际行为 | — | ✓ | ✓ | 问题与缺陷的现有内容字段 |
+| 缺陷复现、修复与验证流程 | — | — | ✓ | 缺陷专属复现步骤、修复结果及验证操作 |
+
+验证者 `WorkItemMember(role=VERIFIER)` 是现有成员角色，接口支持通过 `verifierUserId` 写入。其具体可用场景由验证业务决定。公共成员关系保持统一，类型专属的验证流程在对应领域能力中处理。
+
+## 公共字段与操作语义
+
+- `ownerUserId` 表示工作项负责人。负责人和参与人均需通过组织归属校验。
+- 参与人通过 `participantUserIds` 写入，响应使用 `members` 中的 `PARTICIPANT` 角色。创建省略时无参与人，更新省略时保留成员，传空数组时清空参与人，变更参与人不得影响其他成员角色。
+- `labelIds` 使用项目标签 ID。更新时省略保留，空数组清空，标签跨版本保留且需要校验同一项目。
+- 可清空的单值字段，例如负责人和发布版本，通过 `null` 表达清空。各入口遵循统一 DTO、权限和兼容规则。
+- 工作项更新沿用服务端 `updatedAt` 乐观并发控制。多字段修改和关联写入保持事务一致性，变更通知走统一工作项通知服务。
+- 列表筛选、排序、分页和汇总以服务端查询为准，版本工作台、专属列表和本地调用使用相同的工作项身份和契约。
+
+具体分页、标签、工作项状态和执行契约见 [系统设计](../../system-design.md)。端云适配见 [AI 可维护性规范](../ai-maintainability.md)。
+
+## 实现边界与入口
+
+| 层级 | 实现或实际入口 |
+| --- | --- |
+| 数据 | `prisma/schema.prisma` 中的 WorkItem 及关联模型 |
+| 通用 API | `apps/api/src/work-items`，`GET/POST /work-items`、`GET/PATCH/DELETE /work-items/:id`、版本工作项接口 |
+| 需求专属 API | `apps/api/src/requirements`，需求变更、排期和 ideation 等 |
+| 缺陷专属 API | `apps/api/src/review-artifacts` 的 `/bugs` 系列，承载现有缺陷专属操作 |
+| Web | `/requirements`、`/issues`、`/bugs`、版本工作台、`/work-items/:id`、`/bugs/:bugId` 及其他关联入口 |
+| 创建与导入 | 通用创建、版本快速创建、缺陷创建、原型导入、外部集成导入等实际写入入口 |
+| 本地工具 | `flowx_create_work_item`、`flowx_update_work_item`、`flowx_list_version_work_items` 等 |
+
+公共能力优先由 `WorkItemsService` 或工作项领域的共享能力服务提供。类型专属接口、版本接口和导入路径复用公共校验、写入及通知逻辑。Web 类型和 API 映射通过 `apps/web/src/types.ts` 与 `apps/web/src/api.ts`，端云共享契约和 MCP 参数需要同步检查 `packages/flowx-protocol` 与 `packages/flowx-local`。
+
+## 公共能力验收
+
+新增参与人、标签、负责人等公共字段或角色时，按所有适用 `kind` 和上表入口验证。
+
+- 通用创建/更新、类型专属写入及导入能按其入口职责接受、校验和写回该字段。
+- 返回对象包含相同语义的字段或关系，完整详情可读取，完整编辑可回填、保存和清空。
+- 版本工作台与类型专属入口读取同一份数据，修改后保持一致。简化入口的字段省略必须保留其他数据。
+- 同一公共操作具有一致的权限、并发冲突、错误、事务及通知行为。
+- 根据本地工具适配结论验证工具 schema、请求透传和响应消费，并覆盖历史客户端与历史数据。
+- 本地工作项工具覆盖所有适用类型，并检查公共关联字段的对象发现、Skill 说明及实际工具调用。详见 [端侧工作项工具规范](../../../packages/flowx-local/docs/tool-design.md#公共能力的端侧覆盖)。
+
+公共能力测试优先覆盖三种 `kind`，随后覆盖实际使用的专属入口。类型专属能力还需要覆盖不适用类型的行为。
+
+## 现存差异与迁移方向
+
+- `WorkItemDetailPage` 通过 `WorkItemEditDialog` 支持参与人编辑，但 `WorkItemMetaPanel` 目前只展示和编辑负责人、优先级、发布版本。后续公共属性变更统一扩展属性组件并覆盖完整详情。
+- `BugDetailPage` 仍有独立的公共字段表单及保存路径。`/bugs` 的部分公共字段校验和写入也存在独立实现。保留缺陷专属流程的同时，逐步收敛到统一公共属性组件和领域服务。
+- 评论和普通附件目前主要通过缺陷专属 API 和页面使用，数据归属已经定义在工作项上。后续建成工作项公共能力时需同步补齐需求、问题及相应详情和权限。
+- 本地工作项工具已接收参与人字段，但组织成员发现、公共成员操作说明和部分空值契约的覆盖仍有差异，见 [端侧已知差异及迁移方向](../../../packages/flowx-local/docs/tool-design.md#已知差异及迁移方向)。
+
+这些条目用于指导后续相关能力改造。当前入口是否已有完整支持，以实际代码及测试为准。

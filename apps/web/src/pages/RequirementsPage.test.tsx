@@ -287,7 +287,7 @@ describe('RequirementsPage', () => {
     expect(body).not.toContain('未排期');
     expect(body).not.toContain(requirement.functionalModule ?? '');
     expect(body).not.toContain(requirement.remark ?? '');
-    expect(container.querySelector('table')?.className).toContain('w-max');
+    expect(container.querySelector('table')?.className).toContain('table-fixed');
     expect(container.textContent).not.toContain(requirement.acceptanceCriteria);
     expect(container.textContent).not.toContain(requirement.riskImpact);
     expect(container.textContent).not.toContain(requirement.productRequirementDocument);

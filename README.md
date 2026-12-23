@@ -54,7 +54,7 @@ AI 生成的第一版范围默认纳入。提测详情左侧目录只筛选用�
 
 本地 MCP 登记新缺陷时可用 `organizeWithAi: true`，由平台测试专家在保存后整理。纯文本描述保留环境信息和原始现象。历史缺陷导入省略此参数。
 
-在“项目设置 → 标签”维护项目标签，支持自定义名称和 8 种预置色；同项目名称忽略英文大小写后唯一。需求、问题、缺陷及其所有发布版本共用标签，新建和编辑时可搜索、多选，每个工作项最多 20 个。换版本或移出版本保留标签；列表支持标签展示与“匹配任一所选标签”的筛选，并与其他条件同时生效。需求、问题和缺陷列表的状态、优先级及缺陷严重级别也支持多选，表格表头可切换排序方向，筛选和排序会写入 URL。
+在“项目设置 → 标签”维护项目标签，支持自定义名称和 8 种预置色；同项目名称忽略英文大小写后唯一。需求、问题、缺陷及其所有发布版本共用标签，新建和编辑时可搜索、多选，每个工作项最多 20 个。换版本或移出版本保留标签；列表支持标签展示与“匹配任一所选标签”的筛选，并与其他条件同时生效。需求、问题和缺陷列表的状态、优先级及缺陷严重级别也支持多选，表格表头可切换排序方向，筛选和排序会写入 URL。表格列宽可拖拽调整并缓存在本机。
 
 改名或改色会同步显示在关联工作项中；删除前提示使用数量，确认后只解除关联，保留工作项。标签不触发工作流、自动分派或状态变更。本地 Agent 通过 `flowx_list_project_labels` 查询已有标签，再在工作项创建、编辑和版本查询工具中传 `labelIds`；标签本身由网页维护。使用新参数需配套升级支持标签的服务端与本地包，并重新加载 IDE MCP；本次发布包含 `@flowx-ai/protocol@0.8.0` 与 `@flowx-ai/local@0.9.1`；更新后请重新加载 IDE MCP。
 
@@ -122,12 +122,17 @@ AI 生成的第一版范围默认纳入。提测详情左侧目录只筛选用�
 ## Engineering guardrails
 
 - Agent rules: `AGENTS.md`
+- [架构规范](ARCHITECTURE.md) 与 [业务领域规范](docs/architecture/domains/README.md)：统一核心业务对象、公共能力、共享服务与跨入口契约。
+- [设计规范](DESIGN.md)：统一 UI 设计系统、页面模板、公共业务组件和领域交互。
+- [FlowX Local 架构规范](packages/flowx-local/docs/architecture.md) 和 [工具交互规范](packages/flowx-local/docs/tool-design.md)：统一 MCP、CLI、Skill/Adapter、共享协议和端侧能力。
 - AI maintainability guide: `docs/architecture/ai-maintainability.md`
 - 功能开发必须评估本地 MCP、CLI、Skill/Adapter 和共享协议的适配，同步交付必要变更、兼容策略与验证证据；详见 [AI 功能开发与本地工具适配规范](docs/architecture/ai-maintainability.md#功能开发与本地工具适配)。
 - Validation command: `pnpm check`
 
 ## Structure
 
+- `ARCHITECTURE.md`: 全局架构规范与领域规范入口
+- `DESIGN.md`: 全局设计规范与页面模板入口
 - `docs/system-design.md`: 当前系统设计与目标演进索引
 - `CHANGELOG.md`: 项目变更记录
 - `docs/architecture/edge-cloud-ai-rd-platform.md`: 端云协同目标架构、协议和实施路线

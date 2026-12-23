@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api';
 import { ListPagination } from '../../components/ListPagination';
+import { ResizableListTable, ResizableListTableCell, ResizableListTableHeaderRow, type ResizableListColumn } from '../../components/ResizableListTable';
 import { PagedSelect } from '../../components/PagedSelect';
 import { useQualityPage } from './use-quality-page';
 import { Button } from '../../components/ui/button';
@@ -18,6 +19,10 @@ import type { TestRequest, TestRun } from '../../types';
 import { APPLICABLE_END_OPTIONS, applicableEndLabels } from './QualityCaseProfileFields';
 
 const targets = APPLICABLE_END_OPTIONS;
+const createRunColumns: ResizableListColumn[] = [
+  { id: 'title', label: '功能用例', defaultWidth: 280, minWidth: 160 },
+  ...targets.map(target => ({ id: target.key, label: target.name, defaultWidth: 96, minWidth: 80 })),
+];
 type CaseMapping = { snapshotId: string; targetKeys: string[] };
 export function QualityCreateRunDialog({
   open,
@@ -161,27 +166,20 @@ export function QualityCreateRunDialog({
         ) : null}
         <Input aria-label="搜索功能用例" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} placeholder="搜索功能用例" />
         <div className="max-h-[50vh] overflow-auto rounded border">
-          <table className="w-full min-w-[580px] text-sm">
-            <thead className="bg-muted">
-              <tr>
-                <th className="p-3 text-left">功能用例</th>
-                {targets.map((target) => (
-                  <th key={target.key}>{target.name}</th>
-                ))}
-              </tr>
-            </thead>
+          <ResizableListTable storageKey="quality-create-run" columns={createRunColumns}>
+            <ResizableListTableHeaderRow className="bg-muted" />
             <tbody>
               {snapshots.map((snapshot) => (
                 <tr key={snapshot.id} className="border-t">
-                  <td className="p-3">
-                    {snapshot.title}
-                    <span className="block text-xs text-muted-foreground">
+                  <ResizableListTableCell columnId="title">
+                    <span className="block truncate">{snapshot.title}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
                       {snapshot.priority} ·{' '}
                       {snapshot.applicableEnds?.length ? `适用端 ${applicableEndLabels(snapshot.applicableEnds).join('、')}` : '适用端未填写'}
                     </span>
-                  </td>
+                  </ResizableListTableCell>
                   {targets.map((target) => (
-                    <td key={target.key} className="p-3 text-center">
+                    <ResizableListTableCell key={target.key} columnId={target.key} className="text-center">
                       <input
                         type="checkbox"
                         aria-label={`${snapshot.title} 适用 ${target.name}`}
@@ -195,12 +193,12 @@ export function QualityCreateRunDialog({
                           }))
                         }
                       />
-                    </td>
+                    </ResizableListTableCell>
                   ))}
                 </tr>
               ))}
             </tbody>
-          </table>
+          </ResizableListTable>
         </div>
         {candidates.error ? <p role="alert">{candidates.error}<Button variant="outline" onClick={() => void candidates.refresh()}>重试候选用例</Button></p> : null}
         <ListPagination page={page} total={candidates.total} pageSize={20} loading={candidates.refreshing} onPageChange={setPage} />

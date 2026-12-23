@@ -31,6 +31,14 @@ vi.mock('../auth', () => ({
       organization: { id: 'org-1', name: '测试组织', role: 'admin', provider: 'dingtalk' },
     },
   })),
+  useOptionalAuth: vi.fn(() => ({
+    session: {
+      token: 'token',
+      expiresAt: null,
+      user: { id: 'admin-1', displayName: '管理员' },
+      organization: { id: 'org-1', name: '测试组织', role: 'admin', provider: 'dingtalk' },
+    },
+  })),
 }));
 
 describe('YunxiaoIntegrationPage', () => {

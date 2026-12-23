@@ -46,6 +46,8 @@ FlowX 的功能同时服务网页用户和本地 AI 工具。新增功能、修�
 
 根目录 `AGENTS.md` 是执行规则入口，本节提供评估、实现和验收方法；`CLAUDE.md` 复用同一规范。
 
+全局领域一致性要求见 [ARCHITECTURE.md](../../ARCHITECTURE.md)。端侧分层职责、跨端能力和发布兼容见 [FlowX Local 架构规范](../../packages/flowx-local/docs/architecture.md)，MCP、CLI、Skill 及对象发现的交互要求见 [端侧工具交互规范](../../packages/flowx-local/docs/tool-design.md)。
+
 ### 编码前：明确调用链和适配结论
 
 先查现有实现和使用场景，在当前任务方案中记录适配结论。简单变更可以直接记录在交付说明，不要求额外创建计划文档。
@@ -55,6 +57,7 @@ FlowX 的功能同时服务网页用户和本地 AI 工具。新增功能、修�
 | 业务能力与上下文 | 本地 Agent 是否需要调用？已有工具能否表达新增参数或读取新增信息？ | 对应 API 模块、`packages/flowx-local/src/mcp.ts` |
 | 共享契约 | 字段、默认值、枚举、错误码和版本是否影响其他消费者？ | `packages/flowx-protocol/src`、API DTO、`apps/web/src/api.ts` |
 | 本地入口 | MCP、CLI、loopback 路由和 Adapter 是否需要同步？参数是否真正透传？ | `packages/flowx-local/src`，相关 IDE 集成 |
+| 对象发现 | 关联字段能否通过受支持的查询或任务上下文获取真实 ID？工具是否能按用户给定名称定位操作目标？ | 领域 API、MCP 查询工具、绑定和上下文 |
 | AI 操作说明 | 工具描述和已发布 Skill 是否仍能引导正确的阶段、调用顺序和回传？ | `packages/flowx-local/templates`、工具注册、相关 prompt |
 | 升级与兼容 | 已安装的旧版本本地包调用新服务端时会发生什么？ | 受影响 API、协议版本、安装和升级逻辑 |
 

@@ -21,6 +21,19 @@ it.each([['BUG',BugDetailPage,'bugId','updateBug'],['ISSUE',IssueDetailPage,'iss
  if(kind==='WORK_ITEM') expect(scope.textContent).toContain('标签已删除，请刷新标签');
 });
 
+it('BUG 详情在严重级别未设置时显示未设置，保存时不回写成中',async()=>{
+ vi.mocked(api.getBug).mockResolvedValue({...item,kind:'BUG',severity:null});
+ vi.mocked(api.updateBug).mockResolvedValue({...item,kind:'BUG',severity:null,title:'修改标题'});
+ await act(async()=>root.render(<ConfirmProvider><MemoryRouter initialEntries={['/bugs/i1?projectId=p1']}><Routes><Route path="/bugs/:bugId" element={<BugDetailPage/>}/></Routes></MemoryRouter></ConfirmProvider>));
+ expect(container.textContent).toContain('严重级别：未设置');
+ expect(container.textContent).not.toContain('严重级别：中');
+ const input=container.querySelector<HTMLInputElement>('input')!;
+ act(()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,'修改标题');input.dispatchEvent(new Event('input',{bubbles:true}));});
+ await act(async()=>{container.querySelector<HTMLFormElement>('form')!.requestSubmit();});
+ expect(api.updateBug).toHaveBeenCalledWith('i1',expect.objectContaining({title:'修改标题',updatedAt:'v1'}));
+ expect(vi.mocked(api.updateBug).mock.calls[0][1]).not.toHaveProperty('severity');
+});
+
 it('BUG 详情可以按当前列表顺序切换下一条缺陷',async()=>{
  const current={...item,kind:'BUG' as const,id:'i1',title:'当前缺陷',severity:'MEDIUM'};
  const next={...item,kind:'BUG' as const,id:'i2',title:'下一条缺陷',severity:'HIGH'};

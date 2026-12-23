@@ -11,6 +11,7 @@ import { useProjectScopeOptional, useScopedProjectId } from '../../project-scope
 import { useConfirm } from '../../components/ConfirmDialog';
 import { EmptyState } from '../../components/EmptyState';
 import { ListQueryActions } from '../../components/ListQueryActions';
+import { ResizableListTable, ResizableListTableCell, ResizableListTableHeaderRow, type ResizableListColumn } from '../../components/ResizableListTable';
 import { ListToolbar } from '../../components/ListToolbar';
 import { MetricCard } from '../../components/MetricCard';
 import { PageHeader } from '../../components/PageHeader';
@@ -42,6 +43,13 @@ import { QualityModuleManagementDialog } from './QualityModuleManagementDialog';
 import { LoadingState, Pagination, RefreshButton } from './quality-ui';
 
 const ALL = '__all__';
+const qualityCaseColumns: ResizableListColumn[] = [
+  { id: 'title', label: '用例', defaultWidth: 320, minWidth: 160 },
+  { id: 'owner', label: '归属', defaultWidth: 224, minWidth: 140 },
+  { id: 'priority', label: '优先级', defaultWidth: 96, minWidth: 88 },
+  { id: 'coverage', label: '覆盖', defaultWidth: 96, minWidth: 80 },
+  { id: 'actions', label: '操作', defaultWidth: 144, minWidth: 120, align: 'right', sticky: true },
+];
 const PAGE_SIZE = 20;
 
 export function QualityCasesPage() {
@@ -454,44 +462,36 @@ export function QualityCasesPage() {
             {listLoading ? <LoadingState /> : cases.length ? (
               <>
                 <div className="hidden overflow-x-auto rounded-md border border-border md:block">
-                  <table className="w-full min-w-[760px] border-collapse text-sm">
-                    <thead className="bg-surface-subtle text-left text-xs font-medium text-muted-foreground">
-                      <tr className="border-b border-border">
-                        <th scope="col" className="px-4 py-3 font-medium">用例</th>
-                        <th scope="col" className="w-56 px-4 py-3 font-medium">归属</th>
-                        <th scope="col" className="w-24 px-4 py-3 font-medium">优先级</th>
-                        <th scope="col" className="w-24 px-4 py-3 font-medium">覆盖</th>
-                        <th scope="col" className="w-36 px-4 py-3 text-right font-medium">操作</th>
-                      </tr>
-                    </thead>
+                  <ResizableListTable storageKey="quality-cases" columns={qualityCaseColumns} className="border-collapse">
+                    <ResizableListTableHeaderRow className="bg-surface-subtle text-xs" />
                     <tbody className="divide-y divide-border">
                       {cases.map((testCase) => (
                         <tr key={testCase.id} className="transition-colors hover:bg-muted/40">
-                          <td className="px-4 py-3">
+                          <ResizableListTableCell columnId="title">
                             <button
                               type="button"
-                              className="block max-w-xl text-left font-medium text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                              className="block min-w-0 max-w-full truncate text-left font-medium text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                               onClick={() => setSelectedCase(testCase)}
                             >
                               {testCase.title}
                             </button>
-                            {testCase.externalId ? <span className="mt-1 block font-mono text-xs text-muted-foreground">{testCase.externalId}</span> : null}
-                          </td>
-                          <td className="px-4 py-3 text-muted-foreground">
-                            <span className="block text-foreground">{testCase.library?.name ?? '用例库'}</span>
-                            <span className="mt-0.5 block text-xs">{testCase.module?.name ?? '未分模块'}</span>
-                          </td>
-                          <td className="px-4 py-3">
+                            {testCase.externalId ? <span className="mt-1 block truncate font-mono text-xs text-muted-foreground">{testCase.externalId}</span> : null}
+                          </ResizableListTableCell>
+                          <ResizableListTableCell columnId="owner" className="text-muted-foreground">
+                            <span className="block truncate text-foreground">{testCase.library?.name ?? '用例库'}</span>
+                            <span className="mt-0.5 block truncate text-xs">{testCase.module?.name ?? '未分模块'}</span>
+                          </ResizableListTableCell>
+                          <ResizableListTableCell columnId="priority">
                             <Badge variant={priorityBadgeVariant(testCase.priority)}>{testCase.priority}</Badge>
-                          </td>
-                          <td className="px-4 py-3 tabular-nums text-muted-foreground">
+                          </ResizableListTableCell>
+                          <ResizableListTableCell columnId="coverage" className="tabular-nums text-muted-foreground">
                             {testCase.coverageLinks?.length ?? 0} 项
-                          </td>
-                          <td className="px-3 py-2">{renderActions(testCase)}</td>
+                          </ResizableListTableCell>
+                          <ResizableListTableCell columnId="actions" className="px-3 py-2">{renderActions(testCase)}</ResizableListTableCell>
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </ResizableListTable>
                 </div>
 
                 <div className="divide-y divide-border rounded-md border border-border md:hidden">

@@ -119,3 +119,8 @@ export function useAuth() {
   }
   return context;
 }
+
+/** 列表偏好等可选能力在测试或未登录壳层中读取登录态，缺少 Provider 时返回空。 */
+export function useOptionalAuth() {
+  return useContext(AuthContext) ?? null;
+}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { ListPagination } from '../components/ListPagination';
+import { ResizableListTable, ResizableListTableCell, ResizableListTableHeaderRow, type ResizableListColumn } from '../components/ResizableListTable';
 import { PagedSelect } from '../components/PagedSelect';
 import { useQualityPage } from './quality/use-quality-page';
 import { useScopedProjectId } from '../project-scope-context';
@@ -18,6 +19,16 @@ import { Spinner } from '../components/ui/spinner';
 import { useToast } from '../components/ui/toast';
 import { formatBeijingDateTime } from '../utils/datetime';
 import type { Project, ProjectFeed } from '../types';
+
+const codeReviewColumns: ResizableListColumn[] = [
+  { id: 'date', label: '日期', defaultWidth: 120, minWidth: 108 },
+  { id: 'feed', label: '代码审查', defaultWidth: 180, minWidth: 120 },
+  { id: 'status', label: '状态', defaultWidth: 120, minWidth: 96 },
+  { id: 'units', label: '审查单元', defaultWidth: 100, minWidth: 88 },
+  { id: 'generatedAt', label: '生成时间', defaultWidth: 180, minWidth: 140 },
+  { id: 'sentAt', label: '发送时间', defaultWidth: 180, minWidth: 140 },
+  { id: 'actions', label: '操作', defaultWidth: 120, minWidth: 108, sticky: true },
+];
 
 function today() {
   return new Date().toISOString().slice(0, 10);
@@ -170,38 +181,28 @@ export function CodeReviewsPage() {
             </div>
           ) : reviews.length > 0 ? (
             <div className="overflow-x-auto rounded-md border border-border">
-              <table className="min-w-full text-sm">
-                <thead className="bg-muted/40 text-left text-muted-foreground">
-                  <tr>
-                    <th className="px-4 py-3 font-medium">日期</th>
-                    <th className="px-4 py-3 font-medium">代码审查</th>
-                    <th className="px-4 py-3 font-medium">状态</th>
-                    <th className="px-4 py-3 font-medium">审查单元</th>
-                    <th className="px-4 py-3 font-medium">生成时间</th>
-                    <th className="px-4 py-3 font-medium">发送时间</th>
-                    <th className="px-4 py-3 font-medium">操作</th>
-                  </tr>
-                </thead>
+              <ResizableListTable storageKey="code-reviews" columns={codeReviewColumns}>
+                <ResizableListTableHeaderRow />
                 <tbody>
                   {reviews.map((review) => (
                     <tr key={review.id} className="border-t border-border">
-                      <td className="px-4 py-3">{review.date.slice(0, 10)}</td>
-                      <td className="px-4 py-3">{review.feed?.name ?? '未命名'}</td>
-                      <td className="px-4 py-3"><Badge variant="secondary">{review.status}</Badge></td>
-                      <td className="px-4 py-3">{review.unitsJson?.length ?? 0}</td>
-                      <td className="px-4 py-3">{formatBeijingDateTime(review.generatedAt)}</td>
-                      <td className="px-4 py-3">
+                      <ResizableListTableCell columnId="date">{review.date.slice(0, 10)}</ResizableListTableCell>
+                      <ResizableListTableCell columnId="feed">{review.feed?.name ?? '未命名'}</ResizableListTableCell>
+                      <ResizableListTableCell columnId="status"><Badge variant="secondary">{review.status}</Badge></ResizableListTableCell>
+                      <ResizableListTableCell columnId="units">{review.unitsJson?.length ?? 0}</ResizableListTableCell>
+                      <ResizableListTableCell columnId="generatedAt">{formatBeijingDateTime(review.generatedAt)}</ResizableListTableCell>
+                      <ResizableListTableCell columnId="sentAt">
                         {review.sentAt ? formatBeijingDateTime(review.sentAt) : '未发送'}
-                      </td>
-                      <td className="px-4 py-3">
+                      </ResizableListTableCell>
+                      <ResizableListTableCell columnId="actions">
                         <Button variant="outline" size="sm" asChild>
                           <Link to={`/daily-code-reviews/${review.id}`}>查看详情</Link>
                         </Button>
-                      </td>
+                      </ResizableListTableCell>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </ResizableListTable>
             </div>
           ) : (
             <EmptyState

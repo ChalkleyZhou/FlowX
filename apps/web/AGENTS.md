@@ -37,6 +37,9 @@ pnpm build:web
 
 ## 前端开发规范
 
+- 涉及页面、布局和交互时，先阅读根目录 [DESIGN.md](../../DESIGN.md)、[Web 设计系统](docs/design-system.md)、[页面模板与交互规范](docs/page-patterns.md) 及适用的 `docs/domain-patterns/` 领域 UI 规范。
+- 同一业务对象的公共字段、属性区、完整编辑表单、标签文案、状态映射和操作使用共享业务组件。页面负责组合类型专属区域，新增或修改公共字段时同时检查该对象的所有适用类型和相关入口。
+- 需求、问题、缺陷和版本工作台遵循 [工作项 UI 规范](docs/domain-patterns/work-item.md)。修改公共字段时覆盖完整详情和完整编辑，并检查创建、列表和快速操作的适用范围。
 - 使用函数组件和明确建模的 TypeScript props，避免无约束对象透传。
 - 页面数据加载集中通过 `src/api.ts` helper；不要在页面中散落裸 `fetch`，除非是刻意隔离的例外。
 - 保持 `src/api.ts`、`src/types.ts`、后端 DTO 和页面调用方一致；不要在页面复制复杂 API 类型。
@@ -53,6 +56,7 @@ pnpm build:web
 - 修改 `src/api.ts`、共享类型、页面数据加载、路由、认证流程或关键交互时，优先更新相关测试。
 - 修改简报、每日 Code Review、投递目标或排期页面/API helper 时，检查后端 DTO、`src/api.ts` 和 `src/types.ts`，并运行 Web 测试。
 - 修改样式或布局密集页面时运行 Web build；必要时启动 dev server 做浏览器检查。
+- 共享业务组件及页面模板变更需要验证受影响的同类页面和实际入口，包含公共字段展示、回填、保存、失败反馈与响应式布局。
 - API 契约或用户可见页面变更时，同步检查根 `README.md`、`docs/user-manual.md` 和相关专题文档。
 - 修改 `docs/user-manual.md` 或 `docs/local-agent-guide.md` 后，同步更新 `public` 镜像，并执行根规则中的 `cmp` 校验。
 - 无法运行必要检查时，在交付说明中写明原因和剩余风险。

@@ -1,6 +1,6 @@
-# FlowX Web Design System
+# FlowX Web 设计系统
 
-> 本文件是 `apps/web` 唯一的日常设计与实现规范。全仓库设计入口见根目录 `DESIGN.md`，审计证据见 `design-system-audit/`。
+> 本文件维护 Web 设计令牌、视觉基线及通用组件实现规范。全仓库设计入口见 [DESIGN.md](../../../DESIGN.md)，页面结构和交互详见 [页面模板与交互规范](page-patterns.md)，领域专属规范在 `domain-patterns/` 下维护。审计证据见 `design-system-audit/`。
 
 ## 定位
 
@@ -39,7 +39,7 @@ FlowX 是 AI 研发流程管理控制台，不是营销站点。界面需要让�
 | 阴影 | 普通卡片默认无阴影；模态框和脱离文档流的浮层才使用阴影 |
 | 动效 | 150ms 颜色/透明度过渡；不使用大幅位移或装饰性动效 |
 
-## 布局与页面模板
+## 通用布局基线
 
 `AppLayout` 负责左侧导航、主内容区和响应式壳层。页面最大宽度为 1440px，桌面内边距 32px，移动端 16px；窄屏导航可切换为顶部横向布局，复杂表格和 Diff 使用分层视图而不是强行压缩桌面布局。
 
@@ -57,26 +57,19 @@ Card / Surface
   Pagination（需要分页时）
 ```
 
-标准列表页标题只保留中文名称和操作，不展示英文眉题、说明或装饰图标。标题行与默认按钮同高，有无右侧操作都不改变标题和底边位置。图标只用于工具按钮、状态反馈或确有识别价值的详情对象。`SectionHeader`、筛选、列表和分页必须放入同一个 `bg-card` 工作区，使其与中性页面画布形成清晰层级。搜索、筛选、排序和分页进入 URL。筛选控件使用稳定宽度，空间不足时自然换行；新增按钮放在 `PageHeader` 或 `SectionHeader.extra`，不与筛选条混在一起。列表必须覆盖加载、空数据、无匹配、错误和权限不足状态。
+标准列表页标题只保留中文名称和操作，不展示英文眉题、说明或装饰图标。标题行与默认按钮同高，有无右侧操作都不改变标题和底边位置。图标只用于工具按钮、状态反馈或确有识别价值的详情对象。`SectionHeader`、筛选、列表和分页必须放入同一个 `bg-card` 工作区，使其与中性页面画布形成清晰层级。搜索、筛选、排序和分页进入 URL。表格列表复用 `ResizableListTable`，列宽可拖拽并按用户和组织缓存到本机。筛选控件使用稳定宽度，空间不足时自然换行；新增按钮放在 `PageHeader` 或 `SectionHeader.extra`，不与筛选条混在一起。列表必须覆盖加载、空数据、无匹配、错误和权限不足状态。
 
-### 详情页与工作流页
-
-```text
-DetailHeader
-Summary / Status
-Current Stage / Main Content
-Context / History
-```
-
-工作流每个状态只保留一个明确主动作，其他动作降为次级或更多菜单。运行、失败、待确认、人工审查和完成态必须提供不同且可恢复的反馈；高风险操作使用 `Dialog`，说明影响范围。对话框标题和 `DialogFooter` 中的操作固定在弹层上下边缘，内容超过视口时只滚动中间区域；操作按钮写在表单内部也会固定，并继续提交该表单。
+详情、新建、完整编辑、工作流、设置和公共状态的结构与交互统一遵循 [页面模板与交互规范](page-patterns.md)。
 
 ## 组件层级
 
 - `src/components/ui/*`：唯一基础 UI 层。优先复用 `Button`、`Input`、`Select`、`Textarea`、`Dialog`、`Card`、`Badge`、`Tabs`、`Spinner`、`Toast` 等。
-- `src/components/*`：业务组合层。优先复用 `PageHeader`、`DetailHeader`、`ListToolbar`、`FilterBar`、`MetricCard`、`RecordListItem`、`EmptyState`、`WorkflowSteps`、`StageCard` 等。
+- `src/components/*`：业务组合层。优先复用 `PageHeader`、`DetailHeader`、`ListToolbar`、`FilterBar`、`MetricCard`、`RecordListItem`、`ResizableListTable`、`EmptyState`、`WorkflowSteps`、`StageCard` 等。
 - `src/pages/*`：页面层，只组织模块、数据请求和业务状态，不重新定义基础控件或卡片视觉体系。
 
 按钮、输入框和选择框保持约 40px 高度；按钮图标使用 `lucide-react`；图标按钮必须有 `aria-label` 或 tooltip。新的基础交互能力进入 `components/ui`，新的业务模式先判断是否可以扩展现有组合组件。
+
+同一领域的公共字段展示、表单、属性区和操作进入业务组合层。已有通用控件继续负责基础交互，业务组件集中处理领域字段、展示文案、选项与空值语义。页面通过组合传入数据和类型专属内容。
 
 ## 样式边界
 
@@ -96,5 +89,7 @@ Context / History
 ## 相关文档
 
 - 全仓库设计入口：[`DESIGN.md`](../../../DESIGN.md)
+- 页面模板与交互规范：[page-patterns.md](page-patterns.md)
+- 工作项 UI 规范：[domain-patterns/work-item.md](domain-patterns/work-item.md)
 - 设计系统审计：[`design-system-audit/00-executive-summary.md`](../../../design-system-audit/00-executive-summary.md)
 - 产品与交互方案：[`docs/product-ux-review.md`](../../../docs/product-ux-review.md)

@@ -92,7 +92,7 @@ export function BugDetailPage() {
     ownerUserId: '',
     participantUserIds: [] as string[],
     status: 'OPEN',
-    severity: 'MEDIUM',
+    severity: '',
     priority: 'MEDIUM',
     branchName: '',
     expectedBehavior: '',
@@ -120,12 +120,6 @@ export function BugDetailPage() {
     try {
       const nextBug = await api.getBug(bugId);
       setBug(nextBug);
-      const [nextComments, nextAttachments] = await Promise.all([
-        api.getBugComments ? api.getBugComments(bugId).catch(() => []) : Promise.resolve([]),
-        api.getBugAttachments ? api.getBugAttachments(bugId).catch(() => []) : Promise.resolve([]),
-      ]);
-      setComments(nextComments);
-      setAttachments(nextAttachments);
       setLabels(nextBug.labels ?? []);
       setDraft({
         title: nextBug.title,
@@ -134,7 +128,7 @@ export function BugDetailPage() {
         ownerUserId: nextBug.ownerUserId ?? '',
         participantUserIds: (nextBug.members ?? []).filter(member => member.role === 'PARTICIPANT').map(member => member.user.id),
         status: nextBug.status,
-        severity: nextBug.severity,
+        severity: nextBug.severity ?? '',
         priority: nextBug.priority,
         branchName: nextBug.branchName ?? '',
         expectedBehavior: nextBug.expectedBehavior ?? '',
@@ -142,6 +136,12 @@ export function BugDetailPage() {
         reproductionSteps: (nextBug.reproductionSteps ?? []).join('\n'),
         resolution: nextBug.resolution ?? '',
       });
+      const [nextComments, nextAttachments] = await Promise.all([
+        api.getBugComments ? api.getBugComments(bugId).catch(() => []) : Promise.resolve([]),
+        api.getBugAttachments ? api.getBugAttachments(bugId).catch(() => []) : Promise.resolve([]),
+      ]);
+      setComments(nextComments);
+      setAttachments(nextAttachments);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : '加载缺陷详情失败');
     } finally {
@@ -281,7 +281,7 @@ export function BugDetailPage() {
     ownerUserId?: string | null;
     participantUserIds?: string[];
     status: string;
-    severity: string;
+    severity?: string;
     priority: string;
     branchName?: string;
     expectedBehavior?: string;
@@ -316,7 +316,7 @@ export function BugDetailPage() {
         ownerUserId: nextBug.ownerUserId ?? '',
         participantUserIds: (nextBug.members ?? []).filter(member => member.role === 'PARTICIPANT').map(member => member.user.id),
         status: nextBug.status,
-        severity: nextBug.severity,
+        severity: nextBug.severity ?? '',
         priority: nextBug.priority,
         branchName: nextBug.branchName ?? '',
         expectedBehavior: nextBug.expectedBehavior ?? '',
@@ -363,7 +363,7 @@ export function BugDetailPage() {
       ownerUserId: draft.ownerUserId || null,
       participantUserIds: draft.participantUserIds,
       status: draft.status,
-      severity: draft.severity,
+      ...(draft.severity ? { severity: draft.severity } : {}),
       priority: draft.priority,
       branchName: draft.branchName.trim() || undefined,
       expectedBehavior: draft.expectedBehavior.trim() || undefined,
@@ -469,7 +469,7 @@ export function BugDetailPage() {
           description="查看并维护缺陷的当前状态、严重级别和来源信息。"
           badges={[
             { key: 'displayCode', label: bug?.displayCode ?? bug?.id ?? 'BUG', variant: 'outline' },
-            { key: 'severity', label: formatSeverityLabel(bug?.severity ?? 'MEDIUM'), variant: 'destructive' },
+            { key: 'severity', label: formatSeverityLabel(bug?.severity), variant: 'destructive' },
             { key: 'priority', label: formatPriorityLabel(bug?.priority ?? 'MEDIUM'), variant: 'outline' },
             { key: 'status', label: formatBugStatus(bug?.status ?? 'OPEN'), variant: 'secondary' },
             { key: 'workspace', label: bug?.workspace?.name ?? '未绑定工作区', variant: 'default' },
@@ -712,8 +712,8 @@ export function BugDetailPage() {
                       </div>
                       <div className="flex flex-col gap-2">
                         <label className="text-sm font-medium text-foreground">严重级别</label>
-                        <Select value={draft.severity} onValueChange={value => setDraft(current => ({ ...current, severity: value }))} disabled={saving}>
-                          <SelectTrigger><SelectValue /></SelectTrigger>
+                        <Select value={draft.severity || undefined} onValueChange={value => setDraft(current => ({ ...current, severity: value }))} disabled={saving}>
+                          <SelectTrigger><SelectValue placeholder={formatSeverity(null)} /></SelectTrigger>
                           <SelectContent>
                             <SelectItem value="LOW">{formatSeverity('LOW')}</SelectItem>
                             <SelectItem value="MEDIUM">{formatSeverity('MEDIUM')}</SelectItem>

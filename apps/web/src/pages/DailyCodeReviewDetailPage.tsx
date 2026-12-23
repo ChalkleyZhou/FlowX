@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useListPage } from '../hooks/use-list-page';
 import { ListPagination } from '../components/ListPagination';
+import { ResizableListTable, ResizableListTableCell, ResizableListTableHeaderRow, type ResizableListColumn } from '../components/ResizableListTable';
 import { api } from '../api';
 import { withCurrentProject } from '../project-scope';
 import { useAdoptProject, useProjectScopeOptional } from '../project-scope-context';
@@ -15,6 +16,14 @@ import { Spinner } from '../components/ui/spinner';
 import { useToast } from '../components/ui/toast';
 import { formatBeijingDateTime } from '../utils/datetime';
 import type { DailyCodeReview, DailyCodeReviewUnit } from '../types';
+
+const deliveryLogColumns: ResizableListColumn[] = [
+  { id: 'target', label: '目标', defaultWidth: 180, minWidth: 120 },
+  { id: 'channel', label: '渠道', defaultWidth: 140, minWidth: 96 },
+  { id: 'status', label: '状态', defaultWidth: 120, minWidth: 96 },
+  { id: 'sentAt', label: '投递时间', defaultWidth: 180, minWidth: 140 },
+  { id: 'error', label: '错误', defaultWidth: 240, minWidth: 120 },
+];
 
 const UNIT_STATUS_LABELS: Record<string, string> = {
   COMPLETED: '已完成',
@@ -208,28 +217,20 @@ export function DailyCodeReviewDetailPage() {
         <CardContent className="p-5 pt-0">
           {logs.length > 0 ? (
             <div className="overflow-x-auto rounded-md border border-border">
-              <table className="min-w-full text-sm">
-                <thead className="bg-muted/40 text-left text-muted-foreground">
-                  <tr>
-                    <th className="px-4 py-3 font-medium">目标</th>
-                    <th className="px-4 py-3 font-medium">渠道</th>
-                    <th className="px-4 py-3 font-medium">状态</th>
-                    <th className="px-4 py-3 font-medium">投递时间</th>
-                    <th className="px-4 py-3 font-medium">错误</th>
-                  </tr>
-                </thead>
+              <ResizableListTable storageKey="code-review-delivery-logs" columns={deliveryLogColumns}>
+                <ResizableListTableHeaderRow />
                 <tbody>
                   {logs.map((log) => (
                     <tr key={log.id} className="border-t border-border">
-                      <td className="px-4 py-3">{log.deliveryTarget?.name ?? log.deliveryTargetId}</td>
-                      <td className="px-4 py-3">{log.channel}</td>
-                      <td className="px-4 py-3"><Badge variant="secondary">{log.status}</Badge></td>
-                      <td className="px-4 py-3">{formatBeijingDateTime(log.sentAt ?? log.createdAt)}</td>
-                      <td className="px-4 py-3 text-muted-foreground">{log.errorMessage ?? '-'}</td>
+                      <ResizableListTableCell columnId="target">{log.deliveryTarget?.name ?? log.deliveryTargetId}</ResizableListTableCell>
+                      <ResizableListTableCell columnId="channel">{log.channel}</ResizableListTableCell>
+                      <ResizableListTableCell columnId="status"><Badge variant="secondary">{log.status}</Badge></ResizableListTableCell>
+                      <ResizableListTableCell columnId="sentAt">{formatBeijingDateTime(log.sentAt ?? log.createdAt)}</ResizableListTableCell>
+                      <ResizableListTableCell columnId="error" className="text-muted-foreground">{log.errorMessage ?? '-'}</ResizableListTableCell>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </ResizableListTable>
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">暂无投递记录。</p>

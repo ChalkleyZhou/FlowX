@@ -51,6 +51,8 @@ pnpm prisma:migrate
 
 ## 后端开发规范
 
+- 涉及业务对象、字段、角色、权限或状态变更时，先阅读根目录 [ARCHITECTURE.md](../../ARCHITECTURE.md) 及适用的 `docs/architecture/domains/` 领域规范。公共能力默认适用于该对象的全部支持类型，各专属接口和导入路径复用领域服务及公共契约。
+- 工作项公共能力遵循 [WorkItem 领域规范](../../docs/architecture/domains/work-item.md)，同步检查通用工作项接口、版本接口、类型专属 API、导入及本地工具实际调用路径。
 - 遵循 NestJS 模块边界；跨模块依赖通过 Module 的 imports/exports 暴露。
 - 数据访问集中在 Service 中通过 `PrismaService` 完成，不在无关模块散落复杂查询。
 - `prisma/schema.prisma` 是数据契约源头；不要手动编辑生成的 Prisma client。
@@ -59,6 +61,7 @@ pnpm prisma:migrate
 - 保持 TypeScript strict 友好；只在测试 mock 或隔离边界谨慎使用 `as any`。
 - 错误信息便于 UI 和运维定位，但不得泄露 token、密钥、完整凭据或个人登录态。
 - 修改 API 返回结构时，同步检查 `apps/web/src/api.ts`、`apps/web/src/types.ts` 和页面调用方。
+- 公共能力变更的服务与契约测试覆盖所有适用类型，相关专属接口和导入入口验证公共校验、写入与副作用行为一致。
 
 ## 测试与文档
 

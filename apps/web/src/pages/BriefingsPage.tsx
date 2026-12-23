@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { ListPagination } from '../components/ListPagination';
+import { ResizableListTable, ResizableListTableCell, ResizableListTableHeaderRow, type ResizableListColumn } from '../components/ResizableListTable';
 import { PagedSelect } from '../components/PagedSelect';
 import { useQualityPage } from './quality/use-quality-page';
 import { useScopedProjectId } from '../project-scope-context';
@@ -23,6 +24,17 @@ import {
 } from '../utils/briefings-page-preferences';
 import { formatBeijingDateTime } from '../utils/datetime';
 import type { Briefing, BriefingPeriod, Project, ProjectFeed } from '../types';
+
+const briefingColumns: ResizableListColumn[] = [
+  { id: 'date', label: '日期', defaultWidth: 180, minWidth: 120 },
+  { id: 'feed', label: '简报', defaultWidth: 180, minWidth: 120 },
+  { id: 'period', label: '类型', defaultWidth: 88, minWidth: 72 },
+  { id: 'status', label: '状态', defaultWidth: 120, minWidth: 96 },
+  { id: 'events', label: '事件', defaultWidth: 80, minWidth: 72 },
+  { id: 'generatedAt', label: '生成时间', defaultWidth: 180, minWidth: 140 },
+  { id: 'sentAt', label: '发送时间', defaultWidth: 180, minWidth: 140 },
+  { id: 'actions', label: '操作', defaultWidth: 120, minWidth: 108, sticky: true },
+];
 
 function today() {
   return new Date().toISOString().slice(0, 10);
@@ -231,40 +243,29 @@ export function BriefingsPage() {
             </div>
           ) : briefings.length > 0 ? (
             <div className="overflow-x-auto rounded-md border border-border">
-              <table className="min-w-full text-sm">
-                <thead className="bg-muted/40 text-left text-muted-foreground">
-                  <tr>
-                    <th className="px-4 py-3 font-medium">日期</th>
-                    <th className="px-4 py-3 font-medium">简报</th>
-                    <th className="px-4 py-3 font-medium">类型</th>
-                    <th className="px-4 py-3 font-medium">状态</th>
-                    <th className="px-4 py-3 font-medium">事件</th>
-                    <th className="px-4 py-3 font-medium">生成时间</th>
-                    <th className="px-4 py-3 font-medium">发送时间</th>
-                    <th className="px-4 py-3 font-medium">操作</th>
-                  </tr>
-                </thead>
+              <ResizableListTable storageKey="briefings" columns={briefingColumns}>
+                <ResizableListTableHeaderRow />
                 <tbody>
                   {briefings.map((briefing) => (
                     <tr key={briefing.id} className="border-t border-border">
-                      <td className="px-4 py-3">{briefingRangeLabel(briefing)}</td>
-                      <td className="px-4 py-3">{briefing.feed?.name ?? '未命名'}</td>
-                      <td className="px-4 py-3">{periodLabel(briefing.period)}</td>
-                      <td className="px-4 py-3"><Badge variant="secondary">{briefing.status}</Badge></td>
-                      <td className="px-4 py-3">{briefing.eventCount}</td>
-                      <td className="px-4 py-3">{formatBeijingDateTime(briefing.generatedAt)}</td>
-                      <td className="px-4 py-3">
+                      <ResizableListTableCell columnId="date">{briefingRangeLabel(briefing)}</ResizableListTableCell>
+                      <ResizableListTableCell columnId="feed">{briefing.feed?.name ?? '未命名'}</ResizableListTableCell>
+                      <ResizableListTableCell columnId="period">{periodLabel(briefing.period)}</ResizableListTableCell>
+                      <ResizableListTableCell columnId="status"><Badge variant="secondary">{briefing.status}</Badge></ResizableListTableCell>
+                      <ResizableListTableCell columnId="events">{briefing.eventCount}</ResizableListTableCell>
+                      <ResizableListTableCell columnId="generatedAt">{formatBeijingDateTime(briefing.generatedAt)}</ResizableListTableCell>
+                      <ResizableListTableCell columnId="sentAt">
                         {briefing.sentAt ? formatBeijingDateTime(briefing.sentAt) : '未发送'}
-                      </td>
-                      <td className="px-4 py-3">
+                      </ResizableListTableCell>
+                      <ResizableListTableCell columnId="actions">
                         <Button variant="outline" size="sm" asChild>
                           <Link to={`/briefings/${briefing.id}`}>查看详情</Link>
                         </Button>
-                      </td>
+                      </ResizableListTableCell>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </ResizableListTable>
             </div>
           ) : (
             <EmptyState title="暂无简报" description="在项目设置中创建简报并勾选仓库后，选择这一份再生成。" />

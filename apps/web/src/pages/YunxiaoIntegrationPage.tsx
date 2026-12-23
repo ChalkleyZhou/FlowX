@@ -3,6 +3,7 @@ import { Download, PlugZap, RefreshCw, Save, Trash2, Users } from 'lucide-react'
 import { useAuth } from '../auth';
 import { useListPage } from '../hooks/use-list-page';
 import { ListPagination } from '../components/ListPagination';
+import { ResizableListTable, ResizableListTableCell, ResizableListTableHeaderRow, type ResizableListColumn } from '../components/ResizableListTable';
 import { PagedSelect } from '../components/PagedSelect';
 import { api } from '../api';
 import { PageHeader } from '../components/PageHeader';
@@ -18,6 +19,23 @@ import type {
 } from '../types';
 
 const UNMAPPED_VALUE = '__unmapped__';
+const yunxiaoMemberColumns: ResizableListColumn[] = [
+  { id: 'member', label: '云效成员', defaultWidth: 160, minWidth: 112 },
+  { id: 'memberId', label: '组织成员 ID', defaultWidth: 160, minWidth: 120 },
+  { id: 'userId', label: '云效 userId', defaultWidth: 160, minWidth: 120 },
+  { id: 'aliyunId', label: '阿里云 ID', defaultWidth: 160, minWidth: 120 },
+  { id: 'role', label: '角色', defaultWidth: 120, minWidth: 88 },
+  { id: 'flowxUser', label: 'FlowX 用户', defaultWidth: 288, minWidth: 180 },
+  { id: 'actions', label: '操作', defaultWidth: 112, minWidth: 96, sticky: true },
+];
+const yunxiaoUnmatchedColumns: ResizableListColumn[] = [
+  { id: 'name', label: '云效人员', defaultWidth: 160, minWidth: 112 },
+  { id: 'yunxiaoId', label: '云效 ID', defaultWidth: 160, minWidth: 120 },
+  { id: 'role', label: '角色', defaultWidth: 140, minWidth: 96 },
+  { id: 'project', label: '项目', defaultWidth: 140, minWidth: 96 },
+  { id: 'reason', label: '原因', defaultWidth: 200, minWidth: 120 },
+  { id: 'lastSeen', label: '最近发现', defaultWidth: 180, minWidth: 140 },
+];
 
 function getMemberKey(member: YunxiaoProjectMember) {
   return member.aliyunAccountId ?? member.userId ?? member.memberId ?? member.displayName;
@@ -351,34 +369,24 @@ export function YunxiaoIntegrationPage() {
                 ) : null}
                 {projectMembers.length > 0 ? (
                   <div className="overflow-x-auto rounded-md border border-border">
-                    <table className="w-full min-w-[860px] text-left text-sm">
-                      <thead className="bg-muted text-muted-foreground">
-                        <tr>
-                          <th className="px-3 py-2 font-medium">云效成员</th>
-                          <th className="px-3 py-2 font-medium">组织成员 ID</th>
-                          <th className="px-3 py-2 font-medium">云效 userId</th>
-                          <th className="px-3 py-2 font-medium">阿里云 ID</th>
-                          <th className="px-3 py-2 font-medium">角色</th>
-                          <th className="px-3 py-2 font-medium">FlowX 用户</th>
-                          <th className="px-3 py-2 font-medium">操作</th>
-                        </tr>
-                      </thead>
+                    <ResizableListTable storageKey="yunxiao-members" columns={yunxiaoMemberColumns} className="text-left">
+                      <ResizableListTableHeaderRow className="bg-muted" />
                       <tbody>
                         {visibleProjectMembers.map((member) => (
                           <tr key={getMemberKey(member)} className="border-t border-border align-top">
-                            <td className="px-3 py-2 font-medium">{member.displayName}</td>
-                            <td className="px-3 py-2 font-mono text-xs">{member.memberId ?? '-'}</td>
-                            <td className="px-3 py-2 font-mono text-xs">{member.userId ?? '-'}</td>
-                            <td className="px-3 py-2 font-mono text-xs">{member.aliyunAccountId ?? '-'}</td>
-                            <td className="px-3 py-2">{member.roleName ?? '-'}</td>
-                            <td className="w-72 px-3 py-2">
+                            <ResizableListTableCell columnId="member" className="font-medium">{member.displayName}</ResizableListTableCell>
+                            <ResizableListTableCell columnId="memberId" className="font-mono text-xs">{member.memberId ?? '-'}</ResizableListTableCell>
+                            <ResizableListTableCell columnId="userId" className="font-mono text-xs">{member.userId ?? '-'}</ResizableListTableCell>
+                            <ResizableListTableCell columnId="aliyunId" className="font-mono text-xs">{member.aliyunAccountId ?? '-'}</ResizableListTableCell>
+                            <ResizableListTableCell columnId="role">{member.roleName ?? '-'}</ResizableListTableCell>
+                            <ResizableListTableCell columnId="flowxUser">
                               <PagedSelect value={mappingDrafts[getMemberKey(member)] === UNMAPPED_VALUE ? '' : mappingDrafts[getMemberKey(member)] ?? ''}
                                 onValueChange={value => setMappingDrafts(current => ({...current,[getMemberKey(member)]:value || UNMAPPED_VALUE}))}
                                 selectedLabel={member.flowxUserDisplayName ?? undefined}
                                 label="选择关联的 FlowX 用户" placeholder="未关联" allowClear emptyLabel="未关联" disabled={saving || !isAdmin}
                                 loadPage={async query => {const result = await api.getOrganizationMembers(query);return {...result,items:result.items.map(item => ({id:item.id,name:item.displayName}))};}} />
-                            </td>
-                            <td className="px-3 py-2">
+                            </ResizableListTableCell>
+                            <ResizableListTableCell columnId="actions">
                               <Button
                                 type="button"
                                 variant="outline"
@@ -389,11 +397,11 @@ export function YunxiaoIntegrationPage() {
                                 <Save size={16} />
                                 保存
                               </Button>
-                            </td>
+                            </ResizableListTableCell>
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </ResizableListTable>
                     {visibleProjectMembers.length === 0 ? (
                       <p className="p-4 text-sm text-muted-foreground">没有匹配的云效成员。</p>
                     ) : null}
@@ -517,32 +525,23 @@ export function YunxiaoIntegrationPage() {
                   <p className="text-sm text-muted-foreground">暂无未匹配人员。</p>
                 ) : (
                   <div className="overflow-x-auto rounded-md border border-border">
-                    <table className="w-full min-w-[760px] text-left text-sm">
-                      <thead className="bg-muted text-muted-foreground">
-                        <tr>
-                          <th className="px-3 py-2 font-medium">云效人员</th>
-                          <th className="px-3 py-2 font-medium">云效 ID</th>
-                          <th className="px-3 py-2 font-medium">角色</th>
-                          <th className="px-3 py-2 font-medium">项目</th>
-                          <th className="px-3 py-2 font-medium">原因</th>
-                          <th className="px-3 py-2 font-medium">最近发现</th>
-                        </tr>
-                      </thead>
+                    <ResizableListTable storageKey="yunxiao-unmatched" columns={yunxiaoUnmatchedColumns} className="text-left">
+                      <ResizableListTableHeaderRow className="bg-muted" />
                       <tbody>
                         {unmatchedRecipients.map((recipient) => (
                           <tr key={recipient.id} className="border-t border-border align-top">
-                            <td className="px-3 py-2 font-medium">{recipient.yunxiaoDisplayName}</td>
-                            <td className="px-3 py-2 font-mono text-xs">{recipient.yunxiaoUserIdentifier ?? '-'}</td>
-                            <td className="px-3 py-2">{recipient.roles.join('、')}</td>
-                            <td className="px-3 py-2 font-mono text-xs">{recipient.projectId ?? '-'}</td>
-                            <td className="px-3 py-2 text-muted-foreground">{recipient.reason ?? recipient.status}</td>
-                            <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
+                            <ResizableListTableCell columnId="name" className="font-medium">{recipient.yunxiaoDisplayName}</ResizableListTableCell>
+                            <ResizableListTableCell columnId="yunxiaoId" className="font-mono text-xs">{recipient.yunxiaoUserIdentifier ?? '-'}</ResizableListTableCell>
+                            <ResizableListTableCell columnId="role">{recipient.roles.join('、')}</ResizableListTableCell>
+                            <ResizableListTableCell columnId="project" className="font-mono text-xs">{recipient.projectId ?? '-'}</ResizableListTableCell>
+                            <ResizableListTableCell columnId="reason" className="text-muted-foreground">{recipient.reason ?? recipient.status}</ResizableListTableCell>
+                            <ResizableListTableCell columnId="lastSeen" className="text-muted-foreground">
                               {new Date(recipient.lastSeenAt).toLocaleString('zh-CN')}
-                            </td>
+                            </ResizableListTableCell>
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </ResizableListTable>
                   </div>
                 )}
                 {unmatchedPage.error ? <p role="alert">{unmatchedPage.error}</p> : null}

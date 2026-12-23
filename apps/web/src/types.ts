@@ -726,7 +726,7 @@ export interface Bug {
   displayCode?: string | null;
   kind?: 'BUG';
   status: string;
-  severity: string;
+  severity?: string | null;
   priority: string;
   title: string;
   description: string;
