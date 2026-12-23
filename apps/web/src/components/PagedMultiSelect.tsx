@@ -28,12 +28,23 @@ export function PagedMultiSelect({ values, onValuesChange, loadPage, label, plac
   const rootRef = useRef<HTMLDivElement>(null);
   const loadRef = useRef(loadPage);
   loadRef.current = loadPage;
+  const valuesKey = values.join(',');
 
   useEffect(() => { setItems([]); setPage(1); setQuery(''); setSelectedOptions([]); setOpen(false); }, [scopeKey]);
   useEffect(() => {
     const known = items.filter(item => values.includes(item.id));
     setSelectedOptions(current => [...current.filter(item => values.includes(item.id)), ...known.filter(item => !current.some(old => old.id === item.id))]);
-  }, [items, values]);
+  }, [items, valuesKey]);
+  useEffect(() => {
+    if (!values.length) return;
+    let cancelled = false;
+    void loadRef.current({ page: 1, pageSize: 100, q: undefined }).then(result => {
+      if (cancelled) return;
+      const known = result.items.filter(item => values.includes(item.id));
+      setSelectedOptions(current => [...current.filter(item => values.includes(item.id)), ...known.filter(item => !current.some(old => old.id === item.id))]);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [scopeKey, valuesKey]);
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
