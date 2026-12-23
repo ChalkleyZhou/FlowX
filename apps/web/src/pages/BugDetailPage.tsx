@@ -31,6 +31,7 @@ import { Textarea } from '../components/ui/textarea';
 import { PagedSelect } from '../components/PagedSelect';
 import { OrganizationMemberMultiSelect } from '../components/OrganizationMemberMultiSelect';
 import { useConfirm } from '../components/ConfirmDialog';
+import { useStoredListFilters } from '../utils/list-filter-storage';
 import {
   Dialog,
   DialogContent,
@@ -78,6 +79,11 @@ export function BugDetailPage() {
   const [commentDraft, setCommentDraft] = useState('');
   const [commentSubmitting, setCommentSubmitting] = useState(false);
   const [attachmentUploading, setAttachmentUploading] = useState(false);
+  const [navigation, setNavigation] = useState<{
+    previous: { bug: Bug; page: number } | null;
+    next: { bug: Bug; page: number } | null;
+    loading: boolean;
+  }>({ previous: null, next: null, loading: false });
   const [labels, setLabels] = useState<ProjectLabelSummary[]>([]);
   const [draft, setDraft] = useState({
     title: '',
@@ -96,6 +102,8 @@ export function BugDetailPage() {
   });
   const toast = useToast();
   const confirm = useConfirm();
+  const [storedBugFilters] = useStoredListFilters('bugs');
+  const storedBugFilterKey = JSON.stringify(storedBugFilters);
 
   const repositories = useListPage(query => api.getWorkspaceRepositories(bug!.workspace!.id,query), {workspaceId:bug?.workspace?.id}, {enabled:fixModalOpen && Boolean(bug?.workspace?.id),pageKey:'fixRepositoriesPage'});
   const availableRepositories = repositories.items;
@@ -376,6 +384,79 @@ export function BugDetailPage() {
     ? state.returnTo
     : bugListHref;
 
+  useEffect(() => {
+    if (!bugId || typeof api.getBugs !== 'function') return;
+    const context = new URL(returnTo, window.location.origin);
+    const storedFilters = JSON.parse(storedBugFilterKey) as Record<string, string>;
+    const value = (key: string) => context.searchParams.get(key) || storedFilters[key] || undefined;
+    const projectId = context.searchParams.get('projectId') || bug?.projectId || bug?.project?.id || scope?.projectId || undefined;
+    const pageValue = Number(context.searchParams.get('page') ?? 1);
+    const page = Number.isSafeInteger(pageValue) && pageValue > 0 ? pageValue : 1;
+    const labelIds = context.searchParams.get('labelIds')?.split(',').map(item => item.trim()).filter(Boolean);
+    const filters = {
+      projectId,
+      workspaceId: value('workspaceId'),
+      status: value('status'),
+      severity: value('severity'),
+      priority: value('priority'),
+      q: value('keyword') || value('q'),
+      labelIds: labelIds?.length ? labelIds : undefined,
+    };
+    let cancelled = false;
+    setNavigation(current => ({ ...current, loading: true }));
+
+    async function loadNavigation() {
+      try {
+        let result = await api.getBugs({ ...filters, page, pageSize: 20 });
+        let items = result.items;
+        let currentPage = result.page;
+        let currentIndex = items.findIndex(item => item.id === bugId);
+        if (currentIndex < 0) {
+          result = await api.getBugs({ ...filters, page: 1, pageSize: 100 });
+          items = result.items;
+          currentPage = result.page;
+          currentIndex = items.findIndex(item => item.id === bugId);
+        }
+        if (currentIndex < 0) {
+          if (!cancelled) setNavigation({ previous: null, next: null, loading: false });
+          return;
+        }
+
+        const previousPage = currentIndex === 0 && currentPage > 1
+          ? api.getBugs({ ...filters, page: currentPage - 1, pageSize: 20 })
+          : Promise.resolve(null);
+        const nextPage = currentIndex === items.length - 1 && currentPage < result.totalPages
+          ? api.getBugs({ ...filters, page: currentPage + 1, pageSize: 20 })
+          : Promise.resolve(null);
+        const [previousResult, nextResult] = await Promise.all([previousPage, nextPage]);
+        const previousItem = currentIndex > 0 ? items[currentIndex - 1] : previousResult?.items.at(-1);
+        const nextItem = currentIndex < items.length - 1 ? items[currentIndex + 1] : nextResult?.items[0];
+        if (!cancelled) {
+          setNavigation({
+            previous: previousItem ? { bug: previousItem, page: previousResult?.page ?? currentPage } : null,
+            next: nextItem ? { bug: nextItem, page: nextResult?.page ?? currentPage } : null,
+            loading: false,
+          });
+        }
+      } catch {
+        if (!cancelled) setNavigation({ previous: null, next: null, loading: false });
+      }
+    }
+
+    void loadNavigation();
+    return () => { cancelled = true; };
+  }, [bugId, returnTo, scope?.projectId, bug?.projectId, bug?.project?.id, storedBugFilterKey]);
+
+  function navigateToNeighbor(target: { bug: Bug; page: number } | null) {
+    if (!target) return;
+    const nextReturnUrl = new URL(returnTo, window.location.origin);
+    if (target.page > 1) nextReturnUrl.searchParams.set('page', String(target.page));
+    else nextReturnUrl.searchParams.delete('page');
+    navigate(`/bugs/${target.bug.id}`, {
+      state: { returnTo: `${nextReturnUrl.pathname}${nextReturnUrl.search}${nextReturnUrl.hash}` },
+    });
+  }
+
   if (!bugId) {
     return <Navigate to={bugListHref} replace />;
   }
@@ -396,6 +477,24 @@ export function BugDetailPage() {
           ]}
           actions={
             <>
+              <UiButton
+                type="button"
+                variant="outline"
+                disabled={navigation.loading || !navigation.previous}
+                onClick={() => navigateToNeighbor(navigation.previous)}
+                aria-label="查看上一条缺陷"
+              >
+                上一条
+              </UiButton>
+              <UiButton
+                type="button"
+                variant="outline"
+                disabled={navigation.loading || !navigation.next}
+                onClick={() => navigateToNeighbor(navigation.next)}
+                aria-label="查看下一条缺陷"
+              >
+                下一条
+              </UiButton>
               <Select value={bug?.status ?? 'OPEN'} onValueChange={(value) => void changeStatus(value)}>
                 <SelectTrigger className="w-[128px]" aria-label="修改缺陷状态"><SelectValue /></SelectTrigger>
                 <SelectContent>
