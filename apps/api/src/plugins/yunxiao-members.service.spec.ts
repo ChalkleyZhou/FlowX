@@ -163,7 +163,7 @@ describe('YunxiaoMembersService', () => {
       expect.objectContaining({
         identifier: 'bug-open',
         subject: '开放缺陷',
-        document: '<p>复现步骤</p>',
+        document: '复现步骤',
         sourceUrl: 'https://devops.aliyun.com/projex/project/space-1/bug#openWorkitemIdentifier=bug-open',
       }),
     ]);
@@ -239,6 +239,12 @@ describe('YunxiaoMembersService', () => {
     fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ workitems: [{ identifier: 'bug-reproducing', categoryIdentifier: 'Bug', status: '复现中', subject: '复现中缺陷' }] }) });
     await expect(createService({ YUNXIAO_PERSONAL_ACCESS_TOKEN: 'token' }).listProjectBugs('org-1', 'space-1'))
       .resolves.toEqual([expect.objectContaining({ identifier: 'bug-reproducing', flowxStatus: 'REPRODUCING' })]);
+  });
+
+  it('从 htmlValue 读取云效富文本并转换为纯文本', async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ workitems: [{ identifier: 'bug-html', categoryIdentifier: 'Bug', status: '待确认', subject: 'HTML缺陷', description: { htmlValue: '<article><p>实际结果</p><ol><li>列表项</li></ol></article>' } }] }) });
+    await expect(createService({ YUNXIAO_PERSONAL_ACCESS_TOKEN: 'token' }).listProjectBugs('org-1', 'space-1'))
+      .resolves.toEqual([expect.objectContaining({ identifier: 'bug-html', document: '实际结果\n• 列表项' })]);
   });
 
   it('云效工作项接口返回门户 HTML 时给出明确配置错误', async () => {

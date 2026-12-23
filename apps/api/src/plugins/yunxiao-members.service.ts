@@ -450,7 +450,7 @@ export class YunxiaoMembersService {
             // Keep the original rich text when it is not JSON.
           }
         }
-        return text;
+        return /<\/?[a-z][^>]*>/i.test(text) ? this.richTextToPlainText(text) : text;
       }
       if (Array.isArray(value)) {
         const text = value.map((item) => this.pickText(item)).filter(Boolean).join('\n').trim();
@@ -458,11 +458,28 @@ export class YunxiaoMembersService {
       }
       const record = this.asRecord(value);
       if (record) {
-        const text = this.pickText(record.content, record.html, record.text, record.value, record.description, record.body, record.children, record.blocks);
+        const text = this.pickText(record.htmlValue, record.content, record.html, record.text, record.value, record.description, record.body, record.children, record.blocks);
         if (text) return text;
       }
     }
     return null;
+  }
+
+  private richTextToPlainText(value: string) {
+    return value
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<li[^>]*>/gi, '• ')
+      .replace(/<\/(p|div|li|article|h[1-6]|tr)>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;/gi, "'")
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
   }
 
   private mapFlowxStatus(value: string) {
