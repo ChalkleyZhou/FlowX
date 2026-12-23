@@ -395,7 +395,6 @@ export function BugDetailPage() {
     const labelIds = context.searchParams.get('labelIds')?.split(',').map(item => item.trim()).filter(Boolean);
     const filters = {
       projectId,
-      workspaceId: value('workspaceId'),
       status: value('status'),
       severity: value('severity'),
       priority: value('priority'),

@@ -47,7 +47,7 @@ export function OrganizationMemberMultiSelect({
 
   return (
     <div ref={rootRef} className="relative">
-      <button type="button" className="flex min-h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 text-left text-sm" aria-label="参与人" aria-expanded={open} aria-haspopup="listbox" disabled={disabled} onClick={() => setOpen(current => !current)}>
+      <button type="button" className="flex min-h-10 w-full items-center justify-between rounded-md border border-input bg-card px-3 text-left text-sm" aria-label="参与人" aria-expanded={open} aria-haspopup="listbox" disabled={disabled} onClick={() => setOpen(current => !current)}>
         <span className={value.length ? 'text-foreground' : 'text-muted-foreground'}>{value.length ? `已选 ${value.length} 人` : '选择参与人'}</span>
         <span className="text-xs text-muted-foreground">{open ? '收起' : '展开'}</span>
       </button>

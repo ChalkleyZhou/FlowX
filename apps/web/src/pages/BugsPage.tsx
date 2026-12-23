@@ -40,7 +40,7 @@ import {
   SelectValue,
 } from '../components/ui/select';
 import { ImageAttachmentPicker } from '../components/ImageAttachmentPicker';
-import type { Bug, Project, Workspace } from '../types';
+import type { Bug, Project, ProjectVersionSummary } from '../types';
 import {
   type PendingImageAttachment,
   releaseImageAttachmentPreviews,
@@ -80,26 +80,39 @@ export function BugsPage() {
   });
   const labelFilter = useProjectLabelFilter(scopedProjectId);
   const [filters, , replaceFilters] = useStoredListFilters('bugs');
-  const selectedWorkspaceId = filters.workspaceId;
+  const selectedVersionId = filters.versionId;
+  const selectedOwnerId = filters.ownerId;
   const selectedStatus = filters.status;
   const selectedSeverity = filters.severity;
   const selectedPriority = filters.priority;
   const keyword = filters.keyword ?? '';
   const queryDraft = useDraftQuery({
     keyword,
-    workspaceId: selectedWorkspaceId ?? '',
+    versionId: selectedVersionId ?? '',
+    ownerId: selectedOwnerId ?? '',
     status: selectedStatus ?? '',
     severity: selectedSeverity ?? '',
     priority: selectedPriority ?? '',
   });
+  const [filterVersion, setFilterVersion] = useState<ProjectVersionSummary | null>(null);
   const toast = useToast();
 
-  const list = useListPage(api.getBugs, { projectId: scopedProjectId || undefined, workspaceId: selectedWorkspaceId, status: selectedStatus, priority: selectedPriority, labelIds: labelFilter.labelIds.length ? labelFilter.labelIds : undefined, q: keyword || undefined, severity: selectedSeverity }, { enabled: Boolean(scopedProjectId) });
+  const list = useListPage(api.getBugs, { projectId: scopedProjectId || undefined, versionId: selectedVersionId, ownerId: selectedOwnerId, status: selectedStatus, priority: selectedPriority, labelIds: labelFilter.labelIds.length ? labelFilter.labelIds : undefined, q: keyword || undefined, severity: selectedSeverity }, { enabled: Boolean(scopedProjectId) });
+  useEffect(() => {
+    let cancelled = false;
+    setFilterVersion(null);
+    if (typeof api.getProjectVersion === 'function' && scopedProjectId && selectedVersionId) {
+      void api.getProjectVersion(scopedProjectId, selectedVersionId).then(version => { if (!cancelled) setFilterVersion(version); }).catch(() => {});
+    }
+    return () => { cancelled = true; };
+  }, [scopedProjectId, selectedVersionId]);
   function applyFilters() {
     setSearchParams(current => { const next = new URLSearchParams(current); labelFilter.write(next); return next; });
     replaceFilters({
       keyword: queryDraft.draft.keyword.trim() || undefined,
-      workspaceId: queryDraft.draft.workspaceId || undefined,
+      workspaceId: undefined,
+      versionId: queryDraft.draft.versionId || undefined,
+      ownerId: queryDraft.draft.ownerId || undefined,
       status: queryDraft.draft.status || undefined,
       severity: queryDraft.draft.severity || undefined,
       priority: queryDraft.draft.priority || undefined,
@@ -108,10 +121,10 @@ export function BugsPage() {
   function clearFilters() {
     labelFilter.clear();
     setSearchParams(current => { const next = new URLSearchParams(current); next.delete('labelIds'); next.delete('page'); return next; });
-    queryDraft.replace({ keyword: '', workspaceId: '', status: '', severity: '', priority: '' });
-    replaceFilters({ keyword: undefined, workspaceId: undefined, status: undefined, severity: undefined, priority: undefined });
+    queryDraft.replace({ keyword: '', versionId: '', ownerId: '', status: '', severity: '', priority: '' });
+    replaceFilters({ keyword: undefined, workspaceId: undefined, versionId: undefined, ownerId: undefined, status: undefined, severity: undefined, priority: undefined });
   }
-  const showClear = Boolean(labelFilter.draft.length || labelFilter.labelIds.length || keyword || selectedWorkspaceId || selectedStatus || selectedSeverity || selectedPriority || Object.values(queryDraft.draft).some(Boolean));
+  const showClear = Boolean(labelFilter.draft.length || labelFilter.labelIds.length || keyword || selectedVersionId || selectedOwnerId || selectedStatus || selectedSeverity || selectedPriority || Object.values(queryDraft.draft).some(Boolean));
   const { items: pagedBugs, loading, refresh } = list;
   const bugSummary = { ...{total: 0, visible: 0, openCount: 0, criticalCount: 0}, ...list.summary };
 
@@ -409,8 +422,33 @@ export function BugsPage() {
             filters={(
               <>
                 <div className="min-w-48"><ProjectLabelSelect projectId={scopedProjectId} value={labelFilter.draft} onChange={labelFilter.setDraft} label="按标签筛选" />{labelFilter.error ? <p role="alert" className="text-xs text-destructive">{labelFilter.error}</p> : null}</div>
-                <PagedSelect value={queryDraft.draft.workspaceId} label="按工作区筛选" placeholder="全部工作区" allowClear emptyLabel="全部工作区" className="w-[180px]" loadPage={api.getWorkspaces}
-                  onValueChange={value => queryDraft.patch({ workspaceId: value })} />
+                <PagedSelect
+                  value={queryDraft.draft.versionId}
+                  selectedLabel={filterVersion?.id === queryDraft.draft.versionId ? filterVersion.name : queryDraft.draft.versionId ? '已选择版本' : undefined}
+                  label="按发布版本筛选"
+                  placeholder="全部版本"
+                  allowClear
+                  emptyLabel="全部版本"
+                  className="w-[180px]"
+                  disabled={!scopedProjectId}
+                  scopeKey={scopedProjectId ?? ''}
+                  loadPage={query => api.listProjectVersions(scopedProjectId!, query)}
+                  onValueChange={value => queryDraft.patch({ versionId: value })}
+                />
+                <PagedSelect
+                  value={queryDraft.draft.ownerId}
+                  label="按负责人筛选"
+                  placeholder="全部负责人"
+                  allowClear
+                  emptyLabel="全部负责人"
+                  className="w-[180px]"
+                  selectedLabel={queryDraft.draft.ownerId ? '已选择负责人' : undefined}
+                  loadPage={async query => {
+                    const result = await api.getOrganizationMembers({ ...query, status: 'ACTIVE' });
+                    return { ...result, items: result.items.map(member => ({ id: member.id, name: member.displayName || member.account || member.id })) };
+                  }}
+                  onValueChange={value => queryDraft.patch({ ownerId: value })}
+                />
                 <Select
                   value={queryDraft.draft.status || '__all__'}
                   onValueChange={(value) => queryDraft.patch({ status: value === '__all__' ? '' : value })}
