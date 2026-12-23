@@ -6,6 +6,7 @@ import { submitQueryOnEnter, useDraftQuery } from '../hooks/use-draft-query';
 import { useListPage } from '../hooks/use-list-page';
 import { ListPagination } from '../components/ListPagination';
 import { PagedSelect } from '../components/PagedSelect';
+import { PagedMultiSelect } from '../components/PagedMultiSelect';
 import { MultiSelectFilter } from '../components/MultiSelectFilter';
 import { IssueListTable } from '../components/IssueListTable';
 import { useEffect, useState } from 'react';
@@ -32,24 +33,23 @@ export function IssuesPage() {
   const labelFilter = useProjectLabelFilter(scopedProjectId);
   const [filters, , replaceFilters] = useStoredListFilters('issues');
   const selectedVersionId = filters.versionId;
-  const selectedOwnerId = filters.ownerId;
+  const selectedOwnerId = splitFilterValues(filters.ownerId);
   const selectedStatus = splitFilterValues(filters.status);
   const selectedPriority = splitFilterValues(filters.priority);
   const keyword = filters.keyword ?? '';
   const queryDraft = useDraftQuery({
     keyword,
     versionId: selectedVersionId ?? '',
-    ownerId: selectedOwnerId ?? '',
+    ownerId: selectedOwnerId,
     status: selectedStatus,
     priority: selectedPriority,
   });
   const [filterVersion, setFilterVersion] = useState<ProjectVersionSummary | null>(null);
-  const [filterOwnerLabel, setFilterOwnerLabel] = useState<string | null>(null);
   const toast = useToast();
 
   const sortBy = searchParams.get('sortBy') ?? 'createdAt';
   const sortOrder = searchParams.get('sortOrder') === 'asc' ? 'asc' : 'desc';
-  const list = useListPage(api.getIssues, { projectId: scopedProjectId || undefined, versionId: selectedVersionId, ownerId: selectedOwnerId, status: toListQueryValues(selectedStatus), priority: toListQueryValues(selectedPriority), labelIds: labelFilter.labelIds.length ? labelFilter.labelIds : undefined, q: keyword || undefined, sortBy, sortOrder });
+  const list = useListPage(api.getIssues, { projectId: scopedProjectId || undefined, versionId: selectedVersionId, ownerId: toListQueryValues(selectedOwnerId), status: toListQueryValues(selectedStatus), priority: toListQueryValues(selectedPriority), labelIds: labelFilter.labelIds.length ? labelFilter.labelIds : undefined, q: keyword || undefined, sortBy, sortOrder });
   useEffect(() => {
     let cancelled = false;
     setFilterVersion(null);
@@ -58,23 +58,13 @@ export function IssuesPage() {
     }
     return () => { cancelled = true; };
   }, [scopedProjectId, selectedVersionId]);
-  useEffect(() => {
-    let cancelled = false;
-    setFilterOwnerLabel(null);
-    if (typeof api.getOrganizationMembers !== 'function' || !selectedOwnerId) return () => { cancelled = true; };
-    void api.getOrganizationMembers({ page: 1, pageSize: 100, status: 'ACTIVE' }).then(result => {
-      const owner = result.items.find(member => member.id === selectedOwnerId);
-      if (!cancelled && owner) setFilterOwnerLabel(owner.displayName || owner.account || owner.id);
-    }).catch(() => {});
-    return () => { cancelled = true; };
-  }, [selectedOwnerId]);
   function applyFilters() {
     setSearchParams(current => { const next = new URLSearchParams(current); labelFilter.write(next); return next; });
     replaceFilters({
       keyword: queryDraft.draft.keyword.trim() || undefined,
       workspaceId: undefined,
       versionId: queryDraft.draft.versionId || undefined,
-      ownerId: queryDraft.draft.ownerId || undefined,
+      ownerId: queryDraft.draft.ownerId.length ? queryDraft.draft.ownerId.join(',') : undefined,
       status: queryDraft.draft.status.length ? queryDraft.draft.status.join(',') : undefined,
       priority: queryDraft.draft.priority.length ? queryDraft.draft.priority.join(',') : undefined,
     });
@@ -82,7 +72,7 @@ export function IssuesPage() {
   function clearFilters() {
     labelFilter.clear();
     setSearchParams(current => { const next = new URLSearchParams(current); next.delete('labelIds'); next.delete('page'); return next; });
-    queryDraft.replace({ keyword: '', versionId: '', ownerId: '', status: [], priority: [] });
+    queryDraft.replace({ keyword: '', versionId: '', ownerId: [], status: [], priority: [] });
     replaceFilters({ keyword: undefined, workspaceId: undefined, versionId: undefined, ownerId: undefined, status: undefined, priority: undefined });
   }
   function toggleSort(field: string) {
@@ -129,11 +119,11 @@ export function IssuesPage() {
                     <div className="min-w-48"><ProjectLabelSelect projectId={scopedProjectId} value={labelFilter.draft} onChange={labelFilter.setDraft} label="按标签筛选" />{labelFilter.error ? <p role="alert" className="text-xs text-destructive">{labelFilter.error}</p> : null}</div>
                     <PagedSelect value={queryDraft.draft.versionId} selectedLabel={filterVersion?.id === queryDraft.draft.versionId ? filterVersion.name : queryDraft.draft.versionId ? '已选择版本' : undefined} label="按发布版本筛选" placeholder="全部版本" allowClear emptyLabel="全部版本" className="w-[180px]" disabled={!scopedProjectId} scopeKey={scopedProjectId ?? ''}
                       loadPage={query => api.listProjectVersions(scopedProjectId!, query)} onValueChange={value => queryDraft.patch({ versionId: value })} />
-                    <PagedSelect value={queryDraft.draft.ownerId} label="按负责人筛选" placeholder="全部负责人" allowClear emptyLabel="全部负责人" className="w-[180px]" selectedLabel={filterOwnerLabel ?? undefined}
-                      loadPage={async query => { const result = await api.getOrganizationMembers({ ...query, status: 'ACTIVE' }); return { ...result, items: result.items.map(member => ({ id: member.id, name: member.displayName || member.account || member.id })) }; }} onValueChange={value => queryDraft.patch({ ownerId: value })} />
+                    <PagedMultiSelect values={queryDraft.draft.ownerId} label="按负责人筛选" placeholder="全部负责人" className="w-[220px]" scopeKey={scopedProjectId ?? ''}
+                      loadPage={async query => { const result = await api.getOrganizationMembers({ ...query, status: 'ACTIVE' }); return { ...result, items: result.items.map(member => ({ id: member.id, name: member.displayName || member.account || member.id })) }; }} onValuesChange={ownerId => queryDraft.patch({ ownerId })} />
                     <MultiSelectFilter label="按状态筛选" value={queryDraft.draft.status} options={['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED', 'WONT_FIX'].map(value => ({ value, label: formatIssueStatus(value) }))} onChange={status => queryDraft.patch({ status })} />
                     <MultiSelectFilter label="按优先级筛选" value={queryDraft.draft.priority} options={['LOW', 'MEDIUM', 'HIGH', 'URGENT'].map(value => ({ value, label: formatPriority(value) }))} onChange={priority => queryDraft.patch({ priority })} />
-                    <ListQueryActions onQuery={applyFilters} onClear={clearFilters} showClear={Boolean(labelFilter.draft.length || labelFilter.labelIds.length || keyword || selectedVersionId || selectedOwnerId || selectedStatus.length || selectedPriority.length || queryDraft.draft.keyword || queryDraft.draft.versionId || queryDraft.draft.ownerId || queryDraft.draft.status.length || queryDraft.draft.priority.length)} />
+                    <ListQueryActions onQuery={applyFilters} onClear={clearFilters} showClear={Boolean(labelFilter.draft.length || labelFilter.labelIds.length || keyword || selectedVersionId || selectedOwnerId.length || selectedStatus.length || selectedPriority.length || queryDraft.draft.keyword || queryDraft.draft.versionId || queryDraft.draft.ownerId.length || queryDraft.draft.status.length || queryDraft.draft.priority.length)} />
                   </>
                 )}
               />

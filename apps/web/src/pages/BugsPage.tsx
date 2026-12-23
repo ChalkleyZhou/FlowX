@@ -6,6 +6,7 @@ import { submitQueryOnEnter, useDraftQuery } from '../hooks/use-draft-query';
 import { useListPage } from '../hooks/use-list-page';
 import { ListPagination } from '../components/ListPagination';
 import { PagedSelect } from '../components/PagedSelect';
+import { PagedMultiSelect } from '../components/PagedMultiSelect';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
@@ -82,7 +83,7 @@ export function BugsPage() {
   const labelFilter = useProjectLabelFilter(scopedProjectId);
   const [filters, , replaceFilters] = useStoredListFilters('bugs');
   const selectedVersionId = filters.versionId;
-  const selectedOwnerId = filters.ownerId;
+  const selectedOwnerId = splitFilterValues(filters.ownerId);
   const selectedStatus = splitFilterValues(filters.status);
   const selectedSeverity = splitFilterValues(filters.severity);
   const selectedPriority = splitFilterValues(filters.priority);
@@ -90,18 +91,17 @@ export function BugsPage() {
   const queryDraft = useDraftQuery({
     keyword,
     versionId: selectedVersionId ?? '',
-    ownerId: selectedOwnerId ?? '',
+    ownerId: selectedOwnerId,
     status: selectedStatus,
     severity: selectedSeverity,
     priority: selectedPriority,
   });
   const [filterVersion, setFilterVersion] = useState<ProjectVersionSummary | null>(null);
-  const [filterOwnerLabel, setFilterOwnerLabel] = useState<string | null>(null);
   const toast = useToast();
 
   const sortBy = searchParams.get('sortBy') ?? 'createdAt';
   const sortOrder = searchParams.get('sortOrder') === 'asc' ? 'asc' : 'desc';
-  const list = useListPage(api.getBugs, { projectId: scopedProjectId || undefined, versionId: selectedVersionId, ownerId: selectedOwnerId, status: toListQueryValues(selectedStatus), priority: toListQueryValues(selectedPriority), labelIds: labelFilter.labelIds.length ? labelFilter.labelIds : undefined, q: keyword || undefined, severity: toListQueryValues(selectedSeverity), sortBy, sortOrder }, { enabled: Boolean(scopedProjectId) });
+  const list = useListPage(api.getBugs, { projectId: scopedProjectId || undefined, versionId: selectedVersionId, ownerId: toListQueryValues(selectedOwnerId), status: toListQueryValues(selectedStatus), priority: toListQueryValues(selectedPriority), labelIds: labelFilter.labelIds.length ? labelFilter.labelIds : undefined, q: keyword || undefined, severity: toListQueryValues(selectedSeverity), sortBy, sortOrder }, { enabled: Boolean(scopedProjectId) });
   useEffect(() => {
     let cancelled = false;
     setFilterVersion(null);
@@ -110,23 +110,13 @@ export function BugsPage() {
     }
     return () => { cancelled = true; };
   }, [scopedProjectId, selectedVersionId]);
-  useEffect(() => {
-    let cancelled = false;
-    setFilterOwnerLabel(null);
-    if (typeof api.getOrganizationMembers !== 'function' || !selectedOwnerId) return () => { cancelled = true; };
-    void api.getOrganizationMembers({ page: 1, pageSize: 100, status: 'ACTIVE' }).then(result => {
-      const owner = result.items.find(member => member.id === selectedOwnerId);
-      if (!cancelled && owner) setFilterOwnerLabel(owner.displayName || owner.account || owner.id);
-    }).catch(() => {});
-    return () => { cancelled = true; };
-  }, [selectedOwnerId]);
   function applyFilters() {
     setSearchParams(current => { const next = new URLSearchParams(current); labelFilter.write(next); return next; });
     replaceFilters({
       keyword: queryDraft.draft.keyword.trim() || undefined,
       workspaceId: undefined,
       versionId: queryDraft.draft.versionId || undefined,
-      ownerId: queryDraft.draft.ownerId || undefined,
+      ownerId: queryDraft.draft.ownerId.length ? queryDraft.draft.ownerId.join(',') : undefined,
       status: queryDraft.draft.status.length ? queryDraft.draft.status.join(',') : undefined,
       severity: queryDraft.draft.severity.length ? queryDraft.draft.severity.join(',') : undefined,
       priority: queryDraft.draft.priority.length ? queryDraft.draft.priority.join(',') : undefined,
@@ -135,10 +125,10 @@ export function BugsPage() {
   function clearFilters() {
     labelFilter.clear();
     setSearchParams(current => { const next = new URLSearchParams(current); next.delete('labelIds'); next.delete('page'); return next; });
-    queryDraft.replace({ keyword: '', versionId: '', ownerId: '', status: [], severity: [], priority: [] });
+    queryDraft.replace({ keyword: '', versionId: '', ownerId: [], status: [], severity: [], priority: [] });
     replaceFilters({ keyword: undefined, workspaceId: undefined, versionId: undefined, ownerId: undefined, status: undefined, severity: undefined, priority: undefined });
   }
-  const showClear = Boolean(labelFilter.draft.length || labelFilter.labelIds.length || keyword || selectedVersionId || selectedOwnerId || selectedStatus.length || selectedSeverity.length || selectedPriority.length || Object.values(queryDraft.draft).some(value => Array.isArray(value) ? value.length > 0 : Boolean(value)));
+  const showClear = Boolean(labelFilter.draft.length || labelFilter.labelIds.length || keyword || selectedVersionId || selectedOwnerId.length || selectedStatus.length || selectedSeverity.length || selectedPriority.length || Object.values(queryDraft.draft).some(value => Array.isArray(value) ? value.length > 0 : Boolean(value)));
   function toggleSort(field: string) {
     setSearchParams(current => { const next = new URLSearchParams(current); const same = next.get('sortBy') === field; next.set('sortBy', field); next.set('sortOrder', same && next.get('sortOrder') !== 'asc' ? 'asc' : same ? 'desc' : 'asc'); next.delete('page'); return next; }, { replace: true });
   }
@@ -449,19 +439,17 @@ export function BugsPage() {
                   loadPage={query => api.listProjectVersions(scopedProjectId!, query)}
                   onValueChange={value => queryDraft.patch({ versionId: value })}
                 />
-                <PagedSelect
-                  value={queryDraft.draft.ownerId}
+                <PagedMultiSelect
+                  values={queryDraft.draft.ownerId}
                   label="按负责人筛选"
                   placeholder="全部负责人"
-                  allowClear
-                  emptyLabel="全部负责人"
-                  className="w-[180px]"
-                  selectedLabel={filterOwnerLabel ?? undefined}
+                  className="w-[220px]"
+                  scopeKey={scopedProjectId ?? ''}
                   loadPage={async query => {
                     const result = await api.getOrganizationMembers({ ...query, status: 'ACTIVE' });
                     return { ...result, items: result.items.map(member => ({ id: member.id, name: member.displayName || member.account || member.id })) };
                   }}
-                  onValueChange={value => queryDraft.patch({ ownerId: value })}
+                  onValuesChange={ownerId => queryDraft.patch({ ownerId })}
                 />
                 <MultiSelectFilter label="按状态筛选" value={queryDraft.draft.status} options={['OPEN', 'CONFIRMED', 'REPRODUCING', 'FIXING', 'FIXED', 'VERIFIED', 'CLOSED', 'WONT_FIX'].map(value => ({ value, label: formatBugStatus(value) }))} onChange={status => queryDraft.patch({ status })} />
                 <MultiSelectFilter label="按严重级别筛选" value={queryDraft.draft.severity} options={['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].map(value => ({ value, label: formatSeverity(value) }))} onChange={severity => queryDraft.patch({ severity })} />
