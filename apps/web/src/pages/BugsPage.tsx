@@ -95,6 +95,7 @@ export function BugsPage() {
     priority: selectedPriority ?? '',
   });
   const [filterVersion, setFilterVersion] = useState<ProjectVersionSummary | null>(null);
+  const [filterOwnerLabel, setFilterOwnerLabel] = useState<string | null>(null);
   const toast = useToast();
 
   const list = useListPage(api.getBugs, { projectId: scopedProjectId || undefined, versionId: selectedVersionId, ownerId: selectedOwnerId, status: selectedStatus, priority: selectedPriority, labelIds: labelFilter.labelIds.length ? labelFilter.labelIds : undefined, q: keyword || undefined, severity: selectedSeverity }, { enabled: Boolean(scopedProjectId) });
@@ -106,6 +107,16 @@ export function BugsPage() {
     }
     return () => { cancelled = true; };
   }, [scopedProjectId, selectedVersionId]);
+  useEffect(() => {
+    let cancelled = false;
+    setFilterOwnerLabel(null);
+    if (typeof api.getOrganizationMembers !== 'function' || !selectedOwnerId) return () => { cancelled = true; };
+    void api.getOrganizationMembers({ page: 1, pageSize: 100, status: 'ACTIVE' }).then(result => {
+      const owner = result.items.find(member => member.id === selectedOwnerId);
+      if (!cancelled && owner) setFilterOwnerLabel(owner.displayName || owner.account || owner.id);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [selectedOwnerId]);
   function applyFilters() {
     setSearchParams(current => { const next = new URLSearchParams(current); labelFilter.write(next); return next; });
     replaceFilters({
@@ -442,7 +453,7 @@ export function BugsPage() {
                   allowClear
                   emptyLabel="全部负责人"
                   className="w-[180px]"
-                  selectedLabel={queryDraft.draft.ownerId ? '已选择负责人' : undefined}
+                  selectedLabel={filterOwnerLabel ?? undefined}
                   loadPage={async query => {
                     const result = await api.getOrganizationMembers({ ...query, status: 'ACTIVE' });
                     return { ...result, items: result.items.map(member => ({ id: member.id, name: member.displayName || member.account || member.id })) };
