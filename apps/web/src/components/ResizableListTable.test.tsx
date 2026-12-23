@@ -92,6 +92,7 @@ it('表头右侧始终显示可拖动手柄', async () => {
   await renderTable();
   const handle = container.querySelector('[aria-label="调整标题列宽"]') as HTMLSpanElement;
   expect(handle.querySelector('[data-resize-grip="true"]')).toBeTruthy();
+  expect(handle.closest('th')?.className).not.toContain('border-r');
 });
 
 it('列设置放在创建按钮左侧，并可隐藏可选列后缓存', async () => {

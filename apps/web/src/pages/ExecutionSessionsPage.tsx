@@ -11,6 +11,7 @@ import { PagedSelect } from '../components/PagedSelect';
 import { EmptyState } from '../components/EmptyState';
 import { ProjectRequiredState } from '../components/ProjectRequiredState';
 import { PageHeader } from '../components/PageHeader';
+import { ListToolbar } from '../components/ListToolbar';
 import { ListQueryActions } from '../components/ListQueryActions';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -154,18 +155,18 @@ export function ExecutionSessionsPage() {
   return <div className="space-y-5">
     <PageHeader eyebrow="Dashboard" title="研发看板" description="查看并行开发的整体情况，优先关注阻塞和异常。每 30 秒自动更新，具体开发操作在本地完成。" actions={<Button variant="outline" disabled={loading} onClick={() => setRevision((value) => value + 1)}><RefreshCw />刷新</Button>} />
     <DevelopmentOverview counts={counts} view={view} onChange={(value) => updateFilter('view', value)} />
-    <div className="space-y-3 rounded-md border border-border bg-card p-4">
-      <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
-        <PagedSelect className="w-full min-w-0 sm:w-40 sm:min-w-40" label="按执行人筛选" value={queryDraft.draft.claimedByUserId === 'all' ? '' : queryDraft.draft.claimedByUserId} onValueChange={value => queryDraft.patch({ claimedByUserId: value || 'all' })} placeholder="全部人员" allowClear emptyLabel="全部人员"
-          loadPage={async query => { const result = await api.getOrganizationMembers(query);return {...result,items:result.items.map(item => ({id:item.id,name:item.displayName}))};}} />
-        <Filter label="按工具筛选" value={queryDraft.draft.sourceTool} allLabel="全部工具" items={tools} onChange={(value) => queryDraft.patch({ sourceTool: value })} />
-        <Filter label="按运行状态筛选" value={queryDraft.draft.status} allLabel="全部状态" items={statuses} onChange={(value) => queryDraft.patch({ status: value })} />
-        <ListQueryActions onQuery={applyFilters} onClear={clearFilters} showClear />
-      </div>
-      <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); applyFilters(); }}>
-        <Input className="min-w-40 flex-1" aria-label="搜索需求名称" placeholder="搜索需求名称" value={queryDraft.draft.search} maxLength={200} onChange={(event) => queryDraft.patch({ search: event.target.value })} onKeyDown={(event) => submitQueryOnEnter(event, applyFilters)} />
-      </form>
-    </div>
+    <ListToolbar
+      search={<Input aria-label="搜索需求名称" placeholder="搜索需求名称" value={queryDraft.draft.search} maxLength={200} onChange={(event) => queryDraft.patch({ search: event.target.value })} onKeyDown={(event) => submitQueryOnEnter(event, applyFilters)} />}
+      filters={(
+        <>
+          <PagedSelect className="w-full" label="按执行人筛选" value={queryDraft.draft.claimedByUserId === 'all' ? '' : queryDraft.draft.claimedByUserId} onValueChange={value => queryDraft.patch({ claimedByUserId: value || 'all' })} placeholder="全部人员" allowClear emptyLabel="全部人员"
+            loadPage={async query => { const result = await api.getOrganizationMembers(query);return {...result,items:result.items.map(item => ({id:item.id,name:item.displayName}))};}} />
+          <Filter label="按工具筛选" value={queryDraft.draft.sourceTool} allLabel="全部工具" items={tools} onChange={(value) => queryDraft.patch({ sourceTool: value })} />
+          <Filter label="按运行状态筛选" value={queryDraft.draft.status} allLabel="全部状态" items={statuses} onChange={(value) => queryDraft.patch({ status: value })} />
+          <ListQueryActions onQuery={applyFilters} onClear={clearFilters} showClear />
+        </>
+      )}
+    />
     {!projectId ? <ProjectRequiredState /> : null}
     {projectId && error ? <div className="flex items-center justify-between gap-3 rounded-md border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger" role="alert"><span>{error}</span><Button variant="outline" size="sm" onClick={() => setRevision((value) => value + 1)}>重试</Button></div> : null}
     {projectId && loading ? <p role="status" className="text-sm text-muted-foreground">正在读取运行记录…</p> : null}

@@ -439,9 +439,9 @@ export function ResizableListTableHeader({
     <th
       {...props}
       className={cn(
-        'relative whitespace-nowrap border-r border-border/80 px-4 py-3 font-medium last:border-r-0',
+        'relative whitespace-nowrap px-4 py-3 font-medium',
         column.align === 'right' && 'text-right',
-        column.sticky && 'sticky right-0 z-20 border-l border-border bg-muted',
+        column.sticky && 'sticky right-0 z-20 bg-muted',
         className,
       )}
       style={{ width }}
