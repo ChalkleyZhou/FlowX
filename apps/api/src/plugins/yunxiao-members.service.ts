@@ -188,8 +188,9 @@ export class YunxiaoMembersService {
         && !status.includes('关闭')
         && !status.includes('归档');
     });
-    const openBugs = statusEligibleBugs.filter((bug) => createdAfterTimestamp === null
+    const dateEligibleBugs = statusEligibleBugs.filter((bug) => createdAfterTimestamp === null
       || (bug.gmtCreate !== null && bug.gmtCreate >= createdAfterTimestamp));
+    const openBugs = await this.enrichWorkItemDescriptions(organizationId, dateEligibleBugs);
     const result = {
       items: openBugs,
       fetchedCount: bugs.length,
@@ -197,8 +198,8 @@ export class YunxiaoMembersService {
       excludedByTimeCount: statusEligibleBugs.length - openBugs.length,
       excludedByStatusCount: bugs.length - statusEligibleBugs.length,
       missingCreatedAtCount: statusEligibleBugs.filter((bug) => bug.gmtCreate === null).length,
-      descriptionCount: bugs.filter((bug) => Boolean(bug.document?.trim())).length,
-      descriptionSampleLengths: bugs.slice(0, 10).map((bug) => bug.document?.length ?? 0),
+      descriptionCount: openBugs.filter((bug) => Boolean(bug.document?.trim())).length,
+      descriptionSampleLengths: openBugs.slice(0, 10).map((bug) => bug.document?.length ?? 0),
     } satisfies YunxiaoBugQueryResult;
     this.logger.log(JSON.stringify({
       event: 'YUNXIAO_PROJECT_BUGS_FILTERED',
@@ -212,6 +213,33 @@ export class YunxiaoMembersService {
       createdAfter: createdAfter ?? null,
     }));
     return result;
+  }
+
+  private async enrichWorkItemDescriptions(organizationId: string, bugs: YunxiaoBugWorkItem[]) {
+    const token = this.getPersonalAccessToken();
+    if (!token || !bugs.some((bug) => !bug.document?.trim())) return bugs;
+    const enriched = [...bugs];
+    for (let offset = 0; offset < enriched.length; offset += 5) {
+      const batch = enriched.slice(offset, offset + 5);
+      await Promise.all(batch.map(async (bug) => {
+        if (bug.document?.trim()) return;
+        try {
+          const url = new URL(`/oapi/v1/projex/organizations/${encodeURIComponent(organizationId)}/workitems/${encodeURIComponent(bug.identifier)}`, this.getApiEndpoint());
+          const response = await fetch(url, { headers: { accept: 'application/json', 'x-yunxiao-token': token } });
+          if (!response.ok) return;
+          const body = this.parseJsonPayload(await response.text());
+          const record = this.asRecord(body);
+          const data = this.asRecord(record?.data);
+          const detail = data ?? record;
+          const description = this.pickText(detail?.description, detail?.document, detail?.content, detail?.richText);
+          if (description) bug.document = description;
+        } catch {
+          // 详情接口失败时保留列表结果，不能阻塞整个导入。
+        }
+      }));
+    }
+    this.logger.log(JSON.stringify({ event: 'YUNXIAO_PROJECT_BUGS_DESCRIPTION_ENRICHED', organizationId, requestedCount: bugs.length, enrichedCount: enriched.filter((bug) => Boolean(bug.document?.trim())).length }));
+    return enriched;
   }
 
   private async listWorkitemsWithAccessKey(organizationId: string, projectId: string) {
