@@ -19,7 +19,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-it('搜索和筛选分成两行，筛选条占满宽度并允许换行', async () => {
+it('把搜索区和筛选区分层，并让筛选控件在可用宽度内灵活换行', async () => {
   await act(async () => {
     root.render(
       <ListToolbar
@@ -34,21 +34,21 @@ it('搜索和筛选分成两行，筛选条占满宽度并允许换行', async (
     );
   });
 
-  const toolbar = container.firstElementChild as HTMLElement;
-  const stack = toolbar.firstElementChild as HTMLElement;
-  const searchRow = stack.firstElementChild as HTMLElement;
-  const search = searchRow.firstElementChild as HTMLElement;
-  const filterBar = stack.lastElementChild as HTMLElement;
+  const toolbar = container.querySelector('[data-list-toolbar]') as HTMLElement;
+  const search = container.querySelector('[data-list-toolbar-search]') as HTMLElement;
+  const filterSection = container.querySelector('[data-list-toolbar-filters]') as HTMLElement;
+  const filterBar = filterSection.lastElementChild as HTMLElement;
 
   expect(toolbar.className).toContain('min-w-0');
-  expect(stack.className).toContain('flex-col');
-  expect(search.className).toContain('w-[min(100%,440px)]');
-  expect(filterBar.className).toContain('grid');
+  expect(toolbar.getAttribute('role')).toBe('search');
+  expect(search.className).toContain('flex-1');
+  expect(filterSection.className).toContain('border-t');
+  expect(filterSection.textContent).toContain('筛选条件');
+  expect(filterBar.className).toContain('flex');
   expect(filterBar.className).toContain('w-full');
   expect(filterBar.className).toContain('min-w-0');
-  expect(filterBar.className).toContain('180px');
-  expect(filterBar.className).not.toContain('flex-none');
-  expect(filterBar.className).not.toContain('inline-flex');
+  expect(filterBar.className).toContain('220px');
+  expect(filterBar.className).toContain('320px');
 });
 
 it('只有搜索和查询操作时，操作跟在搜索同一行', async () => {
@@ -61,7 +61,18 @@ it('只有搜索和查询操作时，操作跟在搜索同一行', async () => {
     );
   });
 
-  const stack = container.firstElementChild?.firstElementChild as HTMLElement;
-  expect(stack.children).toHaveLength(1);
-  expect(stack.textContent).toContain('查询');
+  const toolbar = container.querySelector('[data-list-toolbar]') as HTMLElement;
+  const actions = container.querySelector('[data-list-toolbar-actions]') as HTMLElement;
+  expect(toolbar.querySelector('[data-list-toolbar-filters]')).toBeNull();
+  expect(actions.textContent).toContain('查询');
+});
+
+it('只有筛选条件时仍保持完整的筛选分组', async () => {
+  await act(async () => {
+    root.render(<ListToolbar filters={<button type="button">按状态筛选</button>} />);
+  });
+
+  const toolbar = container.querySelector('[data-list-toolbar]') as HTMLElement;
+  expect(toolbar.querySelector('[data-list-toolbar-search]')).toBeNull();
+  expect(toolbar.querySelector('[data-list-toolbar-filters]')?.textContent).toContain('筛选条件');
 });
