@@ -426,6 +426,8 @@ export class ExternalIntegrationsService {
         excludedByTimeCount: 0,
         excludedByStatusCount: 0,
         missingCreatedAtCount: 0,
+        descriptionCount: 0,
+        descriptionSampleLengths: [],
       };
     const bugs = queryResult.items;
     const sourceIds = bugs.map((bug) => bug.identifier);
@@ -515,6 +517,8 @@ export class ExternalIntegrationsService {
       cloudExcludedByTimeCount: queryResult.excludedByTimeCount,
       cloudExcludedByStatusCount: queryResult.excludedByStatusCount,
       cloudMissingCreatedAtCount: queryResult.missingCreatedAtCount,
+      cloudDescriptionCount: queryResult.descriptionCount,
+      cloudDescriptionSampleLengths: queryResult.descriptionSampleLengths,
       assignedCount: bugs.filter((bug) => Boolean(bug.assignedToIdentifier)).length,
       assignedMappedCount: bugs.filter((bug) => Boolean(bug.assignedToIdentifier && flowxUserByCloudId.has(bug.assignedToIdentifier))).length,
       participantMappedCount: bugs.reduce((count, bug) => count + (bug.participantIdentifiers ?? []).filter((identifier) => flowxUserByCloudId.has(identifier)).length, 0),
@@ -532,6 +536,8 @@ export class ExternalIntegrationsService {
       cloudExcludedByTimeCount: queryResult.excludedByTimeCount,
       cloudExcludedByStatusCount: queryResult.excludedByStatusCount,
       cloudMissingCreatedAtCount: queryResult.missingCreatedAtCount,
+      cloudDescriptionCount: queryResult.descriptionCount,
+      cloudDescriptionSampleLengths: queryResult.descriptionSampleLengths,
       items: imported,
     };
   }

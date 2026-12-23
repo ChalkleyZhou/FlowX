@@ -1303,6 +1303,8 @@ export interface YunxiaoBugImportResult {
   cloudExcludedByTimeCount?: number;
   cloudExcludedByStatusCount?: number;
   cloudMissingCreatedAtCount?: number;
+  cloudDescriptionCount?: number;
+  cloudDescriptionSampleLengths?: number[];
   items: Array<{ id: string; sourceId: string; title: string }>;
 }
 

@@ -51,6 +51,8 @@ export function YunxiaoIntegrationPage() {
     cloudExcludedByTimeCount: number;
     cloudExcludedByStatusCount: number;
     cloudMissingCreatedAtCount: number;
+    cloudDescriptionCount: number;
+    cloudDescriptionSampleLengths: number[];
     importedCount: number;
     skippedCount: number;
   } | null>(null);
@@ -220,6 +222,8 @@ export function YunxiaoIntegrationPage() {
         cloudExcludedByTimeCount: result.cloudExcludedByTimeCount ?? 0,
         cloudExcludedByStatusCount: result.cloudExcludedByStatusCount ?? 0,
         cloudMissingCreatedAtCount: result.cloudMissingCreatedAtCount ?? 0,
+        cloudDescriptionCount: result.cloudDescriptionCount ?? 0,
+        cloudDescriptionSampleLengths: result.cloudDescriptionSampleLengths ?? [],
         importedCount: result.importedCount,
         skippedCount: result.skippedCount,
       });
@@ -473,6 +477,7 @@ export function YunxiaoIntegrationPage() {
                     云效返回 {importDiagnostics.cloudFetchedCount} 条，符合时间和状态条件 {importDiagnostics.cloudEligibleCount} 条，
                     时间排除 {importDiagnostics.cloudExcludedByTimeCount} 条，状态排除 {importDiagnostics.cloudExcludedByStatusCount} 条，
                     缺少创建时间 {importDiagnostics.cloudMissingCreatedAtCount} 条。新增 {importDiagnostics.importedCount} 条，跳过 {importDiagnostics.skippedCount} 条。
+                    云效描述非空 {importDiagnostics.cloudDescriptionCount} 条，长度样本 [{importDiagnostics.cloudDescriptionSampleLengths.join('、')}]
                   </div>
                 ) : null}
                 {!isAdmin ? <p className="text-sm text-muted-foreground">只有组织管理员可以导入云效 Bug。</p> : null}

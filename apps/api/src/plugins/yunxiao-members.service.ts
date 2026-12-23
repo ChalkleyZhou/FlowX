@@ -47,6 +47,8 @@ export type YunxiaoBugQueryResult = {
   excludedByTimeCount: number;
   excludedByStatusCount: number;
   missingCreatedAtCount: number;
+  descriptionCount: number;
+  descriptionSampleLengths: number[];
 };
 
 export type YunxiaoWorkItemAttachment = {
@@ -195,6 +197,8 @@ export class YunxiaoMembersService {
       excludedByTimeCount: statusEligibleBugs.length - openBugs.length,
       excludedByStatusCount: bugs.length - statusEligibleBugs.length,
       missingCreatedAtCount: statusEligibleBugs.filter((bug) => bug.gmtCreate === null).length,
+      descriptionCount: bugs.filter((bug) => Boolean(bug.document?.trim())).length,
+      descriptionSampleLengths: bugs.slice(0, 10).map((bug) => bug.document?.length ?? 0),
     } satisfies YunxiaoBugQueryResult;
     this.logger.log(JSON.stringify({
       event: 'YUNXIAO_PROJECT_BUGS_FILTERED',
