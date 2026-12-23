@@ -46,6 +46,7 @@ const WORK_ITEM_STATUS_LABELS: Record<string, string> = {
   CLOSED: '已关闭',
   WONT_FIX: '不修复',
   CONFIRMED: '已确认',
+  REPRODUCING: '复现中',
   FIXING: '修复中',
   FIXED: '已修复',
   VERIFIED: '已验证',

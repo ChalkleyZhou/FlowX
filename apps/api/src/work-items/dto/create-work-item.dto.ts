@@ -2,7 +2,7 @@ import { IsArray as LabelIsArray, IsString as LabelIsString, ValidateIf as Label
 import { IsArray, IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export const WORK_ITEM_KINDS = ['REQUIREMENT', 'ISSUE', 'BUG'] as const;
-export const WORK_ITEM_STATUSES = ['ACTIVE', 'OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED', 'WONT_FIX', 'CONFIRMED', 'FIXING', 'FIXED', 'VERIFIED', 'DONE', 'FAILED', 'CANCELLED', 'ARCHIVED'] as const;
+export const WORK_ITEM_STATUSES = ['ACTIVE', 'OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED', 'WONT_FIX', 'CONFIRMED', 'REPRODUCING', 'FIXING', 'FIXED', 'VERIFIED', 'DONE', 'FAILED', 'CANCELLED', 'ARCHIVED'] as const;
 export const WORK_ITEM_SPLIT_MODES = ['AI', 'SINGLE', 'MANUAL'] as const;
 export const WORK_ITEM_MEMBER_ROLES = ['PARTICIPANT', 'VERIFIER'] as const;
 

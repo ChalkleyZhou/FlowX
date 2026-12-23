@@ -135,7 +135,7 @@ export class WorkItemsService {
       if (row.status === 'OPEN') counts.openCount += count;
       if ((row.kind === 'REQUIREMENT' && row.status === 'ACTIVE')
         || (row.kind === 'ISSUE' && row.status === 'IN_PROGRESS')
-        || (row.kind === 'BUG' && row.status === 'FIXING')) counts.inProgressCount += count;
+        || (row.kind === 'BUG' && ['REPRODUCING', 'FIXING'].includes(row.status))) counts.inProgressCount += count;
       if (row.kind === 'REQUIREMENT' && row.status === 'DONE') counts.completedCount += count;
       return counts;
     }, { total: 0, openCount: 0, inProgressCount: 0, completedCount: 0 });

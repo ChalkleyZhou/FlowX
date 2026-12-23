@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import type { Bug } from '../types';
 import { formatBugStatus, formatPriority, formatSeverity } from '../utils/label-utils';
 
-const statusOptions = ['OPEN', 'CONFIRMED', 'FIXING', 'FIXED', 'VERIFIED', 'CLOSED', 'WONT_FIX'] as const;
+const statusOptions = ['OPEN', 'CONFIRMED', 'REPRODUCING', 'FIXING', 'FIXED', 'VERIFIED', 'CLOSED', 'WONT_FIX'] as const;
 
 function formatCreatedAt(value?: string) {
   if (!value) return '未记录';

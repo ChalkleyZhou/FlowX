@@ -235,6 +235,12 @@ describe('YunxiaoMembersService', () => {
       .resolves.toEqual([expect.objectContaining({ identifier: 'bug-wont-fix', flowxStatus: 'WONT_FIX' })]);
   });
 
+  it('将云效复现中状态映射为 FlowX REPRODUCING', async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ workitems: [{ identifier: 'bug-reproducing', categoryIdentifier: 'Bug', status: '复现中', subject: '复现中缺陷' }] }) });
+    await expect(createService({ YUNXIAO_PERSONAL_ACCESS_TOKEN: 'token' }).listProjectBugs('org-1', 'space-1'))
+      .resolves.toEqual([expect.objectContaining({ identifier: 'bug-reproducing', flowxStatus: 'REPRODUCING' })]);
+  });
+
   it('云效工作项接口返回门户 HTML 时给出明确配置错误', async () => {
     fetchMock.mockResolvedValue({
       ok: true,

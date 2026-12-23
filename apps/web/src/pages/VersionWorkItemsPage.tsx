@@ -43,7 +43,7 @@ const priorityOptions = ['URGENT', 'HIGH', 'MEDIUM', 'LOW'] as const;
 const statusOptions: Record<WorkItemKind, string[]> = {
   REQUIREMENT: ['ACTIVE', 'OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'],
   ISSUE: ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED', 'WONT_FIX'],
-  BUG: ['OPEN', 'CONFIRMED', 'FIXING', 'FIXED', 'VERIFIED', 'CLOSED', 'WONT_FIX'],
+  BUG: ['OPEN', 'CONFIRMED', 'REPRODUCING', 'FIXING', 'FIXED', 'VERIFIED', 'CLOSED', 'WONT_FIX'],
 };
 
 function parseKind(value: string | null): WorkItemKind {

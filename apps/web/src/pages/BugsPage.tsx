@@ -422,6 +422,7 @@ export function BugsPage() {
                     <SelectItem value="__all__">全部状态</SelectItem>
                     <SelectItem value="OPEN">{formatBugStatus('OPEN')}</SelectItem>
                     <SelectItem value="CONFIRMED">{formatBugStatus('CONFIRMED')}</SelectItem>
+                    <SelectItem value="REPRODUCING">{formatBugStatus('REPRODUCING')}</SelectItem>
                     <SelectItem value="FIXING">{formatBugStatus('FIXING')}</SelectItem>
                     <SelectItem value="FIXED">{formatBugStatus('FIXED')}</SelectItem>
                     <SelectItem value="VERIFIED">{formatBugStatus('VERIFIED')}</SelectItem>

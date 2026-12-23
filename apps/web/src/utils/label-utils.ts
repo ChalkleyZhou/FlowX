@@ -20,6 +20,7 @@ export function formatWorkItemStatus(status?: string | null) {
     CLOSED: '已关闭',
     WONT_FIX: '不修复',
     CONFIRMED: '已确认',
+    REPRODUCING: '复现中',
     FIXING: '修复中',
     FIXED: '已修复',
     VERIFIED: '已验证',
@@ -37,6 +38,7 @@ export function formatBugStatus(status?: string | null) {
   const map: Record<string, string> = {
     OPEN: '待处理',
     CONFIRMED: '已确认',
+    REPRODUCING: '复现中',
     FIXING: '修复中',
     FIXED: '已修复',
     VERIFIED: '已验证',

@@ -544,7 +544,7 @@ export class ExternalIntegrationsService {
 
   private async syncImportedWorkItemFields(
     workItemId: string,
-    bug: { subject: string; document: string | null; flowxStatus: 'OPEN' | 'CONFIRMED' | 'FIXING' | 'FIXED' | 'VERIFIED' | 'CLOSED' | 'WONT_FIX'; priority: string | null; severity: string | null; assignedToIdentifier: string | null; participantIdentifiers: string[] },
+    bug: { subject: string; document: string | null; flowxStatus: 'OPEN' | 'CONFIRMED' | 'REPRODUCING' | 'FIXING' | 'FIXED' | 'VERIFIED' | 'CLOSED' | 'WONT_FIX'; priority: string | null; severity: string | null; assignedToIdentifier: string | null; participantIdentifiers: string[] },
     flowxUserByCloudId: Map<string, string>,
     organizationId: string,
     actingUserId: string,
