@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api';
 import { ListPagination } from '../../components/ListPagination';
-import { ResizableListTable, ResizableListTableCell, ResizableListTableHeaderRow, type ResizableListColumn } from '../../components/ResizableListTable';
+import { ResizableListColumnSettingsSlot, ResizableListTable, ResizableListTableCell, ResizableListTableHeaderRow, ResizableListWorkspace, type ResizableListColumn } from '../../components/ResizableListTable';
 import { PagedSelect } from '../../components/PagedSelect';
 import { useQualityPage } from './use-quality-page';
 import { Button } from '../../components/ui/button';
@@ -133,6 +133,7 @@ export function QualityCreateRunDialog({
       }}
     >
       <DialogContent className="max-w-3xl">
+        <ResizableListWorkspace>
         <DialogHeader>
           <DialogTitle>{sourceBugId ? '创建独立回归轮次' : '创建功能测试轮次'}</DialogTitle>
           <DialogDescription>
@@ -164,7 +165,10 @@ export function QualityCreateRunDialog({
             <PagedSelect label="执行人" value={assigneeId} onValueChange={setAssigneeId} loadPage={async query => { const result = await api.getOrganizationMembers({ ...query, status: 'ACTIVE' }); return { ...result, items: result.items.map(member => ({ id: member.id, name: member.displayName ?? member.account ?? member.id })) }; }} placeholder="选择执行人" />
           </label>
         ) : null}
-        <Input aria-label="搜索功能用例" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} placeholder="搜索功能用例" />
+        <div className="flex items-center gap-2">
+          <Input aria-label="搜索功能用例" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} placeholder="搜索功能用例" />
+          <ResizableListColumnSettingsSlot />
+        </div>
         <div className="max-h-[50vh] overflow-auto rounded border">
           <ResizableListTable storageKey="quality-create-run" columns={createRunColumns}>
             <ResizableListTableHeaderRow className="bg-muted" />
@@ -222,6 +226,7 @@ export function QualityCreateRunDialog({
             {executionMode === 'MANUAL' ? '创建人工轮次' : '创建本地轮次'}
           </Button>
         </DialogFooter>
+        </ResizableListWorkspace>
       </DialogContent>
     </Dialog>
   );

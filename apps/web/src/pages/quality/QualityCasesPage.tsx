@@ -11,7 +11,7 @@ import { useProjectScopeOptional, useScopedProjectId } from '../../project-scope
 import { useConfirm } from '../../components/ConfirmDialog';
 import { EmptyState } from '../../components/EmptyState';
 import { ListQueryActions } from '../../components/ListQueryActions';
-import { ResizableListTable, ResizableListTableCell, ResizableListTableHeaderRow, type ResizableListColumn } from '../../components/ResizableListTable';
+import { ResizableListColumnSettingsSlot, ResizableListTable, ResizableListTableCell, ResizableListTableHeaderRow, ResizableListWorkspace, type ResizableListColumn } from '../../components/ResizableListTable';
 import { ListToolbar } from '../../components/ListToolbar';
 import { MetricCard } from '../../components/MetricCard';
 import { PageHeader } from '../../components/PageHeader';
@@ -293,6 +293,7 @@ export function QualityCasesPage() {
       </div>
 
       <section aria-label="测试用例">
+        <ResizableListWorkspace>
         <Card className="rounded-md border border-border bg-card">
           <CardHeader className="pb-4">
             <SectionHeader
@@ -318,6 +319,7 @@ export function QualityCasesPage() {
                   <Button variant="outline" disabled={!libraries.length} onClick={() => setImportDialogOpen(true)}>
                     <Upload aria-hidden="true" className="h-4 w-4" />批量导入
                   </Button>
+                  <ResizableListColumnSettingsSlot />
                   <Button
                     disabled={!libraries.length}
                     onClick={() => {
@@ -527,6 +529,7 @@ export function QualityCasesPage() {
             </div>
           </CardContent>
         </Card>
+        </ResizableListWorkspace>
       </section>
 
       <Dialog open={Boolean(selectedCase)} onOpenChange={(open) => !open && setSelectedCase(null)}>

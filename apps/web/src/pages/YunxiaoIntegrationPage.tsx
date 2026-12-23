@@ -3,7 +3,7 @@ import { Download, PlugZap, RefreshCw, Save, Trash2, Users } from 'lucide-react'
 import { useAuth } from '../auth';
 import { useListPage } from '../hooks/use-list-page';
 import { ListPagination } from '../components/ListPagination';
-import { ResizableListTable, ResizableListTableCell, ResizableListTableHeaderRow, type ResizableListColumn } from '../components/ResizableListTable';
+import { ResizableListColumnSettingsSlot, ResizableListTable, ResizableListTableCell, ResizableListTableHeaderRow, ResizableListWorkspace, type ResizableListColumn } from '../components/ResizableListTable';
 import { PagedSelect } from '../components/PagedSelect';
 import { api } from '../api';
 import { PageHeader } from '../components/PageHeader';
@@ -334,12 +334,16 @@ export function YunxiaoIntegrationPage() {
                   填写云效 Webhook Body 中的 organizationIdentifier，只匹配当前 FlowX 组织的成员。
                 </p>
               </div>
+              <ResizableListWorkspace>
               <div className="space-y-3 border-t border-border pt-5">
-                <div>
-                  <h3 className="text-sm font-semibold">云效项目成员关联</h3>
-                  <p className="text-sm text-muted-foreground">
-                    加载项目成员后按姓名筛选，再关联对应的 FlowX 用户。
-                  </p>
+                <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
+                  <div>
+                    <h3 className="text-sm font-semibold">云效项目成员关联</h3>
+                    <p className="text-sm text-muted-foreground">
+                      加载项目成员后按姓名筛选，再关联对应的 FlowX 用户。
+                    </p>
+                  </div>
+                  <ResizableListColumnSettingsSlot />
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <Input
@@ -410,6 +414,7 @@ export function YunxiaoIntegrationPage() {
                   <p className="text-sm text-muted-foreground">输入项目 ID 后加载全部成员。</p>
                 )}
               </div>
+              </ResizableListWorkspace>
               <div className="space-y-3 border-t border-border pt-5">
                 <div>
                   <h3 className="text-sm font-semibold">导入云效 Bug</h3>
@@ -490,6 +495,7 @@ export function YunxiaoIntegrationPage() {
                 ) : null}
                 {!isAdmin ? <p className="text-sm text-muted-foreground">只有组织管理员可以导入云效 Bug。</p> : null}
               </div>
+              <ResizableListWorkspace>
               <div className="space-y-3 border-t border-border pt-5">
                 <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
                   <div>
@@ -499,6 +505,7 @@ export function YunxiaoIntegrationPage() {
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
+                    <ResizableListColumnSettingsSlot />
                     <Button
                       type="button"
                       variant="outline"
@@ -547,6 +554,7 @@ export function YunxiaoIntegrationPage() {
                 {unmatchedPage.error ? <p role="alert">{unmatchedPage.error}</p> : null}
                 <ListPagination {...unmatchedPage} label="未匹配人员分页" />
               </div>
+              </ResizableListWorkspace>
             </>
           ) : null}
         </CardContent>

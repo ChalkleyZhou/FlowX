@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { ListPagination } from '../components/ListPagination';
-import { ResizableListTable, ResizableListTableCell, ResizableListTableHeaderRow, type ResizableListColumn } from '../components/ResizableListTable';
+import { ResizableListColumnSettingsSlot, ResizableListTable, ResizableListTableCell, ResizableListTableHeaderRow, ResizableListWorkspace, type ResizableListColumn } from '../components/ResizableListTable';
 import { PagedSelect } from '../components/PagedSelect';
 import { useQualityPage } from './quality/use-quality-page';
 import { useScopedProjectId } from '../project-scope-context';
@@ -230,9 +230,10 @@ export function BriefingsPage() {
         </CardContent>
       </Card>
 
+      <ResizableListWorkspace>
       <Card className="rounded-md border border-border bg-card">
         <CardHeader className="pb-4">
-          <SectionHeader eyebrow="History" title="简报历史" />
+          <SectionHeader eyebrow="History" title="简报历史" extra={<ResizableListColumnSettingsSlot />} />
         </CardHeader>
         <CardContent className="p-5 pt-0">
           {!selectedProjectId ? (
@@ -274,6 +275,7 @@ export function BriefingsPage() {
           <ListPagination page={page} total={total} pageSize={20} loading={result.refreshing} onPageChange={nextPage => { const next = new URLSearchParams(searchParams); next.set('page', String(nextPage)); setSearchParams(next); }} />
         </CardContent>
       </Card>
+      </ResizableListWorkspace>
     </>
   );
 }

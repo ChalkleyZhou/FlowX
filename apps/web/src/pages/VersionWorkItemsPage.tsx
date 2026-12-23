@@ -15,7 +15,7 @@ import { ListToolbar } from '../components/ListToolbar';
 import { PageHeader } from '../components/PageHeader';
 import { PagedSelect } from '../components/PagedSelect';
 import { RequirementListTable } from '../components/RequirementListTable';
-import { ResizableListTable, ResizableListTableCell, ResizableListTableHeaderRow, type ResizableListColumn } from '../components/ResizableListTable';
+import { ResizableListColumnSettingsSlot, ResizableListTable, ResizableListTableCell, ResizableListTableHeaderRow, ResizableListWorkspace, type ResizableListColumn } from '../components/ResizableListTable';
 import { WorkItemEditDialog } from '../components/WorkItemEditDialog';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -311,6 +311,7 @@ export function VersionWorkItemsPage({
   const createKindLabel = formatKindLabel(draft.kind);
 
   return (
+    <ResizableListWorkspace>
     <div className="space-y-5">
       {editingItem ? <WorkItemEditDialog workItem={editingItem} open onOpenChange={open => { if (!open) setEditingItem(null); }} onSaved={() => void handleSaved()} /> : null}
       {changingRequirement ? <VersionRequirementChangeDialog requirement={changingRequirement} versionId={versionId} open onOpenChange={open => { if (!open) setChangingRequirement(null); }} onSaved={() => void load(typedPage)} /> : null}
@@ -367,6 +368,7 @@ export function VersionWorkItemsPage({
           <div className="flex flex-wrap items-center gap-2">
             <PagedSelect className="w-36" value={versionId} selectedLabel={version?.name} label="切换版本" placeholder="选择版本" scopeKey={projectId} loadPage={query => api.listProjectVersions(projectId, query)} onValueChange={changeVersion} />
             {showManagementLink ? <Button variant="outline" asChild><Link to={`/versions/manage?projectId=${encodeURIComponent(projectId)}`}>版本配置</Link></Button> : null}
+            <ResizableListColumnSettingsSlot />
             <Button onClick={openCreate}>快速新建</Button>
           </div>
         )}
@@ -408,5 +410,6 @@ export function VersionWorkItemsPage({
         </CardContent>
       </Card>
     </div>
+    </ResizableListWorkspace>
   );
 }

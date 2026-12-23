@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useListPage } from '../hooks/use-list-page';
 import { ListPagination } from './ListPagination';
-import { ResizableListTable, ResizableListTableCell, ResizableListTableHeaderRow, type ResizableListColumn } from './ResizableListTable';
+import { ResizableListColumnSettingsSlot, ResizableListTable, ResizableListTableCell, ResizableListTableHeaderRow, ResizableListWorkspace, type ResizableListColumn } from './ResizableListTable';
 import { PagedSelect } from './PagedSelect';
 import { ScheduleAssignmentDialog } from './ScheduleAssignmentDialog';
 import { Badge } from './ui/badge';
@@ -97,6 +97,7 @@ export function RequirementSchedulingPanel({ requirement, onChanged }: Requireme
   }
 
   return (
+    <ResizableListWorkspace>
     <Card id="scheduling" className="rounded-md border border-border bg-card scroll-mt-6">
       <CardHeader className="pb-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -105,7 +106,10 @@ export function RequirementSchedulingPanel({ requirement, onChanged }: Requireme
             title="人员排期"
             description="按成员配置计划周期，工时将按工作日从起止日期自动推算。"
           />
-          <Button onClick={openCreateDialog}>添加排期</Button>
+          <div className="flex items-center gap-2">
+            <ResizableListColumnSettingsSlot />
+            <Button onClick={openCreateDialog}>添加排期</Button>
+          </div>
         </div>
       </CardHeader>
       <CardContent className="space-y-5 p-5 pt-0">
@@ -216,5 +220,6 @@ export function RequirementSchedulingPanel({ requirement, onChanged }: Requireme
         onSaved={handleAssignmentSaved}
       />
     </Card>
+    </ResizableListWorkspace>
   );
 }

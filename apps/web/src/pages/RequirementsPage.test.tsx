@@ -288,6 +288,10 @@ describe('RequirementsPage', () => {
     expect(body).not.toContain(requirement.functionalModule ?? '');
     expect(body).not.toContain(requirement.remark ?? '');
     expect(container.querySelector('table')?.className).toContain('table-fixed');
+    const createButton = Array.from(container.querySelectorAll('button')).find((element) => element.textContent?.trim() === '创建需求');
+    const headerActions = Array.from(createButton?.parentElement?.querySelectorAll('button') ?? []).map((button) => button.textContent?.trim());
+    expect(headerActions).toEqual(['列设置', '创建需求']);
+    expect(container.querySelector('table')?.parentElement?.querySelector('[aria-label="列设置"]')).toBeNull();
     expect(container.textContent).not.toContain(requirement.acceptanceCriteria);
     expect(container.textContent).not.toContain(requirement.riskImpact);
     expect(container.textContent).not.toContain(requirement.productRequirementDocument);

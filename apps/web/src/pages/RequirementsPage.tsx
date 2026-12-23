@@ -13,6 +13,7 @@ import { EmptyState } from '../components/EmptyState';
 import { ProjectRequiredState } from '../components/ProjectRequiredState';
 import { RequirementEditDialog } from '../components/RequirementEditDialog';
 import { RequirementListTable } from '../components/RequirementListTable';
+import { ResizableListColumnSettingsSlot, ResizableListWorkspace } from '../components/ResizableListTable';
 import { MultiSelectFilter } from '../components/MultiSelectFilter';
 import { ListQueryActions } from '../components/ListQueryActions';
 import { ListToolbar } from '../components/ListToolbar';
@@ -695,12 +696,14 @@ export function RequirementsPage() {
         <MetricCard label="进行中" value={requirementSummary.inProgressCount} />
         <MetricCard label="已完成" value={requirementSummary.completedCount} />
       </div>
+      <ResizableListWorkspace>
       <Card className="rounded-md border border-border bg-card">
         <CardHeader className="pb-4">
           <SectionHeader
             title="需求列表"
             extra={(
               <div className="flex flex-wrap items-center gap-2">
+                <ResizableListColumnSettingsSlot />
                 <UiButton onClick={() => {
                   const project = scopedProject;
                   setSelectedProject(project);
@@ -782,6 +785,7 @@ export function RequirementsPage() {
           )}
         </CardContent>
       </Card>
+      </ResizableListWorkspace>
     </>
   );
 }

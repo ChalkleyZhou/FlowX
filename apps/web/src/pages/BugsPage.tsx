@@ -14,6 +14,7 @@ import { useScopedProjectId } from '../project-scope-context';
 import { EmptyState } from '../components/EmptyState';
 import { ProjectRequiredState } from '../components/ProjectRequiredState';
 import { BugListTable } from '../components/BugListTable';
+import { ResizableListColumnSettingsSlot, ResizableListWorkspace } from '../components/ResizableListTable';
 import { MultiSelectFilter } from '../components/MultiSelectFilter';
 import { ListToolbar } from '../components/ListToolbar';
 import { MetricCard } from '../components/MetricCard';
@@ -405,11 +406,17 @@ export function BugsPage() {
         <MetricCard label="开放中" value={bugSummary.openCount} />
         <MetricCard label="严重缺陷" value={bugSummary.criticalCount} />
       </div>
+      <ResizableListWorkspace>
       <Card className="rounded-md border border-border bg-card">
         <CardHeader className="pb-4">
           <SectionHeader
             title="缺陷列表"
-            extra={<UiButton onClick={openCreateModal}>新建缺陷</UiButton>}
+            extra={(
+              <>
+                <ResizableListColumnSettingsSlot />
+                <UiButton onClick={openCreateModal}>新建缺陷</UiButton>
+              </>
+            )}
           />
         </CardHeader>
         <CardContent className="p-5 pt-0">
@@ -491,6 +498,7 @@ export function BugsPage() {
         )}
         </CardContent>
       </Card>
+      </ResizableListWorkspace>
     </>
   );
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useListPage } from '../hooks/use-list-page';
 import { ListPagination } from '../components/ListPagination';
-import { ResizableListTable, ResizableListTableCell, ResizableListTableHeaderRow, type ResizableListColumn } from '../components/ResizableListTable';
+import { ResizableListColumnSettingsSlot, ResizableListTable, ResizableListTableCell, ResizableListTableHeaderRow, ResizableListWorkspace, type ResizableListColumn } from '../components/ResizableListTable';
 import { api } from '../api';
 import { withCurrentProject } from '../project-scope';
 import { useAdoptProject, useProjectScopeOptional } from '../project-scope-context';
@@ -210,9 +210,10 @@ export function DailyCodeReviewDetailPage() {
         </CardContent>
       </Card>
 
+      <ResizableListWorkspace>
       <Card className="rounded-md border border-border bg-card">
         <CardHeader className="pb-4">
-          <SectionHeader eyebrow="Delivery" title="投递记录" />
+          <SectionHeader eyebrow="Delivery" title="投递记录" extra={<ResizableListColumnSettingsSlot />} />
         </CardHeader>
         <CardContent className="p-5 pt-0">
           {logs.length > 0 ? (
@@ -239,6 +240,7 @@ export function DailyCodeReviewDetailPage() {
           <ListPagination {...logPage} label="投递记录分页" />
         </CardContent>
       </Card>
+      </ResizableListWorkspace>
     </>
   );
 }

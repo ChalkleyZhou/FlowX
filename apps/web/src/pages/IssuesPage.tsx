@@ -9,6 +9,7 @@ import { PagedSelect } from '../components/PagedSelect';
 import { PagedMultiSelect } from '../components/PagedMultiSelect';
 import { MultiSelectFilter } from '../components/MultiSelectFilter';
 import { IssueListTable } from '../components/IssueListTable';
+import { ResizableListColumnSettingsSlot, ResizableListWorkspace } from '../components/ResizableListTable';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
@@ -92,9 +93,10 @@ export function IssuesPage() {
         <MetricCard label="开放中" value={issueSummary.openCount} />
         <MetricCard label="处理中" value={issueSummary.inProgressCount} />
       </div>
+      <ResizableListWorkspace>
       <Card className="rounded-md border border-border bg-card">
         <CardHeader className="pb-4">
-          <SectionHeader title="问题项列表" />
+          <SectionHeader title="问题项列表" extra={<ResizableListColumnSettingsSlot />} />
         </CardHeader>
         <CardContent className="p-5 pt-0">
           {list.error ? <p role="alert" className="mb-3 text-sm text-destructive">{list.error}<UiButton variant="ghost" onClick={refresh}>重试</UiButton></p> : null}
@@ -139,6 +141,7 @@ export function IssuesPage() {
           )}
         </CardContent>
       </Card>
+      </ResizableListWorkspace>
     </>
   );
 }
