@@ -424,7 +424,7 @@ export class YunxiaoMembersService {
   private mapFlowxStatus(value: string) {
     const text = value.toLocaleLowerCase();
     if (text.includes('关闭') || text.includes('closed')) return 'CLOSED';
-    if (text.includes('拒绝') || text.includes('无需修复') || text.includes('wont')) return 'WONT_FIX';
+    if (text.includes('拒绝') || text.includes('无需修复') || text.includes('暂不修复') || text.includes('wont')) return 'WONT_FIX';
     if (text.includes('验证') || text.includes('verify')) return 'VERIFIED';
     if (text.includes('已修复') || text.includes('修复完成') || text.includes('完成') || text.includes('解决') || text.includes('fixed') || text.includes('resolved')) return 'FIXED';
     if (text.includes('修复') || text.includes('处理中') || text.includes('进行中') || text.includes('fixing') || text.includes('progress')) return 'FIXING';
