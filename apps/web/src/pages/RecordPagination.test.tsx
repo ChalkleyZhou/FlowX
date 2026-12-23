@@ -101,11 +101,3 @@ it.each([['BUG', BugsPage, 'getBugs'],['ISSUE', IssuesPage, 'getIssues']] as con
  await act(async()=>Array.from(container.querySelectorAll('button')).find(x=>x.textContent==='查询')!.click());
  expect(api[method]).toHaveBeenLastCalledWith(expect.objectContaining({labelIds:['l1']}));
 });
-
-it.each([['BUG', BugsPage, 'getBugs'], ['ISSUE', IssuesPage, 'getIssues']] as const)('%s 列表使用版本和负责人筛选，不再透传工作区筛选', async (_kind, Page, method) => {
-  localStorage.setItem(`flowx-list-filters:${_kind === 'BUG' ? 'bugs' : 'issues'}`, JSON.stringify({ filters: { versionId: 'v1', ownerId: 'u1' } }));
-  vi.mocked(api[method]).mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 20, totalPages: 1 });
-  await act(async () => root.render(<MemoryRouter initialEntries={['/work-items?projectId=p1']}><Page /></MemoryRouter>));
-  expect(api[method]).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 'p1', versionId: 'v1', ownerId: 'u1' }));
-  expect(api[method]).not.toHaveBeenLastCalledWith(expect.objectContaining({ workspaceId: expect.anything() }));
-});

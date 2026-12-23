@@ -534,11 +534,11 @@ export class ReviewArtifactsService {
     return this.workflowService.createBugFixWorkflowRun(bugId, dto);
   }
 
-  async getBugsPage(query: PaginationQuery & { workspaceId?: string; projectId?: string; versionId?: string; ownerId?: string; workflowRunId?: string; status?: string; priority?: string; severity?: string; labelIds?: string; q?: string } = {}) {
+  async getBugsPage(query: PaginationQuery & { workspaceId?: string; projectId?: string; versionId?: string; workflowRunId?: string; status?: string; priority?: string; severity?: string; labelIds?: string; q?: string } = {}) {
     const paging = parsePagination(query);
     const where: Prisma.WorkItemWhereInput = {
       ...labelFilterWhere(query.labelIds),
-      kind: 'BUG', ...(query.workspaceId ? { workspaceId: query.workspaceId } : {}), ...(query.projectId ? { projectId: query.projectId } : {}), ...(query.versionId ? { versionId: query.versionId } : {}), ...(query.ownerId ? { ownerUserId: query.ownerId } : {}),
+      kind: 'BUG', ...(query.workspaceId ? { workspaceId: query.workspaceId } : {}), ...(query.projectId ? { projectId: query.projectId } : {}), ...(query.versionId ? { versionId: query.versionId } : {}),
       ...(query.workflowRunId ? { sourceWorkflowRunId: query.workflowRunId } : {}), ...(query.status ? { status: query.status } : {}),
       ...(query.priority ? { priority: query.priority } : {}), ...(query.severity ? { severity: query.severity } : {}),
       ...(query.q?.trim() ? { OR: [{ title: { contains: query.q.trim() } }, { description: { contains: query.q.trim() } }, { displayCode: { contains: query.q.trim() } }, { workspace: { name: { contains: query.q.trim() } } }] } : {}),
