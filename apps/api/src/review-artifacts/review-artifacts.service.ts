@@ -1,5 +1,6 @@
 import { assertProjectLabelIds, labelFilterWhere, labelIdsInput, replaceWorkItemLabels, withProjectLabels, workItemLabelsInclude } from '../projects/project-labels.service';
-import { parsePagination, pageResult, type PaginationQuery } from '../common/pagination';
+import { filterValue, parseFilterValues, parsePagination, pageResult, type PaginationQuery } from '../common/pagination';
+import { workItemOrderBy } from '../common/work-item-query';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
@@ -395,12 +396,16 @@ export class ReviewArtifactsService {
     return bug;
   }
 
-  async getIssuesPage(query: PaginationQuery & { workspaceId?: string; projectId?: string; workflowRunId?: string; status?: string; priority?: string; severity?: string; labelIds?: string; q?: string } = {}) {
+  async getIssuesPage(query: PaginationQuery & { workspaceId?: string; projectId?: string; versionId?: string; ownerId?: string; workflowRunId?: string; status?: string; priority?: string; severity?: string; labelIds?: string; q?: string; sortBy?: string; sortOrder?: string } = {}) {
     const paging = parsePagination(query);
+    const statuses = parseFilterValues(query.status);
+    const priorities = parseFilterValues(query.priority);
+    const ownerIds = parseFilterValues(query.ownerId);
+    const versionIds = parseFilterValues(query.versionId);
     const scope = {};
-    const where = { kind: 'ISSUE', ...scope, ...labelFilterWhere(query.labelIds), ...(query.workspaceId ? { workspaceId: query.workspaceId } : {}), ...(query.workflowRunId ? { sourceWorkflowRunId: query.workflowRunId } : {}), ...(query.status ? { status: query.status } : {}), ...(query.priority ? { priority: query.priority } : {}), ...(query.projectId ? { projectId: query.projectId } : {}), ...(query.q?.trim() ? { OR: [{ title: { contains: query.q.trim() } }, { description: { contains: query.q.trim() } }, { displayCode: { contains: query.q.trim() } }, { workspace: { name: { contains: query.q.trim() } } }] } : {}) };
+    const where = { kind: 'ISSUE', ...scope, ...labelFilterWhere(query.labelIds), ...(query.workspaceId ? { workspaceId: query.workspaceId } : {}), ...(query.workflowRunId ? { sourceWorkflowRunId: query.workflowRunId } : {}), ...(filterValue(statuses) !== undefined ? { status: filterValue(statuses) } : {}), ...(filterValue(priorities) !== undefined ? { priority: filterValue(priorities) } : {}), ...(filterValue(ownerIds) !== undefined ? { ownerUserId: filterValue(ownerIds) } : {}), ...(filterValue(versionIds) !== undefined ? { versionId: filterValue(versionIds) } : {}), ...(query.projectId ? { projectId: query.projectId } : {}), ...(query.q?.trim() ? { OR: [{ title: { contains: query.q.trim() } }, { description: { contains: query.q.trim() } }, { displayCode: { contains: query.q.trim() } }, { workspace: { name: { contains: query.q.trim() } } }] } : {}) };
     const [items, total, scopeTotal, openCount] = await Promise.all([
-      this.prisma.workItem.findMany({ where, skip: paging.skip, take: paging.take, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], include: { labels: workItemLabelsInclude, workspace: true, sourceWorkflowRun: true } }),
+      this.prisma.workItem.findMany({ where, skip: paging.skip, take: paging.take, orderBy: workItemOrderBy(query.sortBy, query.sortOrder), include: { labels: workItemLabelsInclude, workspace: true, sourceWorkflowRun: true } }),
       this.prisma.workItem.count({ where }), this.prisma.workItem.count({ where: scope }), this.prisma.workItem.count({ where: { ...scope, status: 'OPEN' } }),
     ]);
     return { ...pageResult(items.map(withProjectLabels), total, paging), summary: { total: scopeTotal, visible: total, openCount, inProgressCount: await this.prisma.workItem.count({ where: { ...scope, status: 'IN_PROGRESS' } }) } };
@@ -534,17 +539,22 @@ export class ReviewArtifactsService {
     return this.workflowService.createBugFixWorkflowRun(bugId, dto);
   }
 
-  async getBugsPage(query: PaginationQuery & { workspaceId?: string; projectId?: string; versionId?: string; ownerId?: string; workflowRunId?: string; status?: string; priority?: string; severity?: string; labelIds?: string; q?: string } = {}) {
+  async getBugsPage(query: PaginationQuery & { workspaceId?: string; projectId?: string; versionId?: string; ownerId?: string; workflowRunId?: string; status?: string; priority?: string; severity?: string; labelIds?: string; q?: string; sortBy?: string; sortOrder?: string } = {}) {
     const paging = parsePagination(query);
+    const statuses = parseFilterValues(query.status);
+    const priorities = parseFilterValues(query.priority);
+    const severities = parseFilterValues(query.severity);
+    const ownerIds = parseFilterValues(query.ownerId);
+    const versionIds = parseFilterValues(query.versionId);
     const where: Prisma.WorkItemWhereInput = {
       ...labelFilterWhere(query.labelIds),
-      kind: 'BUG', ...(query.workspaceId ? { workspaceId: query.workspaceId } : {}), ...(query.projectId ? { projectId: query.projectId } : {}), ...(query.versionId ? { versionId: query.versionId } : {}), ...(query.ownerId ? { ownerUserId: query.ownerId } : {}),
-      ...(query.workflowRunId ? { sourceWorkflowRunId: query.workflowRunId } : {}), ...(query.status ? { status: query.status } : {}),
-      ...(query.priority ? { priority: query.priority } : {}), ...(query.severity ? { severity: query.severity } : {}),
+      kind: 'BUG', ...(query.workspaceId ? { workspaceId: query.workspaceId } : {}), ...(query.projectId ? { projectId: query.projectId } : {}), ...(filterValue(versionIds) !== undefined ? { versionId: filterValue(versionIds) } : {}), ...(filterValue(ownerIds) !== undefined ? { ownerUserId: filterValue(ownerIds) } : {}),
+      ...(query.workflowRunId ? { sourceWorkflowRunId: query.workflowRunId } : {}), ...(filterValue(statuses) !== undefined ? { status: filterValue(statuses) } : {}),
+      ...(filterValue(priorities) !== undefined ? { priority: filterValue(priorities) } : {}), ...(filterValue(severities) !== undefined ? { severity: filterValue(severities) } : {}),
       ...(query.q?.trim() ? { OR: [{ title: { contains: query.q.trim() } }, { description: { contains: query.q.trim() } }, { displayCode: { contains: query.q.trim() } }, { workspace: { name: { contains: query.q.trim() } } }] } : {}),
     };
     const [items, total, openCount, criticalCount] = await Promise.all([
-      this.prisma.workItem.findMany({ where, skip: paging.skip, take: paging.take, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true } }),
+      this.prisma.workItem.findMany({ where, skip: paging.skip, take: paging.take, orderBy: workItemOrderBy(query.sortBy, query.sortOrder), include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true } }),
       this.prisma.workItem.count({ where }), this.prisma.workItem.count({ where: { ...where, status: 'OPEN' } }), this.prisma.workItem.count({ where: { ...where, severity: 'CRITICAL' } }),
     ]);
     return { ...pageResult(items.map(item => ({ ...withProjectLabels(item), workflowRun: item.sourceWorkflowRun, workflowRunId: item.sourceWorkflowRunId, workItemId: item.id })), total, paging), summary: { total, visible: total, openCount, criticalCount } };

@@ -6,6 +6,17 @@ export interface PaginationQuery {
   pageSize?: string | number;
 }
 
+/** 将 URL 中的逗号分隔筛选值转换为去重后的数组，兼容旧版单值参数。 */
+export function parseFilterValues(value: unknown): string[] {
+  const values = Array.isArray(value) ? value : [value];
+  return Array.from(new Set(values.flatMap(item => typeof item === 'string' ? item.split(',') : []).map(item => item.trim()).filter(Boolean)));
+}
+
+export function filterValue(values: string[]): string | { in: string[] } | undefined {
+  if (values.length === 0) return undefined;
+  return values.length === 1 ? values[0] : { in: values };
+}
+
 function positiveInteger(value: string | number | undefined, fallback: number, field: string) {
   if (value === undefined) return fallback;
   if (typeof value === 'string' && !/^[1-9]\d*$/.test(value)) {

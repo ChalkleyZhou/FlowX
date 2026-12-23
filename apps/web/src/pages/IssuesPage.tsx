@@ -1,37 +1,29 @@
 import { useScopedProjectId } from '../project-scope-context';
 import { ProjectLabelSelect } from '../components/ProjectLabelSelect';
-import { ProjectLabelBadges } from '../components/ProjectLabelBadges';
 import { useProjectLabelFilter } from '../hooks/use-project-label-filter';
 import { ListQueryActions } from '../components/ListQueryActions';
 import { submitQueryOnEnter, useDraftQuery } from '../hooks/use-draft-query';
 import { useListPage } from '../hooks/use-list-page';
 import { ListPagination } from '../components/ListPagination';
 import { PagedSelect } from '../components/PagedSelect';
-import { useEffect, useMemo, useState } from 'react';
+import { MultiSelectFilter } from '../components/MultiSelectFilter';
+import { IssueListTable } from '../components/IssueListTable';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { EmptyState } from '../components/EmptyState';
 import { ListToolbar } from '../components/ListToolbar';
 import { MetricCard } from '../components/MetricCard';
 import { PageHeader } from '../components/PageHeader';
-import { RecordListItem } from '../components/RecordListItem';
 import { SectionHeader } from '../components/SectionHeader';
-import { Badge } from '../components/ui/badge';
 import { Button as UiButton } from '../components/ui/button';
 import { Card, CardContent, CardHeader } from '../components/ui/card';
 import { Input as UiInput } from '../components/ui/input';
 import { Spinner } from '../components/ui/spinner';
 import { useToast } from '../components/ui/toast';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '../components/ui/select';
 import type { Issue, ProjectVersionSummary } from '../types';
-import { formatIssueStatus, formatPriority, formatPriorityLabel } from '../utils/label-utils';
-import { useStoredListFilters } from '../utils/list-filter-storage';
+import { formatIssueStatus, formatPriority } from '../utils/label-utils';
+import { splitFilterValues, toListQueryValues, useStoredListFilters } from '../utils/list-filter-storage';
 
 export function IssuesPage() {
   const location = useLocation();
@@ -41,21 +33,23 @@ export function IssuesPage() {
   const [filters, , replaceFilters] = useStoredListFilters('issues');
   const selectedVersionId = filters.versionId;
   const selectedOwnerId = filters.ownerId;
-  const selectedStatus = filters.status;
-  const selectedPriority = filters.priority;
+  const selectedStatus = splitFilterValues(filters.status);
+  const selectedPriority = splitFilterValues(filters.priority);
   const keyword = filters.keyword ?? '';
   const queryDraft = useDraftQuery({
     keyword,
     versionId: selectedVersionId ?? '',
     ownerId: selectedOwnerId ?? '',
-    status: selectedStatus ?? '',
-    priority: selectedPriority ?? '',
+    status: selectedStatus,
+    priority: selectedPriority,
   });
   const [filterVersion, setFilterVersion] = useState<ProjectVersionSummary | null>(null);
   const [filterOwnerLabel, setFilterOwnerLabel] = useState<string | null>(null);
   const toast = useToast();
 
-  const list = useListPage(api.getIssues, { projectId: scopedProjectId || undefined, versionId: selectedVersionId, ownerId: selectedOwnerId, status: selectedStatus, priority: selectedPriority, labelIds: labelFilter.labelIds.length ? labelFilter.labelIds : undefined, q: keyword || undefined });
+  const sortBy = searchParams.get('sortBy') ?? 'createdAt';
+  const sortOrder = searchParams.get('sortOrder') === 'asc' ? 'asc' : 'desc';
+  const list = useListPage(api.getIssues, { projectId: scopedProjectId || undefined, versionId: selectedVersionId, ownerId: selectedOwnerId, status: toListQueryValues(selectedStatus), priority: toListQueryValues(selectedPriority), labelIds: labelFilter.labelIds.length ? labelFilter.labelIds : undefined, q: keyword || undefined, sortBy, sortOrder });
   useEffect(() => {
     let cancelled = false;
     setFilterVersion(null);
@@ -81,15 +75,18 @@ export function IssuesPage() {
       workspaceId: undefined,
       versionId: queryDraft.draft.versionId || undefined,
       ownerId: queryDraft.draft.ownerId || undefined,
-      status: queryDraft.draft.status || undefined,
-      priority: queryDraft.draft.priority || undefined,
+      status: queryDraft.draft.status.length ? queryDraft.draft.status.join(',') : undefined,
+      priority: queryDraft.draft.priority.length ? queryDraft.draft.priority.join(',') : undefined,
     });
   }
   function clearFilters() {
     labelFilter.clear();
     setSearchParams(current => { const next = new URLSearchParams(current); next.delete('labelIds'); next.delete('page'); return next; });
-    queryDraft.replace({ keyword: '', versionId: '', ownerId: '', status: '', priority: '' });
+    queryDraft.replace({ keyword: '', versionId: '', ownerId: '', status: [], priority: [] });
     replaceFilters({ keyword: undefined, workspaceId: undefined, versionId: undefined, ownerId: undefined, status: undefined, priority: undefined });
+  }
+  function toggleSort(field: string) {
+    setSearchParams(current => { const next = new URLSearchParams(current); const same = next.get('sortBy') === field; next.set('sortBy', field); next.set('sortOrder', same && next.get('sortOrder') !== 'asc' ? 'asc' : same ? 'desc' : 'asc'); next.delete('page'); return next; }, { replace: true });
   }
   const { items: pagedIssues, loading, refresh } = list;
   const issueSummary = { ...{total: 0, visible: 0, openCount: 0, inProgressCount: 0}, ...list.summary };
@@ -97,9 +94,7 @@ export function IssuesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Issue Registry"
         title="问题项中心"
-        description="汇总 AI 审查沉淀的问题项，按工作区、状态和优先级持续跟踪，确保风险和改进建议都有归属。"
       />
       <div className="grid gap-5 md:grid-cols-4">
         <MetricCard label="问题项总数" value={issueSummary.total} />
@@ -109,7 +104,7 @@ export function IssuesPage() {
       </div>
       <Card className="rounded-md border border-border bg-card">
         <CardHeader className="pb-4">
-          <SectionHeader eyebrow="Issue Registry" title="问题项列表" />
+          <SectionHeader title="问题项列表" />
         </CardHeader>
         <CardContent className="p-5 pt-0">
           {list.error ? <p role="alert" className="mb-3 text-sm text-destructive">{list.error}<UiButton variant="ghost" onClick={refresh}>重试</UiButton></p> : null}
@@ -136,78 +131,15 @@ export function IssuesPage() {
                       loadPage={query => api.listProjectVersions(scopedProjectId!, query)} onValueChange={value => queryDraft.patch({ versionId: value })} />
                     <PagedSelect value={queryDraft.draft.ownerId} label="按负责人筛选" placeholder="全部负责人" allowClear emptyLabel="全部负责人" className="w-[180px]" selectedLabel={filterOwnerLabel ?? undefined}
                       loadPage={async query => { const result = await api.getOrganizationMembers({ ...query, status: 'ACTIVE' }); return { ...result, items: result.items.map(member => ({ id: member.id, name: member.displayName || member.account || member.id })) }; }} onValueChange={value => queryDraft.patch({ ownerId: value })} />
-                    <Select
-                      value={queryDraft.draft.status || '__all__'}
-                      onValueChange={(value) => queryDraft.patch({ status: value === '__all__' ? '' : value })}
-                    >
-                      <SelectTrigger className="w-[180px]">
-                        <SelectValue placeholder="按状态筛选" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__all__">全部状态</SelectItem>
-                        <SelectItem value="OPEN">{formatIssueStatus('OPEN')}</SelectItem>
-                        <SelectItem value="IN_PROGRESS">{formatIssueStatus('IN_PROGRESS')}</SelectItem>
-                        <SelectItem value="RESOLVED">{formatIssueStatus('RESOLVED')}</SelectItem>
-                        <SelectItem value="CLOSED">{formatIssueStatus('CLOSED')}</SelectItem>
-                        <SelectItem value="WONT_FIX">{formatIssueStatus('WONT_FIX')}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <Select
-                      value={queryDraft.draft.priority || '__all__'}
-                      onValueChange={(value) => queryDraft.patch({ priority: value === '__all__' ? '' : value })}
-                    >
-                      <SelectTrigger className="w-[180px]">
-                        <SelectValue placeholder="按优先级筛选" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__all__">全部优先级</SelectItem>
-                        <SelectItem value="LOW">{formatPriority('LOW')}</SelectItem>
-                        <SelectItem value="MEDIUM">{formatPriority('MEDIUM')}</SelectItem>
-                        <SelectItem value="HIGH">{formatPriority('HIGH')}</SelectItem>
-                        <SelectItem value="URGENT">{formatPriority('URGENT')}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <ListQueryActions onQuery={applyFilters} onClear={clearFilters} showClear={Boolean(labelFilter.draft.length || labelFilter.labelIds.length || keyword || selectedVersionId || selectedOwnerId || selectedStatus || selectedPriority || queryDraft.draft.keyword || queryDraft.draft.versionId || queryDraft.draft.ownerId || queryDraft.draft.status || queryDraft.draft.priority)} />
+                    <MultiSelectFilter label="按状态筛选" value={queryDraft.draft.status} options={['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED', 'WONT_FIX'].map(value => ({ value, label: formatIssueStatus(value) }))} onChange={status => queryDraft.patch({ status })} />
+                    <MultiSelectFilter label="按优先级筛选" value={queryDraft.draft.priority} options={['LOW', 'MEDIUM', 'HIGH', 'URGENT'].map(value => ({ value, label: formatPriority(value) }))} onChange={priority => queryDraft.patch({ priority })} />
+                    <ListQueryActions onQuery={applyFilters} onClear={clearFilters} showClear={Boolean(labelFilter.draft.length || labelFilter.labelIds.length || keyword || selectedVersionId || selectedOwnerId || selectedStatus.length || selectedPriority.length || queryDraft.draft.keyword || queryDraft.draft.versionId || queryDraft.draft.ownerId || queryDraft.draft.status.length || queryDraft.draft.priority.length)} />
                   </>
                 )}
               />
         {pagedIssues.length > 0 ? (
           <>
-            <div className="flex flex-col gap-3.5">
-              {pagedIssues.map((item) => (
-              <RecordListItem
-                key={item.id}
-                className="shadow-none"
-                title={<div className="space-y-1"><div className="text-base font-semibold leading-6 text-foreground">{item.title}</div><div className="text-xs font-normal text-muted-foreground">{item.displayCode ?? item.id}</div></div>}
-                badges={
-                  <>
-                    <Badge variant="secondary">{formatIssueStatus(item.status)}</Badge>
-                    <Badge variant="outline">{formatPriorityLabel(item.priority)}</Badge>
-                    <span className="inline-flex items-center gap-1 text-xs"><span className="text-muted-foreground">标签</span><ProjectLabelBadges labels={item.labels} /></span>
-                    {item.workspace?.name ? <Badge variant="default">{item.workspace.name}</Badge> : null}
-                  </>
-                }
-                description={
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                    <span>来源工作流：{item.sourceWorkflowRun?.id ?? '未关联'}</span>
-                    {item.sourceWorkflowRun?.id ? (
-                      <Link className="text-primary hover:underline" to={`/workflow-runs/${item.sourceWorkflowRun.id}`}>
-                        查看来源流程
-                      </Link>
-                    ) : null}
-                  </div>
-                }
-                details={
-                  item.branchName ? <span className="text-xs text-muted-foreground">分支：{item.branchName}</span> : null
-                }
-                actions={
-                  <UiButton variant="outline" asChild>
-                    <Link to={`/work-items/${item.id}`} state={{ returnTo: `${location.pathname}${location.search}` }}>查看详情</Link>
-                  </UiButton>
-                }
-              />
-              ))}
-            </div>
+            <div className="overflow-x-auto rounded-md border border-border"><IssueListTable items={pagedIssues} returnTo={`${location.pathname}${location.search}`} sortBy={sortBy} sortOrder={sortOrder} onSort={toggleSort} renderActions={item => <UiButton variant="outline" size="sm" asChild><Link to={`/work-items/${item.id}`} state={{ returnTo: `${location.pathname}${location.search}` }}>详情</Link></UiButton>} /></div>
             <ListPagination page={list.page} total={list.total} loading={loading} onPageChange={list.onPageChange} label="Issue列表分页" />
           </>
         ) : (

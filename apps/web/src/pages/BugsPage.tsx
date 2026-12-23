@@ -13,6 +13,7 @@ import { useScopedProjectId } from '../project-scope-context';
 import { EmptyState } from '../components/EmptyState';
 import { ProjectRequiredState } from '../components/ProjectRequiredState';
 import { BugListTable } from '../components/BugListTable';
+import { MultiSelectFilter } from '../components/MultiSelectFilter';
 import { ListToolbar } from '../components/ListToolbar';
 import { MetricCard } from '../components/MetricCard';
 import { PageHeader } from '../components/PageHeader';
@@ -51,7 +52,7 @@ import {
   formatPriority,
   formatSeverity,
 } from '../utils/label-utils';
-import { useStoredListFilters } from '../utils/list-filter-storage';
+import { splitFilterValues, toListQueryValues, useStoredListFilters } from '../utils/list-filter-storage';
 
 export function BugsPage() {
   const location = useLocation();
@@ -82,23 +83,25 @@ export function BugsPage() {
   const [filters, , replaceFilters] = useStoredListFilters('bugs');
   const selectedVersionId = filters.versionId;
   const selectedOwnerId = filters.ownerId;
-  const selectedStatus = filters.status;
-  const selectedSeverity = filters.severity;
-  const selectedPriority = filters.priority;
+  const selectedStatus = splitFilterValues(filters.status);
+  const selectedSeverity = splitFilterValues(filters.severity);
+  const selectedPriority = splitFilterValues(filters.priority);
   const keyword = filters.keyword ?? '';
   const queryDraft = useDraftQuery({
     keyword,
     versionId: selectedVersionId ?? '',
     ownerId: selectedOwnerId ?? '',
-    status: selectedStatus ?? '',
-    severity: selectedSeverity ?? '',
-    priority: selectedPriority ?? '',
+    status: selectedStatus,
+    severity: selectedSeverity,
+    priority: selectedPriority,
   });
   const [filterVersion, setFilterVersion] = useState<ProjectVersionSummary | null>(null);
   const [filterOwnerLabel, setFilterOwnerLabel] = useState<string | null>(null);
   const toast = useToast();
 
-  const list = useListPage(api.getBugs, { projectId: scopedProjectId || undefined, versionId: selectedVersionId, ownerId: selectedOwnerId, status: selectedStatus, priority: selectedPriority, labelIds: labelFilter.labelIds.length ? labelFilter.labelIds : undefined, q: keyword || undefined, severity: selectedSeverity }, { enabled: Boolean(scopedProjectId) });
+  const sortBy = searchParams.get('sortBy') ?? 'createdAt';
+  const sortOrder = searchParams.get('sortOrder') === 'asc' ? 'asc' : 'desc';
+  const list = useListPage(api.getBugs, { projectId: scopedProjectId || undefined, versionId: selectedVersionId, ownerId: selectedOwnerId, status: toListQueryValues(selectedStatus), priority: toListQueryValues(selectedPriority), labelIds: labelFilter.labelIds.length ? labelFilter.labelIds : undefined, q: keyword || undefined, severity: toListQueryValues(selectedSeverity), sortBy, sortOrder }, { enabled: Boolean(scopedProjectId) });
   useEffect(() => {
     let cancelled = false;
     setFilterVersion(null);
@@ -124,18 +127,21 @@ export function BugsPage() {
       workspaceId: undefined,
       versionId: queryDraft.draft.versionId || undefined,
       ownerId: queryDraft.draft.ownerId || undefined,
-      status: queryDraft.draft.status || undefined,
-      severity: queryDraft.draft.severity || undefined,
-      priority: queryDraft.draft.priority || undefined,
+      status: queryDraft.draft.status.length ? queryDraft.draft.status.join(',') : undefined,
+      severity: queryDraft.draft.severity.length ? queryDraft.draft.severity.join(',') : undefined,
+      priority: queryDraft.draft.priority.length ? queryDraft.draft.priority.join(',') : undefined,
     });
   }
   function clearFilters() {
     labelFilter.clear();
     setSearchParams(current => { const next = new URLSearchParams(current); next.delete('labelIds'); next.delete('page'); return next; });
-    queryDraft.replace({ keyword: '', versionId: '', ownerId: '', status: '', severity: '', priority: '' });
+    queryDraft.replace({ keyword: '', versionId: '', ownerId: '', status: [], severity: [], priority: [] });
     replaceFilters({ keyword: undefined, workspaceId: undefined, versionId: undefined, ownerId: undefined, status: undefined, severity: undefined, priority: undefined });
   }
-  const showClear = Boolean(labelFilter.draft.length || labelFilter.labelIds.length || keyword || selectedVersionId || selectedOwnerId || selectedStatus || selectedSeverity || selectedPriority || Object.values(queryDraft.draft).some(Boolean));
+  const showClear = Boolean(labelFilter.draft.length || labelFilter.labelIds.length || keyword || selectedVersionId || selectedOwnerId || selectedStatus.length || selectedSeverity.length || selectedPriority.length || Object.values(queryDraft.draft).some(value => Array.isArray(value) ? value.length > 0 : Boolean(value)));
+  function toggleSort(field: string) {
+    setSearchParams(current => { const next = new URLSearchParams(current); const same = next.get('sortBy') === field; next.set('sortBy', field); next.set('sortOrder', same && next.get('sortOrder') !== 'asc' ? 'asc' : same ? 'desc' : 'asc'); next.delete('page'); return next; }, { replace: true });
+  }
   const { items: pagedBugs, loading, refresh } = list;
   const bugSummary = { ...{total: 0, visible: 0, openCount: 0, criticalCount: 0}, ...list.summary };
 
@@ -252,9 +258,7 @@ export function BugsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Bugs"
         title="缺陷"
-        description="集中管理手动登记与 AI 审查沉淀的缺陷，统一查看严重级别、优先级、来源流程和修复上下文。"
       />
       <Dialog
         open={createModalOpen}
@@ -414,7 +418,6 @@ export function BugsPage() {
       <Card className="rounded-md border border-border bg-card">
         <CardHeader className="pb-4">
           <SectionHeader
-            eyebrow="Bug Pool"
             title="缺陷列表"
             extra={<UiButton onClick={openCreateModal}>新建缺陷</UiButton>}
           />
@@ -460,55 +463,9 @@ export function BugsPage() {
                   }}
                   onValueChange={value => queryDraft.patch({ ownerId: value })}
                 />
-                <Select
-                  value={queryDraft.draft.status || '__all__'}
-                  onValueChange={(value) => queryDraft.patch({ status: value === '__all__' ? '' : value })}
-                >
-                  <SelectTrigger className="w-[180px]" aria-label="按状态筛选">
-                    <SelectValue placeholder="按状态筛选" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__all__">全部状态</SelectItem>
-                    <SelectItem value="OPEN">{formatBugStatus('OPEN')}</SelectItem>
-                    <SelectItem value="CONFIRMED">{formatBugStatus('CONFIRMED')}</SelectItem>
-                    <SelectItem value="REPRODUCING">{formatBugStatus('REPRODUCING')}</SelectItem>
-                    <SelectItem value="FIXING">{formatBugStatus('FIXING')}</SelectItem>
-                    <SelectItem value="FIXED">{formatBugStatus('FIXED')}</SelectItem>
-                    <SelectItem value="VERIFIED">{formatBugStatus('VERIFIED')}</SelectItem>
-                    <SelectItem value="CLOSED">{formatBugStatus('CLOSED')}</SelectItem>
-                    <SelectItem value="WONT_FIX">{formatBugStatus('WONT_FIX')}</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Select
-                  value={queryDraft.draft.severity || '__all__'}
-                  onValueChange={(value) => queryDraft.patch({ severity: value === '__all__' ? '' : value })}
-                >
-                  <SelectTrigger className="w-[180px]" aria-label="按严重级别筛选">
-                    <SelectValue placeholder="按严重级别筛选" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__all__">全部严重级别</SelectItem>
-                    <SelectItem value="LOW">{formatSeverity('LOW')}</SelectItem>
-                    <SelectItem value="MEDIUM">{formatSeverity('MEDIUM')}</SelectItem>
-                    <SelectItem value="HIGH">{formatSeverity('HIGH')}</SelectItem>
-                    <SelectItem value="CRITICAL">{formatSeverity('CRITICAL')}</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Select
-                  value={queryDraft.draft.priority || '__all__'}
-                  onValueChange={(value) => queryDraft.patch({ priority: value === '__all__' ? '' : value })}
-                >
-                  <SelectTrigger className="w-[180px]" aria-label="按优先级筛选">
-                    <SelectValue placeholder="按优先级筛选" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__all__">全部优先级</SelectItem>
-                    <SelectItem value="LOW">{formatPriority('LOW')}</SelectItem>
-                    <SelectItem value="MEDIUM">{formatPriority('MEDIUM')}</SelectItem>
-                    <SelectItem value="HIGH">{formatPriority('HIGH')}</SelectItem>
-                    <SelectItem value="URGENT">{formatPriority('URGENT')}</SelectItem>
-                  </SelectContent>
-                </Select>
+                <MultiSelectFilter label="按状态筛选" value={queryDraft.draft.status} options={['OPEN', 'CONFIRMED', 'REPRODUCING', 'FIXING', 'FIXED', 'VERIFIED', 'CLOSED', 'WONT_FIX'].map(value => ({ value, label: formatBugStatus(value) }))} onChange={status => queryDraft.patch({ status })} />
+                <MultiSelectFilter label="按严重级别筛选" value={queryDraft.draft.severity} options={['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].map(value => ({ value, label: formatSeverity(value) }))} onChange={severity => queryDraft.patch({ severity })} />
+                <MultiSelectFilter label="按优先级筛选" value={queryDraft.draft.priority} options={['LOW', 'MEDIUM', 'HIGH', 'URGENT'].map(value => ({ value, label: formatPriority(value) }))} onChange={priority => queryDraft.patch({ priority })} />
                 <ListQueryActions onQuery={applyFilters} onClear={clearFilters} showClear={showClear} />
               </>
             )}
@@ -528,6 +485,9 @@ export function BugsPage() {
                 returnTo={`${location.pathname}${location.search}`}
                 onStatusChange={(item, status) => void handleStatusChange(item, status)}
                 statusUpdatingId={statusUpdatingId}
+                sortBy={sortBy}
+                sortOrder={sortOrder}
+                onSort={toggleSort}
                 renderActions={(item) => (
                   <>
                     <UiButton variant="default" size="sm" asChild><Link to={`/bugs/${item.id}`} state={{ returnTo: `${location.pathname}${location.search}` }}>详情</Link></UiButton>

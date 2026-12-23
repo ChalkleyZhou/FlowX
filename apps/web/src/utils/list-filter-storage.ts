@@ -5,6 +5,15 @@ import { PROJECT_DEPENDENT_QUERY_KEYS, isProjectScopedListPath, readCurrentProje
 const STORAGE_PREFIX = 'flowx-list-filters:';
 const DEPENDENT_FILTER_KEYS = new Set<string>(PROJECT_DEPENDENT_QUERY_KEYS);
 
+export function splitFilterValues(value?: string | null): string[] {
+  return Array.from(new Set((value ?? '').split(',').map(item => item.trim()).filter(Boolean)));
+}
+
+export function toListQueryValues(values: string[]): string | string[] | undefined {
+  if (values.length === 0) return undefined;
+  return values.length === 1 ? values[0] : values;
+}
+
 type ListFilterSnapshot = {
   projectId: string | null;
   filters: Record<string, string>;

@@ -54,4 +54,7 @@ export class ListWorkItemsDto {
   @IsOptional()
   @IsString()
   versionId?: string;
+
+  @IsOptional() @IsString() sortBy?: string;
+  @IsOptional() @IsIn(['asc', 'desc']) sortOrder?: 'asc' | 'desc';
 }

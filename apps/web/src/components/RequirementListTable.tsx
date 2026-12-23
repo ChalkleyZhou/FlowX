@@ -4,6 +4,7 @@ import { ProjectLabelBadges } from './ProjectLabelBadges';
 import { Badge } from './ui/badge';
 import type { Requirement } from '../types';
 import { formatPriority, formatWorkItemStatus } from '../utils/label-utils';
+import { SortableTableHeader } from './SortableTableHeader';
 
 function formatCreatedAt(value?: string | null) {
   if (!value) return '未记录';
@@ -29,19 +30,26 @@ export function RequirementListTable({
   onOpen,
   returnTo,
   personColumn = 'creator',
+  sortBy = 'createdAt',
+  sortOrder = 'desc',
+  onSort,
 }: {
   items: Requirement[];
   renderActions: (item: Requirement) => ReactNode;
   onOpen?: (item: Requirement) => void;
   returnTo?: string;
   personColumn?: 'creator' | 'owner';
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
+  onSort?: (field: string) => void;
 }) {
   const personLabel = personColumn === 'owner' ? '负责人' : '创建人';
   return (
     <table className="w-max min-w-full text-sm">
       <thead className="bg-muted/40 text-left text-muted-foreground">
         <tr>
-          {['需求', '需求描述', '标签', '优先级', '状态', '规划版本', personLabel, '创建时间', '操作'].map((label) => (
+          <SortableTableHeader label="需求" field="title" sortBy={sortBy} sortOrder={sortOrder} onSort={onSort ?? (() => {})} />
+          {['需求描述', '标签'].map((label) => (
             <th
               key={label}
               className={label === '操作'
@@ -51,6 +59,11 @@ export function RequirementListTable({
               {label}
             </th>
           ))}
+          <SortableTableHeader label="优先级" field="priority" sortBy={sortBy} sortOrder={sortOrder} onSort={onSort ?? (() => {})} />
+          <SortableTableHeader label="状态" field="status" sortBy={sortBy} sortOrder={sortOrder} onSort={onSort ?? (() => {})} />
+          {['规划版本', personLabel].map((label) => <th key={label} className="whitespace-nowrap px-4 py-3 font-medium">{label}</th>)}
+          <SortableTableHeader label="创建时间" field="createdAt" sortBy={sortBy} sortOrder={sortOrder} onSort={onSort ?? (() => {})} />
+          <th className="sticky right-0 z-20 whitespace-nowrap border-l border-border bg-muted px-4 py-3 font-medium">操作</th>
         </tr>
       </thead>
       <tbody>

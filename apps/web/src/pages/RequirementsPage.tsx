@@ -13,6 +13,7 @@ import { EmptyState } from '../components/EmptyState';
 import { ProjectRequiredState } from '../components/ProjectRequiredState';
 import { RequirementEditDialog } from '../components/RequirementEditDialog';
 import { RequirementListTable } from '../components/RequirementListTable';
+import { MultiSelectFilter } from '../components/MultiSelectFilter';
 import { ListQueryActions } from '../components/ListQueryActions';
 import { ListToolbar } from '../components/ListToolbar';
 import { MetricCard } from '../components/MetricCard';
@@ -41,7 +42,7 @@ import { Textarea } from '../components/ui/textarea';
 import { useToast } from '../components/ui/toast';
 import type { PageQuery, PageResult, Project, ProjectVersionSummary, Repository, Requirement } from '../types';
 import { useScopedProjectId } from '../project-scope-context';
-import { useRememberedSearchFilters } from '../utils/list-filter-storage';
+import { splitFilterValues, toListQueryValues, useRememberedSearchFilters } from '../utils/list-filter-storage';
 import { formatRequirementWorkflowScope } from '../utils/requirement-workflows';
 import { formatWorkflowStatus } from '../utils/workflow-ui';
 import { normalizeOnlineAiProviders, ONLINE_AI_UNAVAILABLE_MESSAGE } from '../online-ai';
@@ -60,7 +61,6 @@ const emptyCreateDraft = {
   versionId: '',
 };
 
-const ALL_FILTER_VALUE = '__all__';
 const REQUIREMENT_PAGE_SIZE = 20;
 
 const priorityOptions = [
@@ -116,7 +116,7 @@ export function RequirementsPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  useRememberedSearchFilters('requirements', ['q', 'versionId', 'priority', 'labelIds']);
+  useRememberedSearchFilters('requirements', ['q', 'versionId', 'priority', 'status', 'labelIds', 'sortBy', 'sortOrder']);
   const [scopedProject, setScopedProject] = useState<Project | null>(null);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   const [filterVersion, setFilterVersion] = useState<ProjectVersionSummary | null>(null);
@@ -147,17 +147,21 @@ export function RequirementsPage() {
   const selectedProjectId = useScopedProjectId() || undefined;
   const labelFilter = useProjectLabelFilter(selectedProjectId ?? '');
   const selectedVersionId = searchParams.get('versionId') ?? undefined;
-  const selectedPriority = searchParams.get('priority') ?? undefined;
+  const selectedPriority = splitFilterValues(searchParams.get('priority'));
+  const selectedStatus = splitFilterValues(searchParams.get('status'));
   const selectedQuery = searchParams.get('q') ?? undefined;
   const queryDraft = useDraftQuery({
     q: selectedQuery ?? '',
     versionId: selectedVersionId ?? '',
-    priority: selectedPriority ?? '',
+    priority: selectedPriority,
+    status: selectedStatus,
   });
   const hasActiveFilters = Boolean(
-    labelFilter.draft.length || labelFilter.labelIds.length || selectedQuery || selectedVersionId || selectedPriority || queryDraft.draft.q || queryDraft.draft.versionId || queryDraft.draft.priority,
+    labelFilter.draft.length || labelFilter.labelIds.length || selectedQuery || selectedVersionId || selectedPriority.length || selectedStatus.length || queryDraft.draft.q || queryDraft.draft.versionId || queryDraft.draft.priority.length || queryDraft.draft.status.length,
   );
-  const list = useListPage(api.getRequirements, { projectId: selectedProjectId, q: selectedQuery, versionId: selectedVersionId, priority: selectedPriority, labelIds: labelFilter.labelIds.length ? labelFilter.labelIds : undefined }, {enabled: Boolean(selectedProjectId)});
+  const sortBy = searchParams.get('sortBy') ?? 'createdAt';
+  const sortOrder = searchParams.get('sortOrder') === 'asc' ? 'asc' : 'desc';
+  const list = useListPage(api.getRequirements, { projectId: selectedProjectId, q: selectedQuery, versionId: selectedVersionId, priority: toListQueryValues(selectedPriority), status: toListQueryValues(selectedStatus), labelIds: labelFilter.labelIds.length ? labelFilter.labelIds : undefined, sortBy, sortOrder }, {enabled: Boolean(selectedProjectId)});
   const {items: requirements, total, page, loading, refresh, onPageChange: setPage} = list;
   const hasLoaded = !loading;
   const requirementSummary = {
@@ -201,12 +205,13 @@ export function RequirementsPage() {
     }
   }
 
-  function updateFilterQuery(updates: Record<string, string | undefined>, clearKeys: string[] = [], resetPage = false) {
+  function updateFilterQuery(updates: Record<string, string | string[] | undefined>, clearKeys: string[] = [], resetPage = false) {
     const nextParams = new URLSearchParams(searchParams);
     clearKeys.forEach((key) => nextParams.delete(key));
     Object.entries(updates).forEach(([key, value]) => {
-      if (value) {
-        nextParams.set(key, value);
+      const normalized = Array.isArray(value) ? value.join(',') : value;
+      if (normalized) {
+        nextParams.set(key, normalized);
       } else {
         nextParams.delete(key);
       }
@@ -219,17 +224,29 @@ export function RequirementsPage() {
     updateFilterQuery({
       q: queryDraft.draft.q.trim() || undefined,
       versionId: queryDraft.draft.versionId || undefined,
-      priority: queryDraft.draft.priority || undefined,
+      priority: queryDraft.draft.priority.length ? queryDraft.draft.priority.join(',') : undefined,
+      status: queryDraft.draft.status.length ? queryDraft.draft.status.join(',') : undefined,
       labelIds: labelFilter.draft.map(label => label.id).join(',') || undefined,
     }, [], true);
   }
 
   function clearFilters() {
     const nextParams = new URLSearchParams(searchParams);
-    ['workspaceId', 'q', 'versionId', 'planningStatus', 'priority', 'page', 'labelIds'].forEach((key) => nextParams.delete(key));
-    queryDraft.replace({ q: '', versionId: '', priority: '' });
+    ['workspaceId', 'q', 'versionId', 'planningStatus', 'priority', 'status', 'page', 'labelIds'].forEach((key) => nextParams.delete(key));
+    queryDraft.replace({ q: '', versionId: '', priority: [], status: [] });
     labelFilter.clear();
     setSearchParams(nextParams, { replace: true });
+  }
+
+  function toggleSort(field: string) {
+    setSearchParams(current => {
+      const next = new URLSearchParams(current);
+      const same = next.get('sortBy') === field;
+      next.set('sortBy', field);
+      next.set('sortOrder', same && next.get('sortOrder') !== 'asc' ? 'asc' : same ? 'desc' : 'asc');
+      next.delete('page');
+      return next;
+    }, { replace: true });
   }
 
   useEffect(() => {
@@ -253,7 +270,7 @@ export function RequirementsPage() {
   useEffect(() => {
     if (!hasLoaded) return;
     const invalidKeys = [searchParams.has('workspaceId') ? 'workspaceId' : null,
-      selectedPriority && !priorityOptions.some(option => option.id === selectedPriority) ? 'priority' : null,
+      selectedPriority.length && selectedPriority.some(value => !priorityOptions.some(option => option.id === value)) ? 'priority' : null,
     ].filter((key): key is string => Boolean(key));
     if (invalidKeys.length) { const next = new URLSearchParams(searchParams); invalidKeys.forEach(key => next.delete(key)); setSearchParams(next, {replace:true}); }
   }, [hasLoaded, searchParams, selectedPriority]);
@@ -671,9 +688,7 @@ export function RequirementsPage() {
         />
       ) : null}
       <PageHeader
-        eyebrow="Requirements"
         title="需求"
-        description="查看需求、确认门禁并启动工作流。本页可直接创建需求。"
       />
       <div className="grid gap-5 md:grid-cols-3">
         <MetricCard label="当前需求" value={requirementSummary.visibleCount} helpText="按当前筛选条件统计" />
@@ -683,7 +698,6 @@ export function RequirementsPage() {
       <Card className="rounded-md border border-border bg-card">
         <CardHeader className="pb-4">
           <SectionHeader
-            eyebrow="Requirement Pool"
             title="需求列表"
             extra={(
               <div className="flex flex-wrap items-center gap-2">
@@ -717,20 +731,8 @@ export function RequirementsPage() {
                 <div className="min-w-48"><ProjectLabelSelect projectId={selectedProjectId ?? ''} value={labelFilter.draft} onChange={labelFilter.setDraft} label="按标签筛选" />{labelFilter.error ? <p role="alert" className="text-xs text-destructive">{labelFilter.error}</p> : null}</div>
                 <PagedSelect className="w-[220px]" value={queryDraft.draft.versionId} selectedLabel={filterVersion && filterVersion.id === queryDraft.draft.versionId ? filterVersion.name : undefined} label="按发布版本" placeholder="按发布版本" allowClear emptyLabel="全部版本" disabled={!selectedProjectId} scopeKey={selectedProjectId ?? ''}
                   loadPage={query => api.listProjectVersions(selectedProjectId!, query)} onValueChange={value => queryDraft.patch({ versionId: value })} />
-                <Select
-                  value={queryDraft.draft.priority || ALL_FILTER_VALUE}
-                  onValueChange={(value) => queryDraft.patch({ priority: value === ALL_FILTER_VALUE ? '' : value })}
-                >
-                  <SelectTrigger className="w-[160px]" aria-label="按优先级">
-                    <SelectValue placeholder="按优先级" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={ALL_FILTER_VALUE}>全部优先级</SelectItem>
-                    {priorityOptions.map((option) => (
-                      <SelectItem key={option.id} value={option.id}>{option.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <MultiSelectFilter label="按优先级" value={queryDraft.draft.priority} options={priorityOptions.map(option => ({ value: option.id, label: option.label }))} onChange={priority => queryDraft.patch({ priority })} />
+                <MultiSelectFilter label="按状态" value={queryDraft.draft.status} options={[{ value: 'ACTIVE', label: '进行中' }, { value: 'DONE', label: '已完成' }, { value: 'CANCELLED', label: '已取消' }]} onChange={status => queryDraft.patch({ status })} />
                 <ListQueryActions onQuery={applyFilters} onClear={clearFilters} showClear={hasActiveFilters} />
               </>
             )}
@@ -748,6 +750,9 @@ export function RequirementsPage() {
               <RequirementListTable
                 items={requirements}
                 returnTo={`${location.pathname}${location.search}`}
+                sortBy={sortBy}
+                sortOrder={sortOrder}
+                onSort={toggleSort}
                 renderActions={(item) => (
                   <>
                     <UiButton variant="default" size="sm" asChild>

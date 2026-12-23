@@ -4,7 +4,8 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import { FLOWX_PROTOCOL_VERSION, type ExecutionSessionStatus } from '@flowx-ai/protocol';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { pageResult, parsePagination } from '../common/pagination';
+import { filterValue, pageResult, parseFilterValues, parsePagination } from '../common/pagination';
+import { workItemOrderBy } from '../common/work-item-query';
 import { AI_EXECUTOR_REGISTRY, type AIExecutorRegistry } from '../ai/ai-executor';
 import { AiInvocationContextService } from '../ai/ai-invocation-context.service';
 import { CreateWorkItemDto, WORK_ITEM_MEMBER_ROLES } from './dto/create-work-item.dto';
@@ -95,17 +96,23 @@ export class WorkItemsService {
 
   async listGlobal(query: ListWorkItemsDto, auth?: AuthSession) {
     const paging = parsePagination({ page: query.page, pageSize: query.pageSize });
+    const statuses = parseFilterValues(query.status);
+    const priorities = parseFilterValues(query.priority);
+    const planningStatuses = parseFilterValues(query.planningStatus);
+    const severities = parseFilterValues(query.severity);
+    const ownerIds = parseFilterValues(query.ownerId);
+    const versionIds = parseFilterValues(query.versionId);
     const where: Prisma.WorkItemWhereInput = {
       ...labelFilterWhere(query.labelIds),
       ...(query.kind ? { kind: query.kind } : {}),
-      ...(query.status ? { status: query.status } : {}),
-      ...(query.priority ? { priority: query.priority } : {}),
-      ...(query.planningStatus ? { planningStatus: query.planningStatus } : {}),
-      ...(query.severity ? { severity: query.severity } : {}),
-      ...(query.ownerId ? { ownerUserId: query.ownerId } : {}),
+      ...(filterValue(statuses) !== undefined ? { status: filterValue(statuses) } : {}),
+      ...(filterValue(priorities) !== undefined ? { priority: filterValue(priorities) } : {}),
+      ...(filterValue(planningStatuses) !== undefined ? { planningStatus: filterValue(planningStatuses) } : {}),
+      ...(filterValue(severities) !== undefined ? { severity: filterValue(severities) } : {}),
+      ...(filterValue(ownerIds) !== undefined ? { ownerUserId: filterValue(ownerIds) } : {}),
       ...(query.projectId ? { projectId: query.projectId } : {}),
       ...(query.workspaceId ? { workspaceId: query.workspaceId } : {}),
-      ...(query.versionId ? { versionId: query.versionId } : {}),
+      ...(filterValue(versionIds) !== undefined ? { versionId: filterValue(versionIds) } : {}),
       ...(query.q?.trim() ? { OR: [{ title: { contains: query.q.trim() } }, { description: { contains: query.q.trim() } }, { displayCode: { contains: query.q.trim() } }] } : {}),
     };
     if (auth?.organization?.id) {
@@ -116,7 +123,7 @@ export class WorkItemsService {
         where,
         skip: paging.skip,
         take: paging.take,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        orderBy: workItemOrderBy(query.sortBy, query.sortOrder),
         include: {
           labels: workItemLabelsInclude,
           project: { select: { id: true, name: true } },

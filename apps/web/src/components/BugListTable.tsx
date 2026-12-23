@@ -5,6 +5,7 @@ import { Badge } from './ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import type { Bug } from '../types';
 import { formatBugStatus, formatPriority, formatSeverity } from '../utils/label-utils';
+import { SortableTableHeader } from './SortableTableHeader';
 
 const statusOptions = ['OPEN', 'CONFIRMED', 'REPRODUCING', 'FIXING', 'FIXED', 'VERIFIED', 'CLOSED', 'WONT_FIX'] as const;
 
@@ -21,27 +22,32 @@ export function BugListTable({
   renderActions,
   onStatusChange,
   statusUpdatingId,
+  sortBy = 'createdAt',
+  sortOrder = 'desc',
+  onSort,
 }: {
   items: Bug[];
   returnTo: string;
   renderActions: (item: Bug) => ReactNode;
   onStatusChange: (item: Bug, status: string) => void;
   statusUpdatingId?: string | null;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
+  onSort?: (field: string) => void;
 }) {
+  const sort = onSort ?? (() => {});
   return (
     <table className="w-max min-w-full text-sm">
       <thead className="bg-muted/40 text-left text-muted-foreground">
         <tr>
-          {['缺陷', '缺陷描述', '标签', '严重级别', '优先级', '状态', '发布版本', '负责人', '工作区', '来源工作流', '创建时间', '操作'].map((label) => (
-            <th
-              key={label}
-              className={label === '操作'
-                ? 'sticky right-0 z-20 whitespace-nowrap border-l border-border bg-muted px-4 py-3 font-medium'
-                : 'whitespace-nowrap px-4 py-3 font-medium'}
-            >
-              {label}
-            </th>
-          ))}
+          <SortableTableHeader label="缺陷" field="title" sortBy={sortBy} sortOrder={sortOrder} onSort={sort} />
+          {['缺陷描述', '标签'].map(label => <th key={label} className="whitespace-nowrap px-4 py-3 font-medium">{label}</th>)}
+          <SortableTableHeader label="严重级别" field="severity" sortBy={sortBy} sortOrder={sortOrder} onSort={sort} />
+          <SortableTableHeader label="优先级" field="priority" sortBy={sortBy} sortOrder={sortOrder} onSort={sort} />
+          <SortableTableHeader label="状态" field="status" sortBy={sortBy} sortOrder={sortOrder} onSort={sort} />
+          {['发布版本', '负责人', '工作区', '来源工作流'].map(label => <th key={label} className="whitespace-nowrap px-4 py-3 font-medium">{label}</th>)}
+          <SortableTableHeader label="创建时间" field="createdAt" sortBy={sortBy} sortOrder={sortOrder} onSort={sort} />
+          <th className="sticky right-0 z-20 whitespace-nowrap border-l border-border bg-muted px-4 py-3 font-medium">操作</th>
         </tr>
       </thead>
       <tbody>
