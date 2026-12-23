@@ -461,9 +461,7 @@ export class ExternalIntegrationsService {
     for (const bug of bugs) {
       if (existingIds.has(bug.identifier)) {
         const existingItem = existingBySourceId.get(bug.identifier);
-        if (existingItem?.id && !existingItem.description?.trim() && bug.document?.trim()) {
-          void this.workItemsService.update(existingItem.id, { description: bug.document }, { user: { id: actingUserId }, organization: { id: organizationId } });
-        }
+        if (existingItem?.id) void this.syncImportedWorkItemFields(existingItem.id, bug, flowxUserByCloudId, organizationId, actingUserId);
         if (existingItem?.id) void this.syncImportedAttachments(existingItem.id, yunxiaoOrganizationIdentifier, bug.identifier, organizationId, actingUserId);
         continue;
       }
@@ -516,6 +514,9 @@ export class ExternalIntegrationsService {
       cloudExcludedByTimeCount: queryResult.excludedByTimeCount,
       cloudExcludedByStatusCount: queryResult.excludedByStatusCount,
       cloudMissingCreatedAtCount: queryResult.missingCreatedAtCount,
+      assignedCount: bugs.filter((bug) => Boolean(bug.assignedToIdentifier)).length,
+      assignedMappedCount: bugs.filter((bug) => Boolean(bug.assignedToIdentifier && flowxUserByCloudId.has(bug.assignedToIdentifier))).length,
+      participantMappedCount: bugs.reduce((count, bug) => count + (bug.participantIdentifiers ?? []).filter((identifier) => flowxUserByCloudId.has(identifier)).length, 0),
     }));
     return {
       yunxiaoProjectId,
@@ -531,6 +532,31 @@ export class ExternalIntegrationsService {
       cloudMissingCreatedAtCount: queryResult.missingCreatedAtCount,
       items: imported,
     };
+  }
+
+  private async syncImportedWorkItemFields(
+    workItemId: string,
+    bug: { subject: string; document: string | null; flowxStatus: 'OPEN' | 'CONFIRMED' | 'FIXING' | 'FIXED' | 'VERIFIED' | 'CLOSED' | 'WONT_FIX'; priority: string | null; severity: string | null; assignedToIdentifier: string | null; participantIdentifiers: string[] },
+    flowxUserByCloudId: Map<string, string>,
+    organizationId: string,
+    actingUserId: string,
+  ) {
+    if (!this.workItemsService) return;
+    try {
+      const participantUserIds = (bug.participantIdentifiers ?? []).map((identifier) => flowxUserByCloudId.get(identifier)).filter((value): value is string => Boolean(value));
+      await this.workItemsService.update(workItemId, {
+        title: bug.subject,
+        description: bug.document?.trim() || undefined,
+        status: bug.flowxStatus,
+        priority: bug.priority ?? undefined,
+        severity: bug.severity ?? undefined,
+        ownerUserId: bug.assignedToIdentifier ? flowxUserByCloudId.get(bug.assignedToIdentifier) : undefined,
+        ...(participantUserIds.length ? { participantUserIds } : {}),
+      }, { user: { id: actingUserId }, organization: { id: organizationId } });
+      this.logger.log(JSON.stringify({ event: 'YUNXIAO_BUG_FIELDS_RESYNCED', workItemId, organizationId, ownerMapped: Boolean(bug.assignedToIdentifier && flowxUserByCloudId.has(bug.assignedToIdentifier)), participantMappedCount: participantUserIds.length }));
+    } catch (error) {
+      this.logger.warn(JSON.stringify({ event: 'YUNXIAO_BUG_FIELDS_RESYNC_FAILED', workItemId, organizationId, reason: error instanceof Error ? error.message : 'unknown' }));
+    }
   }
 
   private async syncImportedAttachments(workItemId: string, cloudOrganizationId: string, cloudWorkItemId: string, organizationId: string, actingUserId: string) {
