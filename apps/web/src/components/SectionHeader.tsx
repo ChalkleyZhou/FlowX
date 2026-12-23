@@ -3,7 +3,7 @@ import { cn } from '../lib/utils';
 import { SectionHeading } from './ui/section-heading';
 
 interface SectionHeaderProps {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   description?: string;
   extra?: ReactNode;
