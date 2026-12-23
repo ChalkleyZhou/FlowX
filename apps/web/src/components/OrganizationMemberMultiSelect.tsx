@@ -21,7 +21,9 @@ export function OrganizationMemberMultiSelect({
 
   useEffect(() => {
     let active = true;
-    void api.getOrganizationMembers({ page: 1, pageSize: 100, status: 'ACTIVE' }).then(result => {
+    const loadMembers = api.getOrganizationMembers;
+    if (typeof loadMembers !== 'function') return () => { active = false; };
+    void loadMembers({ page: 1, pageSize: 100, status: 'ACTIVE' }).then(result => {
       if (!active) return;
       const merged = [...selectedMembers, ...result.items].filter((member, index, all) => all.findIndex(item => item.id === member.id) === index);
       setMembers(merged);

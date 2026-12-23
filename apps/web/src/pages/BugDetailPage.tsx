@@ -1,5 +1,4 @@
 import { ProjectLabelSelect } from '../components/ProjectLabelSelect';
-import { ProjectLabelBadges } from '../components/ProjectLabelBadges';
 import type { ProjectLabelSummary } from '../types';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -13,7 +12,6 @@ import { AuthenticatedImage } from '../components/AuthenticatedImage';
 import { ImageAttachmentPicker } from '../components/ImageAttachmentPicker';
 import { ContextPanel } from '../components/ContextPanel';
 import { DetailHeader } from '../components/DetailHeader';
-import { MetricCard } from '../components/MetricCard';
 import { SectionHeader } from '../components/SectionHeader';
 import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
@@ -431,27 +429,17 @@ export function BugDetailPage() {
           }
         />
 
-        <div className="flex items-center gap-2 text-sm"><span>标签</span><ProjectLabelBadges labels={bug?.labels} limit={20} /></div>
-        <div className="grid gap-5 md:grid-cols-4">
-          <MetricCard label="当前状态" value={formatBugStatus(bug?.status ?? 'OPEN')} helpText="缺陷当前所处的处理阶段。" />
-          <MetricCard label="严重级别" value={formatSeverity(bug?.severity ?? 'MEDIUM')} helpText="用于标记影响范围和风险等级。" />
-          <MetricCard label="优先级" value={formatPriority(bug?.priority ?? 'MEDIUM')} helpText="用于安排修复顺序与处理节奏。" />
-          <MetricCard label="所属工作区" value={bug?.workspace?.name ?? '未绑定'} helpText="当前缺陷所属的项目空间。" />
-        </div>
-
-        <div className="grid items-start gap-5 min-[1281px]:grid-cols-[minmax(0,1.5fr)_360px] max-[1280px]:grid-cols-1">
-          <div className="flex flex-col gap-[18px]">
-            <Card className="rounded-md border border-border bg-card">
-              <CardHeader className="pb-4">
-                <SectionHeader eyebrow="Edit Bug" title="编辑缺陷" />
-              </CardHeader>
-              <CardContent className="p-5 pt-0">
-                {loading ? (
-                  <div className="flex min-h-40 items-center justify-center">
-                    <Spinner className="h-7 w-7" />
-                  </div>
-                ) : (
-              <form className="flex flex-col gap-4" onSubmit={(event) => void handleSubmit(event)}>
+        {loading && !bug ? (
+          <Card><CardContent className="flex min-h-48 items-center justify-center"><Spinner className="h-7 w-7" /></CardContent></Card>
+        ) : bug ? (
+          <form className="flex flex-col gap-5" onSubmit={(event) => void handleSubmit(event)}>
+            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+              <div className="flex flex-col gap-5">
+                <Card>
+                  <CardHeader className="pb-4">
+                    <SectionHeader eyebrow="Bug content" title="缺陷内容" description="记录故障现象、复现条件和修复结果。" />
+                  </CardHeader>
+                  <CardContent className="flex flex-col gap-4">
                 {saveFeedback ? (
                   <Alert variant={saveFeedback.variant} className="mb-1">
                     <AlertTitle>{saveFeedback.title}</AlertTitle>
@@ -467,15 +455,6 @@ export function BugDetailPage() {
                   />
                 </div>
                 <div className="flex flex-col gap-2">
-                  <label className="text-sm font-semibold text-foreground">参与人（可多选）</label>
-                  <OrganizationMemberMultiSelect
-                    value={draft.participantUserIds}
-                    selectedMembers={(bug?.members ?? []).filter(member => member.role === 'PARTICIPANT').map(member => ({ id: member.user.id, displayName: member.user.displayName }))}
-                    onChange={participantUserIds => setDraft(current => ({ ...current, participantUserIds }))}
-                    disabled={saving}
-                  />
-                </div>
-                <div className="flex flex-col gap-2">
                   <label className="text-sm font-semibold text-foreground" htmlFor="bug-description">描述</label>
                   <Textarea
                     id="bug-description"
@@ -483,87 +462,6 @@ export function BugDetailPage() {
                     value={draft.description}
                     onChange={(event) => setDraft((current) => ({ ...current, description: event.target.value }))}
                   />
-                </div>
-                <div className="space-y-2"><label className="text-sm font-semibold">标签（可选）</label><ProjectLabelSelect projectId={bug?.projectId ?? bug?.project?.id ?? ''} value={labels} onChange={setLabels} disabled={saving} /></div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="flex flex-col gap-2">
-                    <label className="text-sm font-semibold text-foreground">版本</label>
-                    <PagedSelect
-                      value={draft.versionId}
-                      selectedLabel={bug?.version?.id === draft.versionId ? bug.version.name : undefined}
-                      label="版本"
-                      placeholder="未挂版本"
-                      allowClear
-                      emptyLabel="未挂版本"
-                      scopeKey={bug?.projectId ?? bug?.project?.id ?? ''}
-                      loadPage={query => api.listProjectVersions(bug?.projectId ?? bug?.project?.id ?? '', query)}
-                      onValueChange={value => setDraft(current => ({ ...current, versionId: value }))}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <label className="text-sm font-semibold text-foreground">负责人</label>
-                    <PagedSelect
-                      value={draft.ownerUserId}
-                      selectedLabel={bug?.ownerUser?.id === draft.ownerUserId ? bug.ownerUser.displayName : undefined}
-                      label="负责人"
-                      placeholder="未指定负责人"
-                      allowClear
-                      emptyLabel="未指定负责人"
-                      scopeKey={bug?.workspaceId ?? bug?.workspace?.id ?? ''}
-                      loadPage={async query => {
-                        const result = await api.getOrganizationMembers({ ...query, status: 'ACTIVE' });
-                        return { ...result, items: result.items.map(member => ({ id: member.id, name: member.displayName ?? member.account ?? member.id })) };
-                      }}
-                      onValueChange={value => setDraft(current => ({ ...current, ownerUserId: value }))}
-                    />
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-3">
-                  <div className="flex min-w-[220px] flex-1 flex-col gap-2">
-                    <label className="text-sm font-semibold text-foreground">状态</label>
-                    <Select value={draft.status} onValueChange={(value) => setDraft((current) => ({ ...current, status: value }))}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="OPEN">{formatBugStatus('OPEN')}</SelectItem>
-                        <SelectItem value="CONFIRMED">{formatBugStatus('CONFIRMED')}</SelectItem>
-                        <SelectItem value="FIXING">{formatBugStatus('FIXING')}</SelectItem>
-                        <SelectItem value="FIXED">{formatBugStatus('FIXED')}</SelectItem>
-                        <SelectItem value="VERIFIED">{formatBugStatus('VERIFIED')}</SelectItem>
-                        <SelectItem value="CLOSED">{formatBugStatus('CLOSED')}</SelectItem>
-                        <SelectItem value="WONT_FIX">{formatBugStatus('WONT_FIX')}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="flex min-w-[220px] flex-1 flex-col gap-2">
-                    <label className="text-sm font-semibold text-foreground">严重级别</label>
-                    <Select value={draft.severity} onValueChange={(value) => setDraft((current) => ({ ...current, severity: value }))}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="LOW">{formatSeverity('LOW')}</SelectItem>
-                        <SelectItem value="MEDIUM">{formatSeverity('MEDIUM')}</SelectItem>
-                        <SelectItem value="HIGH">{formatSeverity('HIGH')}</SelectItem>
-                        <SelectItem value="CRITICAL">{formatSeverity('CRITICAL')}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="flex min-w-[220px] flex-1 flex-col gap-2">
-                    <label className="text-sm font-semibold text-foreground">优先级</label>
-                    <Select value={draft.priority} onValueChange={(value) => setDraft((current) => ({ ...current, priority: value }))}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="LOW">{formatPriority('LOW')}</SelectItem>
-                        <SelectItem value="MEDIUM">{formatPriority('MEDIUM')}</SelectItem>
-                        <SelectItem value="HIGH">{formatPriority('HIGH')}</SelectItem>
-                        <SelectItem value="URGENT">{formatPriority('URGENT')}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
                 </div>
                 <div className="flex flex-col gap-2">
                   <label className="text-sm font-semibold text-foreground" htmlFor="bug-branch">分支</label>
@@ -644,16 +542,103 @@ export function BugDetailPage() {
                 <UiButton type="submit" disabled={saving} className="self-start min-w-[120px]">
                   保存变更
                 </UiButton>
-              </form>
-                )}
-              </CardContent>
-            </Card>
-          </div>
+                  </CardContent>
+                </Card>
+              </div>
 
-          <div className="flex flex-col gap-[18px]">
-            <Card className="rounded-md border border-border bg-card">
-              <CardHeader className="pb-4"><SectionHeader eyebrow="Collaboration" title="评论" /></CardHeader>
-              <CardContent className="space-y-5 p-5 pt-0">
+              <aside className="flex flex-col gap-5">
+                <Card>
+                  <CardHeader className="flex-row items-center justify-between space-y-0">
+                    <SectionHeader eyebrow="Properties" title="工作项信息" />
+                  </CardHeader>
+                  <CardContent className="flex flex-col gap-4">
+                    <dl className="space-y-3 border-b border-border pb-4 text-sm">
+                      <div className="flex items-center justify-between gap-3"><dt className="text-muted-foreground">所属项目</dt><dd className="truncate text-right">{bug.project?.name ?? '未绑定项目'}</dd></div>
+                      <div className="flex items-center justify-between gap-3"><dt className="text-muted-foreground">所属工作区</dt><dd className="truncate text-right">{bug.workspace?.name ?? '未绑定工作区'}</dd></div>
+                    </dl>
+                    <div className="flex flex-col gap-2">
+                      <label className="text-sm font-medium text-foreground">发布版本</label>
+                      <PagedSelect
+                        value={draft.versionId}
+                        selectedLabel={bug.version?.id === draft.versionId ? bug.version.name : undefined}
+                        label="发布版本"
+                        placeholder="未挂版本"
+                        allowClear
+                        emptyLabel="未挂版本"
+                        scopeKey={bug.projectId ?? bug.project?.id ?? ''}
+                        loadPage={query => api.listProjectVersions(bug.projectId ?? bug.project?.id ?? '', query)}
+                        onValueChange={value => setDraft(current => ({ ...current, versionId: value }))}
+                        disabled={saving}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <label className="text-sm font-medium text-foreground">负责人</label>
+                      <PagedSelect
+                        value={draft.ownerUserId}
+                        selectedLabel={bug.ownerUser?.id === draft.ownerUserId ? bug.ownerUser.displayName : undefined}
+                        label="负责人"
+                        placeholder="未指定负责人"
+                        allowClear
+                        emptyLabel="未指定负责人"
+                        scopeKey={bug.workspaceId ?? bug.workspace?.id ?? ''}
+                        loadPage={async query => {
+                          const result = await api.getOrganizationMembers({ ...query, status: 'ACTIVE' });
+                          return { ...result, items: result.items.map(member => ({ id: member.id, name: member.displayName ?? member.account ?? member.id })) };
+                        }}
+                        onValueChange={value => setDraft(current => ({ ...current, ownerUserId: value }))}
+                        disabled={saving}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <label className="text-sm font-medium text-foreground">参与人</label>
+                      <OrganizationMemberMultiSelect
+                        value={draft.participantUserIds}
+                        selectedMembers={(bug.members ?? []).filter(member => member.role === 'PARTICIPANT').map(member => ({ id: member.user.id, displayName: member.user.displayName }))}
+                        onChange={participantUserIds => setDraft(current => ({ ...current, participantUserIds }))}
+                        disabled={saving}
+                      />
+                    </div>
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
+                      <div className="flex flex-col gap-2">
+                        <label className="text-sm font-medium text-foreground">优先级</label>
+                        <Select value={draft.priority} onValueChange={value => setDraft(current => ({ ...current, priority: value }))} disabled={saving}>
+                          <SelectTrigger><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="LOW">{formatPriority('LOW')}</SelectItem>
+                            <SelectItem value="MEDIUM">{formatPriority('MEDIUM')}</SelectItem>
+                            <SelectItem value="HIGH">{formatPriority('HIGH')}</SelectItem>
+                            <SelectItem value="URGENT">{formatPriority('URGENT')}</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="flex flex-col gap-2">
+                        <label className="text-sm font-medium text-foreground">严重级别</label>
+                        <Select value={draft.severity} onValueChange={value => setDraft(current => ({ ...current, severity: value }))} disabled={saving}>
+                          <SelectTrigger><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="LOW">{formatSeverity('LOW')}</SelectItem>
+                            <SelectItem value="MEDIUM">{formatSeverity('MEDIUM')}</SelectItem>
+                            <SelectItem value="HIGH">{formatSeverity('HIGH')}</SelectItem>
+                            <SelectItem value="CRITICAL">{formatSeverity('CRITICAL')}</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 text-sm"><span className="text-muted-foreground">当前状态</span><Badge variant="secondary">{formatBugStatus(bug.status)}</Badge></div>
+                    <div className="flex flex-col gap-2"><label className="text-sm font-medium text-foreground">标签</label><ProjectLabelSelect projectId={bug.projectId ?? bug.project?.id ?? ''} value={labels} onChange={setLabels} disabled={saving} /></div>
+                  </CardContent>
+                </Card>
+              </aside>
+            </div>
+          </form>
+        ) : (
+          <Card><CardContent className="space-y-3 p-5"><p>缺陷详情加载失败。</p><UiButton variant="outline" onClick={() => void refresh()}>重新加载</UiButton></CardContent></Card>
+        )}
+
+        {bug ? <Card>
+          <CardHeader className="pb-4"><SectionHeader eyebrow="Collaboration" title="评论与附件" description="记录处理进展，并集中管理缺陷相关文件。" /></CardHeader>
+          <CardContent className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.75fr)]">
+            <div className="space-y-5">
                 <div className="space-y-3">
                   {comments.length === 0 ? <p className="text-sm text-muted-foreground">还没有评论。</p> : comments.map(comment => (
                     <div key={comment.id} className="rounded-md border border-border bg-muted/30 p-3">
@@ -666,13 +651,16 @@ export function BugDetailPage() {
                   <Textarea value={commentDraft} onChange={event => setCommentDraft(event.target.value)} rows={3} placeholder="补充处理进展或验证结果" />
                   <UiButton type="submit" size="sm" disabled={commentSubmitting || !commentDraft.trim()}>{commentSubmitting ? '发送中...' : '发表评论'}</UiButton>
                 </form>
-                <div className="space-y-2">
+            </div>
+            <div className="space-y-2">
                   <div className="flex items-center justify-between"><span className="text-sm font-semibold">缺陷附件</span><label className="cursor-pointer text-sm text-primary hover:underline"><input type="file" className="hidden" disabled={attachmentUploading} onChange={(event) => void uploadAttachment(event)} />{attachmentUploading ? '上传中...' : '上传文件'}</label></div>
                   {attachments.length === 0 ? <p className="text-sm text-muted-foreground">还没有文件附件。</p> : attachments.map(attachment => <div key={attachment.id} className="flex items-center gap-2 rounded border border-border px-3 py-2 text-sm"><button type="button" className="min-w-0 flex-1 truncate text-left hover:underline" onClick={() => void downloadAttachment(attachment)}>{attachment.fileName}</button><span className="shrink-0 text-xs text-muted-foreground">{Math.ceil(attachment.sizeBytes / 1024)} KB</span><UiButton type="button" variant="ghost" size="sm" onClick={() => void deleteAttachment(attachment)}>删除</UiButton></div>)}
-                </div>
-              </CardContent>
-            </Card>
-            <ContextPanel
+            </div>
+          </CardContent>
+        </Card> : null}
+
+        {bug ? <div className="grid items-start gap-5 lg:grid-cols-2">
+          <ContextPanel
               eyebrow="Fix"
               title="修复上下文"
               description="查看缺陷关联的修复需求与修复工作流。"
@@ -699,7 +687,7 @@ export function BugDetailPage() {
               </div>
             </ContextPanel>
 
-            <ContextPanel
+          <ContextPanel
               eyebrow="Source"
               title="来源上下文"
               description="回看当前缺陷对应的原始需求、分支以及 AI 审查结论。"
@@ -723,9 +711,8 @@ export function BugDetailPage() {
                 </div>
               ) : null}
               </div>
-            </ContextPanel>
-          </div>
-        </div>
+          </ContextPanel>
+        </div> : null}
       </div>
 
       <Dialog open={fixModalOpen} onOpenChange={setFixModalOpen}>

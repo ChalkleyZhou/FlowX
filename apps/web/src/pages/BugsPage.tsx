@@ -1,6 +1,5 @@
 import type { ProjectLabelSummary } from '../types';
 import { ProjectLabelSelect } from '../components/ProjectLabelSelect';
-import { ProjectLabelBadges } from '../components/ProjectLabelBadges';
 import { useProjectLabelFilter } from '../hooks/use-project-label-filter';
 import { ListQueryActions } from '../components/ListQueryActions';
 import { submitQueryOnEnter, useDraftQuery } from '../hooks/use-draft-query';
@@ -13,10 +12,10 @@ import { api } from '../api';
 import { useScopedProjectId } from '../project-scope-context';
 import { EmptyState } from '../components/EmptyState';
 import { ProjectRequiredState } from '../components/ProjectRequiredState';
+import { BugListTable } from '../components/BugListTable';
 import { ListToolbar } from '../components/ListToolbar';
 import { MetricCard } from '../components/MetricCard';
 import { PageHeader } from '../components/PageHeader';
-import { RecordListItem } from '../components/RecordListItem';
 import { SectionHeader } from '../components/SectionHeader';
 import {
   Dialog,
@@ -26,7 +25,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../components/ui/dialog';
-import { Badge } from '../components/ui/badge';
 import { Button as UiButton } from '../components/ui/button';
 import { Card, CardContent, CardHeader } from '../components/ui/card';
 import { Input as UiInput } from '../components/ui/input';
@@ -51,9 +49,7 @@ import {
 import {
   formatBugStatus,
   formatPriority,
-  formatPriorityLabel,
   formatSeverity,
-  formatSeverityLabel,
 } from '../utils/label-utils';
 import { useStoredListFilters } from '../utils/list-filter-storage';
 
@@ -215,25 +211,26 @@ export function BugsPage() {
     }
   }
 
+  function openCreateModal() {
+    setCreateWithAi(true);
+    if (scopedProjectId) {
+      void api.getProject(scopedProjectId).then(project => {
+        setCreateLabels([]);
+        setCreateProjectContext({ name: project.name, versionName: project.currentVersion?.name ?? '未设置当前版本' });
+        setCreateDraft(current => ({ ...current, projectId: project.id, versionId: project.currentVersionId ?? '', workspaceId: project.workspace.id }));
+        setCreateModalOpen(true);
+      }).catch(error => toast.error(error instanceof Error ? error.message : '加载项目失败'));
+    } else {
+      setCreateModalOpen(true);
+    }
+  }
+
   return (
     <>
       <PageHeader
-        eyebrow="Bug Registry"
-        title="缺陷中心"
+        eyebrow="Bugs"
+        title="缺陷"
         description="集中管理手动登记与 AI 审查沉淀的缺陷，统一查看严重级别、优先级、来源流程和修复上下文。"
-        actions={
-          <UiButton onClick={() => {
-            setCreateWithAi(true);
-            if (scopedProjectId) {
-              void api.getProject(scopedProjectId).then(project => {
-                setCreateLabels([]);
-                setCreateProjectContext({ name: project.name, versionName: project.currentVersion?.name ?? '未设置当前版本' });
-                setCreateDraft(current => ({ ...current, projectId: project.id, versionId: project.currentVersionId ?? '', workspaceId: project.workspace.id }));
-                setCreateModalOpen(true);
-              }).catch(error => toast.error(error instanceof Error ? error.message : '加载项目失败'));
-            } else { setCreateModalOpen(true); }
-          }}>新建缺陷</UiButton>
-        }
       />
       <Dialog
         open={createModalOpen}
@@ -392,146 +389,108 @@ export function BugsPage() {
       </div>
       <Card className="rounded-md border border-border bg-card">
         <CardHeader className="pb-4">
-          <SectionHeader eyebrow="Bug Registry" title="缺陷列表" />
+          <SectionHeader
+            eyebrow="Bug Pool"
+            title="缺陷列表"
+            extra={<UiButton onClick={openCreateModal}>新建缺陷</UiButton>}
+          />
         </CardHeader>
         <CardContent className="p-5 pt-0">
+          <ListToolbar
+            search={(
+              <UiInput
+                aria-label="搜索缺陷"
+                placeholder="搜索缺陷名称、编号或描述"
+                value={queryDraft.draft.keyword}
+                onChange={(event) => queryDraft.patch({ keyword: event.target.value })}
+                onKeyDown={(event) => submitQueryOnEnter(event, applyFilters)}
+              />
+            )}
+            filters={(
+              <>
+                <div className="min-w-48"><ProjectLabelSelect projectId={scopedProjectId} value={labelFilter.draft} onChange={labelFilter.setDraft} label="按标签筛选" />{labelFilter.error ? <p role="alert" className="text-xs text-destructive">{labelFilter.error}</p> : null}</div>
+                <PagedSelect value={queryDraft.draft.workspaceId} label="按工作区筛选" placeholder="全部工作区" allowClear emptyLabel="全部工作区" className="w-[180px]" loadPage={api.getWorkspaces}
+                  onValueChange={value => queryDraft.patch({ workspaceId: value })} />
+                <Select
+                  value={queryDraft.draft.status || '__all__'}
+                  onValueChange={(value) => queryDraft.patch({ status: value === '__all__' ? '' : value })}
+                >
+                  <SelectTrigger className="w-[180px]" aria-label="按状态筛选">
+                    <SelectValue placeholder="按状态筛选" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">全部状态</SelectItem>
+                    <SelectItem value="OPEN">{formatBugStatus('OPEN')}</SelectItem>
+                    <SelectItem value="CONFIRMED">{formatBugStatus('CONFIRMED')}</SelectItem>
+                    <SelectItem value="FIXING">{formatBugStatus('FIXING')}</SelectItem>
+                    <SelectItem value="FIXED">{formatBugStatus('FIXED')}</SelectItem>
+                    <SelectItem value="VERIFIED">{formatBugStatus('VERIFIED')}</SelectItem>
+                    <SelectItem value="CLOSED">{formatBugStatus('CLOSED')}</SelectItem>
+                    <SelectItem value="WONT_FIX">{formatBugStatus('WONT_FIX')}</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={queryDraft.draft.severity || '__all__'}
+                  onValueChange={(value) => queryDraft.patch({ severity: value === '__all__' ? '' : value })}
+                >
+                  <SelectTrigger className="w-[180px]" aria-label="按严重级别筛选">
+                    <SelectValue placeholder="按严重级别筛选" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">全部严重级别</SelectItem>
+                    <SelectItem value="LOW">{formatSeverity('LOW')}</SelectItem>
+                    <SelectItem value="MEDIUM">{formatSeverity('MEDIUM')}</SelectItem>
+                    <SelectItem value="HIGH">{formatSeverity('HIGH')}</SelectItem>
+                    <SelectItem value="CRITICAL">{formatSeverity('CRITICAL')}</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={queryDraft.draft.priority || '__all__'}
+                  onValueChange={(value) => queryDraft.patch({ priority: value === '__all__' ? '' : value })}
+                >
+                  <SelectTrigger className="w-[180px]" aria-label="按优先级筛选">
+                    <SelectValue placeholder="按优先级筛选" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">全部优先级</SelectItem>
+                    <SelectItem value="LOW">{formatPriority('LOW')}</SelectItem>
+                    <SelectItem value="MEDIUM">{formatPriority('MEDIUM')}</SelectItem>
+                    <SelectItem value="HIGH">{formatPriority('HIGH')}</SelectItem>
+                    <SelectItem value="URGENT">{formatPriority('URGENT')}</SelectItem>
+                  </SelectContent>
+                </Select>
+                <ListQueryActions onQuery={applyFilters} onClear={clearFilters} showClear={showClear} />
+              </>
+            )}
+          />
           {list.error ? <p role="alert" className="mb-3 text-sm text-destructive">{list.error}<UiButton variant="ghost" onClick={refresh}>重试</UiButton></p> : null}
           {!scopedProjectId ? (
             <ProjectRequiredState />
-          ) : loading && pagedBugs.length === 0 && !keyword ? (
+          ) : loading && pagedBugs.length === 0 ? (
             <div className="flex min-h-40 items-center justify-center">
               <Spinner className="h-7 w-7" />
             </div>
-          ) : (
-            <>
-              <ListToolbar
-                search={(
-                  <UiInput
-                    aria-label="搜索缺陷"
-                    placeholder="搜索标题、描述、需求、工作区"
-                    value={queryDraft.draft.keyword}
-                    onChange={(event) => queryDraft.patch({ keyword: event.target.value })}
-                    onKeyDown={(event) => submitQueryOnEnter(event, applyFilters)}
-                  />
-                )}
-                filters={(
-                  <>
-                    <div className="min-w-48"><ProjectLabelSelect projectId={scopedProjectId} value={labelFilter.draft} onChange={labelFilter.setDraft} label="按标签筛选" />{labelFilter.error ? <p role="alert" className="text-xs text-destructive">{labelFilter.error}</p> : null}</div>
-                    <PagedSelect value={queryDraft.draft.workspaceId} label="按工作区筛选" placeholder="全部工作区" allowClear emptyLabel="全部工作区" className="w-[180px]" loadPage={api.getWorkspaces}
-                      onValueChange={value => queryDraft.patch({ workspaceId: value })} />
-                    <Select
-                      value={queryDraft.draft.status || '__all__'}
-                      onValueChange={(value) => queryDraft.patch({ status: value === '__all__' ? '' : value })}
-                    >
-                      <SelectTrigger className="w-[180px]">
-                        <SelectValue placeholder="按状态筛选" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__all__">全部状态</SelectItem>
-                        <SelectItem value="OPEN">{formatBugStatus('OPEN')}</SelectItem>
-                        <SelectItem value="CONFIRMED">{formatBugStatus('CONFIRMED')}</SelectItem>
-                        <SelectItem value="FIXING">{formatBugStatus('FIXING')}</SelectItem>
-                        <SelectItem value="FIXED">{formatBugStatus('FIXED')}</SelectItem>
-                        <SelectItem value="VERIFIED">{formatBugStatus('VERIFIED')}</SelectItem>
-                        <SelectItem value="CLOSED">{formatBugStatus('CLOSED')}</SelectItem>
-                        <SelectItem value="WONT_FIX">{formatBugStatus('WONT_FIX')}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <Select
-                      value={queryDraft.draft.severity || '__all__'}
-                      onValueChange={(value) => queryDraft.patch({ severity: value === '__all__' ? '' : value })}
-                    >
-                      <SelectTrigger className="w-[180px]">
-                        <SelectValue placeholder="按严重级别筛选" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__all__">全部严重级别</SelectItem>
-                        <SelectItem value="LOW">{formatSeverity('LOW')}</SelectItem>
-                        <SelectItem value="MEDIUM">{formatSeverity('MEDIUM')}</SelectItem>
-                        <SelectItem value="HIGH">{formatSeverity('HIGH')}</SelectItem>
-                        <SelectItem value="CRITICAL">{formatSeverity('CRITICAL')}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <Select
-                      value={queryDraft.draft.priority || '__all__'}
-                      onValueChange={(value) => queryDraft.patch({ priority: value === '__all__' ? '' : value })}
-                    >
-                      <SelectTrigger className="w-[180px]">
-                        <SelectValue placeholder="按优先级筛选" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__all__">全部优先级</SelectItem>
-                        <SelectItem value="LOW">{formatPriority('LOW')}</SelectItem>
-                        <SelectItem value="MEDIUM">{formatPriority('MEDIUM')}</SelectItem>
-                        <SelectItem value="HIGH">{formatPriority('HIGH')}</SelectItem>
-                        <SelectItem value="URGENT">{formatPriority('URGENT')}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <ListQueryActions onQuery={applyFilters} onClear={clearFilters} showClear={showClear} />
-                  </>
-                )}
-              />
-        {pagedBugs.length > 0 ? (
+          ) : pagedBugs.length > 0 ? (
           <>
-            <div className="flex flex-col gap-3.5">
-              {pagedBugs.map((item) => (
-              <RecordListItem
-                key={item.id}
-                title={<div className="space-y-1"><div className="text-base font-semibold leading-6 text-foreground">{item.title}</div><div className="text-xs font-normal text-muted-foreground">{item.displayCode ?? item.id}</div></div>}
-                badges={
+            <div className="overflow-x-auto rounded-md border border-border">
+              <BugListTable
+                items={pagedBugs}
+                returnTo={`${location.pathname}${location.search}`}
+                onStatusChange={(item, status) => void handleStatusChange(item, status)}
+                statusUpdatingId={statusUpdatingId}
+                renderActions={(item) => (
                   <>
-                    <Badge variant="destructive">{formatSeverityLabel(item.severity)}</Badge>
-                    <Badge variant="outline">{formatPriorityLabel(item.priority)}</Badge>
-                    <span className="inline-flex items-center gap-1 text-xs"><span className="text-muted-foreground">标签</span><ProjectLabelBadges labels={item.labels} /></span>
-                    <Select value={item.status} onValueChange={(value) => void handleStatusChange(item, value)} disabled={statusUpdatingId === item.id}>
-                      <SelectTrigger className="h-7 w-[108px] rounded-full border-border px-3 text-xs">
-                        <SelectValue aria-label="修改缺陷状态" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="OPEN">{formatBugStatus('OPEN')}</SelectItem>
-                        <SelectItem value="CONFIRMED">{formatBugStatus('CONFIRMED')}</SelectItem>
-                        <SelectItem value="FIXING">{formatBugStatus('FIXING')}</SelectItem>
-                        <SelectItem value="FIXED">{formatBugStatus('FIXED')}</SelectItem>
-                        <SelectItem value="VERIFIED">{formatBugStatus('VERIFIED')}</SelectItem>
-                        <SelectItem value="CLOSED">{formatBugStatus('CLOSED')}</SelectItem>
-                        <SelectItem value="WONT_FIX">{formatBugStatus('WONT_FIX')}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <Badge variant="default">
-                      {item.workspace?.name ?? '未绑定工作区'}
-                    </Badge>
+                    <UiButton variant="default" size="sm" asChild><Link to={`/bugs/${item.id}`} state={{ returnTo: `${location.pathname}${location.search}` }}>详情</Link></UiButton>
+                    {item.workflowRun?.id ? <UiButton variant="outline" size="sm" asChild><Link to={`/workflow-runs/${item.workflowRun.id}`}>来源流程</Link></UiButton> : null}
                   </>
-                }
-                description={<p className="leading-6">{item.description}</p>}
-                details={
-                  <>
-                    <p className="text-sm leading-6 text-muted-foreground">来源工作项：{item.workItem ? `${item.workItem.displayCode ?? item.workItem.id} · ${item.workItem.title}` : '未关联工作项'}</p>
-                    <p className="text-sm leading-6 text-muted-foreground">版本：{item.version?.name ?? '未挂版本'} · 负责人：{item.ownerUser?.displayName ?? '未指定'}</p>
-                    <p className="text-sm leading-6 text-muted-foreground">分支：{item.branchName ?? '未记录分支'}</p>
-                  </>
-                }
-                actions={
-                  <>
-                    <UiButton variant="outline" asChild>
-                      <Link to={`/bugs/${item.id}`} state={{ returnTo: `${location.pathname}${location.search}` }}>查看详情</Link>
-                    </UiButton>
-                    {item.workflowRun?.id ? (
-                      <UiButton variant="outline" asChild>
-                        <Link to={`/workflow-runs/${item.workflowRun.id}`}>查看来源流程</Link>
-                      </UiButton>
-                    ) : null}
-                  </>
-                }
+                )}
               />
-              ))}
             </div>
-            <ListPagination page={list.page} total={list.total} loading={loading} onPageChange={list.onPageChange} label="Bug列表分页" />
+            <ListPagination page={list.page} total={list.total} pageSize={20} loading={loading} onPageChange={list.onPageChange} label="缺陷列表分页" />
           </>
         ) : (
-          <EmptyState description="当前还没有缺陷，可点击「新建缺陷」登记，或从 AI 审查阶段转换。" />
+          <EmptyState description={showClear ? '当前筛选条件下没有缺陷，请调整筛选或清除条件。' : '当前还没有缺陷，可点击「新建缺陷」登记，或从 AI 审查阶段转换。'} />
         )}
-            </>
-          )}
         </CardContent>
       </Card>
     </>
