@@ -407,14 +407,26 @@ export class YunxiaoMembersService {
 
   private pickText(...values: unknown[]): string | null {
     for (const value of values) {
-      if (typeof value === 'string' && value.trim()) return value.trim();
+      if (typeof value === 'string' && value.trim()) {
+        const text = value.trim();
+        if ((text.startsWith('{') && text.endsWith('}')) || (text.startsWith('[') && text.endsWith(']'))) {
+          try {
+            const parsed = JSON.parse(text) as unknown;
+            const nested = this.pickText(parsed);
+            if (nested) return nested;
+          } catch {
+            // Keep the original rich text when it is not JSON.
+          }
+        }
+        return text;
+      }
       if (Array.isArray(value)) {
         const text = value.map((item) => this.pickText(item)).filter(Boolean).join('\n').trim();
         if (text) return text;
       }
       const record = this.asRecord(value);
       if (record) {
-        const text = this.pickText(record.content, record.html, record.text, record.value, record.description);
+        const text = this.pickText(record.content, record.html, record.text, record.value, record.description, record.body, record.children, record.blocks);
         if (text) return text;
       }
     }

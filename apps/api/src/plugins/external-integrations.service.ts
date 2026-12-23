@@ -561,7 +561,7 @@ export class ExternalIntegrationsService {
         ownerUserId: bug.assignedToIdentifier ? flowxUserByCloudId.get(bug.assignedToIdentifier) : undefined,
         ...(participantUserIds.length ? { participantUserIds } : {}),
       }, { user: { id: actingUserId }, organization: { id: organizationId } }));
-      this.logger.log(JSON.stringify({ event: 'YUNXIAO_BUG_FIELDS_RESYNCED', workItemId, organizationId, ownerMapped: Boolean(bug.assignedToIdentifier && flowxUserByCloudId.has(bug.assignedToIdentifier)), participantMappedCount: participantUserIds.length }));
+      this.logger.log(JSON.stringify({ event: 'YUNXIAO_BUG_FIELDS_RESYNCED', workItemId, organizationId, descriptionLength: bug.document?.length ?? 0, ownerMapped: Boolean(bug.assignedToIdentifier && flowxUserByCloudId.has(bug.assignedToIdentifier)), participantMappedCount: participantUserIds.length }));
     } catch (error) {
       this.logger.warn(JSON.stringify({ event: 'YUNXIAO_BUG_FIELDS_RESYNC_FAILED', workItemId, organizationId, reason: error instanceof Error ? error.message : 'unknown' }));
     }

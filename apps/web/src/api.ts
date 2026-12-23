@@ -271,7 +271,7 @@ export function getBugScreenshotUrl(bugId: string, screenshotId: string) {
 
 export type ListQuery = PageQuery & {
   labelIds?: string[];
-  workspaceId?: string; projectId?: string; versionId?: string; projectVersionId?: string;
+  workspaceId?: string; projectId?: string; versionId?: string; projectVersionId?: string; ownerId?: string;
   requirementId?: string; workItemId?: string; workflowRunId?: string; status?: string; priority?: string;
   planningStatus?: string; severity?: string; runType?: string; role?: string;
   libraryId?: string; moduleId?: string; parentId?: string | null;
