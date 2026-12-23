@@ -10,10 +10,11 @@ export function FilterBar({ children, className }: FilterBarProps) {
   return (
     <div
       className={cn(
-        'flex w-full min-w-0 flex-wrap items-center gap-2',
-        '[&>*:not(button)]:min-w-0 [&>*:not(button)]:w-full [&>*:not(button)]:max-w-[280px] [&>*:not(button)]:flex-[1_1_220px]',
-        '[&>button[role=combobox]]:w-full [&>button[role=combobox]]:min-w-0 [&>button[role=combobox]]:flex-[1_1_220px] [&>button[role=combobox]]:max-w-[280px]',
-        '[&>button:not([role=combobox])]:w-auto [&>button:not([role=combobox])]:flex-none',
+        'grid w-full min-w-0 grid-cols-1 items-center gap-2 sm:grid-cols-[repeat(auto-fit,minmax(184px,1fr))]',
+        '[&>*:not(button)]:min-w-0 [&>*:not(button)]:w-full',
+        '[&>[data-list-query-actions]]:min-w-[184px]',
+        '[&>button[role=combobox]]:w-full [&>button[role=combobox]]:min-w-0',
+        '[&>button:not([role=combobox])]:w-auto [&>button:not([role=combobox])]:justify-self-start',
         className,
       )}
     >
