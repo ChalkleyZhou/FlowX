@@ -53,6 +53,49 @@ describe('DingTalkAuthProvider', () => {
     vi.unstubAllGlobals();
   });
 
+  it('uses the DingTalk real name before the nickname', async () => {
+    const provider = new DingTalkAuthProvider({
+      get: vi.fn((key: string) => {
+        switch (key) {
+          case 'DINGTALK_APP_ID':
+            return 'app-id';
+          case 'DINGTALK_APP_SECRET':
+            return 'app-secret';
+          case 'DINGTALK_TOKEN_URL':
+            return 'https://example.com/token';
+          case 'DINGTALK_PROFILE_URL':
+            return 'https://example.com/profile';
+          case 'DINGTALK_ORGS_URL':
+            return 'https://example.com/orgs';
+          default:
+            return undefined;
+        }
+      }),
+    } as never);
+
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ accessToken: 'access-token' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ unionId: 'union-1', name: '张三', nick: '三哥' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ organizations: [] }),
+      }));
+
+    const result = await provider.exchangeCode({
+      code: 'oauth-code',
+      redirectUri: 'https://app.example.com/api/auth/dingtalk/callback',
+    });
+
+    expect(result.profile.displayName).toBe('张三');
+    vi.unstubAllGlobals();
+  });
+
   it('prefers the organization returned by the token response corpId', async () => {
     const provider = new DingTalkAuthProvider({
       get: vi.fn((key: string) => {

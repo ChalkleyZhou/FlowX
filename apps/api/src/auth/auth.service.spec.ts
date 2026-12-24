@@ -294,3 +294,59 @@ describe('AuthService.getSession organization membership', () => {
     );
   });
 });
+
+describe('AuthService DingTalk login display name', () => {
+  it('preserves the synchronized real name when the login profile only has a nickname', async () => {
+    const syncedUser = {
+      id: 'user-1',
+      email: null,
+      displayName: '张三',
+      avatarUrl: null,
+    };
+    const prisma = {
+      authIdentity: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'identity-1',
+          userId: syncedUser.id,
+          user: syncedUser,
+        }),
+        update: vi.fn(),
+      },
+      user: {
+        update: vi.fn().mockResolvedValue(syncedUser),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(syncedUser),
+      },
+      userOrganization: {
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+      userSession: {
+        create: vi.fn(),
+      },
+    };
+    const service = new AuthService(
+      prisma as never,
+      { listProviders: () => [], getProvider: vi.fn() } as never,
+      { hashPassword: vi.fn(), verifyPassword: vi.fn() } as never,
+    );
+
+    await (service as unknown as {
+      finalizeLogin: (
+        provider: string,
+        profile: { userId: string; displayName: string; raw: unknown },
+        organization: null,
+      ) => Promise<unknown>;
+    }).finalizeLogin(
+      'dingtalk',
+      { userId: 'union-1', displayName: '三哥', raw: { nick: '三哥' } },
+      null,
+    );
+
+    expect(prisma.user.update).toHaveBeenCalledWith({
+      where: { id: syncedUser.id },
+      data: {
+        email: undefined,
+        avatarUrl: undefined,
+      },
+    });
+  });
+});

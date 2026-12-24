@@ -140,7 +140,7 @@ export class DingTalkAuthProvider implements AuthProvider {
     const profile: ExternalUserProfile = {
       userId: String(profileJson.unionId ?? profileJson.openId ?? profileJson.userid ?? `dd_${Date.now()}`),
       unionId: profileJson.unionId ? String(profileJson.unionId) : undefined,
-      displayName: String(profileJson.nick ?? profileJson.name ?? '钉钉用户'),
+      displayName: String(profileJson.name ?? profileJson.nick ?? '钉钉用户'),
       email: profileJson.email ? String(profileJson.email) : undefined,
       avatarUrl: profileJson.avatarUrl ? String(profileJson.avatarUrl) : undefined,
       raw: profileJson,

@@ -926,12 +926,17 @@ export class AuthService {
       },
       include: { user: true },
     });
+    const displayName = identity
+      ? provider === 'dingtalk'
+        ? this.readDingTalkRealName(profile.raw)
+        : profile.displayName
+      : profile.displayName;
 
     const user = identity
       ? await this.prisma.user.update({
           where: { id: identity.userId },
           data: {
-            displayName: profile.displayName,
+            ...(displayName ? { displayName } : {}),
             email: profile.email,
             avatarUrl: profile.avatarUrl,
           },
@@ -1013,6 +1018,14 @@ export class AuthService {
       needOrganizationSelection: false,
       ...session,
     };
+  }
+
+  private readDingTalkRealName(raw: unknown) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return undefined;
+    }
+    const name = (raw as Record<string, unknown>).name;
+    return typeof name === 'string' && name.trim() ? name.trim() : undefined;
   }
 
   async createShortLivedSession(
