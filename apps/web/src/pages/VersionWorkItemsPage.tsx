@@ -73,6 +73,7 @@ const versionBugColumns: ResizableListColumn[] = [
   { id: 'severity', label: '严重级别', defaultWidth: 112, minWidth: 96 },
   { id: 'priority', label: '优先级', defaultWidth: 96, minWidth: 88 },
   { id: 'status', label: '状态', defaultWidth: 112, minWidth: 96 },
+  { id: 'owner', label: '负责人', defaultWidth: 128, minWidth: 104 },
   { id: 'workflow', label: '来源工作流', defaultWidth: 148, minWidth: 120 },
   { id: 'branch', label: '分支', defaultWidth: 140, minWidth: 96 },
   { id: 'actions', label: '操作', defaultWidth: 180, minWidth: 148, sticky: true },
@@ -111,6 +112,7 @@ function BugTable({ items, onEdit, onRemove }: { items: Bug[]; onEdit: (item: Bu
     <ResizableListTableCell columnId="severity"><Badge variant="destructive">{formatSeverity(item.severity)}</Badge></ResizableListTableCell>
     <ResizableListTableCell columnId="priority">{formatPriority(item.priority)}</ResizableListTableCell>
     <ResizableListTableCell columnId="status"><Badge variant="secondary">{formatBugStatus(item.status)}</Badge></ResizableListTableCell>
+    <ResizableListTableCell columnId="owner">{item.ownerUser?.displayName ?? '未指定'}</ResizableListTableCell>
     <ResizableListTableCell columnId="workflow" className="text-muted-foreground">{item.workflowRun?.id ? <Link className="text-primary hover:underline" to={`/workflow-runs/${item.workflowRun.id}`}>查看来源流程</Link> : '未关联'}</ResizableListTableCell>
     <ResizableListTableCell columnId="branch" className="text-muted-foreground">{item.branchName || '未记录'}</ResizableListTableCell>
     <ResizableListTableCell columnId="actions"><RowActions onEdit={() => onEdit(item)} onRemove={() => onRemove(item)} /></ResizableListTableCell>
@@ -140,8 +142,9 @@ export function VersionWorkItemsPage({
   const kind = parseKind(searchParams.get('kind'));
   const selectedPriority = searchParams.get('priority') ?? '';
   const selectedStatus = searchParams.get('status') ?? '';
+  const selectedOwnerId = searchParams.get('ownerId') ?? '';
   const selectedQuery = searchParams.get('q') ?? '';
-  const queryDraft = useDraftQuery({ q: selectedQuery, priority: selectedPriority, status: selectedStatus });
+  const queryDraft = useDraftQuery({ q: selectedQuery, priority: selectedPriority, status: selectedStatus, ownerId: selectedOwnerId });
   const toast = useToast();
   const confirm = useConfirm();
   const requestEpoch = useRef(0);
@@ -177,6 +180,7 @@ export function VersionWorkItemsPage({
         q: selectedQuery.trim() || undefined,
         priority: selectedPriority || undefined,
         status: selectedStatus || undefined,
+        ownerId: selectedOwnerId || undefined,
         page: typeof next === 'number' ? next : 1,
         pageSize: PAGE_SIZE,
       };
@@ -209,7 +213,7 @@ export function VersionWorkItemsPage({
   useEffect(() => {
     clearLists();
     void load();
-  }, [projectId, versionId, kind, selectedPriority, selectedStatus, selectedQuery, searchParams.get('labelIds')]);
+  }, [projectId, versionId, kind, selectedPriority, selectedStatus, selectedOwnerId, selectedQuery, searchParams.get('labelIds')]);
 
   async function create() {
     if (!draft.title.trim() || createInFlight.current) return;
@@ -284,6 +288,7 @@ export function VersionWorkItemsPage({
     write('q', queryDraft.draft.q);
     write('priority', queryDraft.draft.priority);
     write('status', queryDraft.draft.status);
+    write('ownerId', queryDraft.draft.ownerId);
     if (next.toString() === searchParams.toString()) {
       void load(1);
       return;
@@ -292,10 +297,10 @@ export function VersionWorkItemsPage({
   }
 
   function clearFilters() {
-    queryDraft.replace({ q: '', priority: '', status: '' });
+    queryDraft.replace({ q: '', priority: '', status: '', ownerId: '' });
     const next = new URLSearchParams(searchParams);
     labelFilter.clear();
-    ['q', 'priority', 'status', 'labelIds'].forEach(key => next.delete(key));
+    ['q', 'priority', 'status', 'ownerId', 'labelIds'].forEach(key => next.delete(key));
     setSearchParams(next);
   }
 
@@ -400,7 +405,22 @@ export function VersionWorkItemsPage({
                     {statusOptions[kind].map(value => <SelectItem key={value} value={value}>{formatWorkItemStatus(value)}</SelectItem>)}
                   </SelectContent>
                 </Select>
-                <ListQueryActions onQuery={applyFilters} onClear={clearFilters} showClear={Boolean(labelFilter.draft.length || labelFilter.labelIds.length || selectedQuery || selectedPriority || selectedStatus || queryDraft.draft.q || queryDraft.draft.priority || queryDraft.draft.status)} />
+                {kind === 'BUG' ? (
+                  <PagedSelect
+                    className="w-full"
+                    value={queryDraft.draft.ownerId}
+                    label="按负责人筛选"
+                    placeholder="全部负责人"
+                    allowClear
+                    emptyLabel="全部负责人"
+                    loadPage={async query => {
+                      const result = await api.getOrganizationMembers({ ...query, status: 'ACTIVE' });
+                      return { ...result, items: result.items.map(member => ({ id: member.id, name: member.displayName || member.account || member.id })) };
+                    }}
+                    onValueChange={value => queryDraft.patch({ ownerId: value })}
+                  />
+                ) : null}
+                <ListQueryActions onQuery={applyFilters} onClear={clearFilters} showClear={Boolean(labelFilter.draft.length || labelFilter.labelIds.length || selectedQuery || selectedPriority || selectedStatus || selectedOwnerId || queryDraft.draft.q || queryDraft.draft.priority || queryDraft.draft.status || queryDraft.draft.ownerId)} />
               </>
             )}
           />

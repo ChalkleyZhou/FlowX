@@ -17,6 +17,7 @@ vi.mock('../api', () => ({
     getRequirements: vi.fn(),
     getIssues: vi.fn(),
     getBugs: vi.fn(),
+    getOrganizationMembers: vi.fn(),
     listProjectLabels: vi.fn(),
     getRequirementChanges: vi.fn(),
     createRequirementChange: vi.fn(),
@@ -67,6 +68,7 @@ describe('VersionWorkspacePage', () => {
     vi.mocked(api.getRequirements).mockResolvedValue(pageResult([]));
     vi.mocked(api.getIssues).mockResolvedValue(pageResult([]));
     vi.mocked(api.getBugs).mockResolvedValue(pageResult([]));
+    vi.mocked(api.getOrganizationMembers).mockResolvedValue(pageResult([]));
     vi.mocked(api.listProjectLabels).mockResolvedValue(pageResult([{id:'l1',projectId:'project-1',name:'前端',color:'BLUE',updatedAt:'',workItemCount:1}]));
     vi.mocked(api.getRequirementChanges).mockResolvedValue({ items: [], revision: 0, total: 0, page: 1, pageSize: 20, totalPages: 1 });
     vi.mocked(api.createRequirementChange).mockResolvedValue({ id: 'change-1', workItemId: 'requirement-1', revision: 1, content: '变更内容', reason: '变更原因', mode: 'SUPPLEMENT', createdByName: '产品', createdAt: '2026-11-01T00:00:00.000Z', sourceWorkflowRunId: null, restartWorkflowRunId: null, restartStatus: 'NOT_REQUESTED', errorMessage: null });
@@ -105,6 +107,12 @@ describe('VersionWorkspacePage', () => {
   it('版本三类查询共享标签过滤并保留分页服务端总数', async () => {
     await act(async () => { root?.render(renderWorkspace('/versions?projectId=project-1&labelIds=l1&kind=BUG')); });
     expect(api.getBugs).toHaveBeenLastCalledWith(expect.objectContaining({ labelIds: ['l1'], projectId: 'project-1', versionId: 'version-1' }));
+  });
+
+  it('缺陷列表展示负责人并透传负责人筛选', async () => {
+    await act(async () => { root?.render(renderWorkspace('/versions?projectId=project-1&kind=BUG&ownerId=user-2')); });
+    expect(api.getBugs).toHaveBeenLastCalledWith(expect.objectContaining({ ownerId: 'user-2' }));
+    expect(container.querySelector('[aria-label="按负责人筛选"]')).not.toBeNull();
   });
 
   it('opens the current version work-item board and exposes a version switcher', async () => {
