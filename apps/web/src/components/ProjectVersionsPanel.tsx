@@ -1,8 +1,11 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
+import { submitQueryOnEnter, useDraftQuery } from '../hooks/use-draft-query';
 import { useListPage } from '../hooks/use-list-page';
+import { ListQueryActions } from './ListQueryActions';
 import { ListPagination } from './ListPagination';
+import { ListToolbar } from './ListToolbar';
 import { SectionHeader } from './SectionHeader';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
@@ -23,12 +26,31 @@ export function ProjectVersionsPanel({
   onChanged,
 }: ProjectVersionsPanelProps) {
   const toast = useToast();
-  const listing = useListPage(query => api.listProjectVersions(projectId,query), {projectId}, {pageKey:'versionsPage'});
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedQuery = searchParams.get('q') ?? '';
+  const queryDraft = useDraftQuery({ q: selectedQuery });
+  const listing = useListPage(query => api.listProjectVersions(projectId, query), { projectId, q: selectedQuery || undefined }, { pageKey: 'versionsPage' });
   const versions = listing.items;
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
 
   const refresh = listing.refresh;
+
+  function applyFilters() {
+    const next = new URLSearchParams(searchParams);
+    const query = queryDraft.draft.q.trim();
+    if (query) next.set('q', query); else next.delete('q');
+    next.delete('versionsPage');
+    setSearchParams(next);
+  }
+
+  function clearFilters() {
+    queryDraft.replace({ q: '' });
+    const next = new URLSearchParams(searchParams);
+    next.delete('q');
+    next.delete('versionsPage');
+    setSearchParams(next);
+  }
 
   async function createVersion() {
     const trimmed = name.trim();
@@ -113,6 +135,11 @@ export function ProjectVersionsPanel({
             新建版本
           </Button>
         </div>
+        <ListToolbar
+          className="mb-0"
+          search={<Input aria-label="搜索版本名称" placeholder="搜索版本名称" value={queryDraft.draft.q} onChange={event => queryDraft.patch({ q: event.target.value })} onKeyDown={event => submitQueryOnEnter(event, applyFilters)} />}
+          filters={<ListQueryActions onQuery={applyFilters} onClear={clearFilters} showClear={Boolean(selectedQuery || queryDraft.draft.q)} />}
+        />
         {versions.length === 0 ? (
           <p className="text-sm text-muted-foreground">还没有发布版本。</p>
         ) : (

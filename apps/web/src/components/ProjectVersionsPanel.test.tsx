@@ -63,4 +63,16 @@ describe('ProjectVersionsPanel', () => {
     expect(deleteButton?.hasAttribute('disabled')).toBe(true);
     expect(deleteButton?.getAttribute('title')).toBe('仍是当前版本');
   });
+
+  it('uses the shared list toolbar to search versions by name', async () => {
+    await act(async () => {
+      root?.render(<MemoryRouter initialEntries={['/project-settings?projectId=proj-1']}><ProjectVersionsPanel projectId="proj-1" /></MemoryRouter>);
+    });
+    await act(async () => { await Promise.resolve(); });
+
+    const input = container.querySelector<HTMLInputElement>('[aria-label="搜索版本名称"]');
+    expect(input).not.toBeNull();
+    expect(container.querySelector('[data-list-toolbar]')).not.toBeNull();
+    expect(api.listProjectVersions).toHaveBeenLastCalledWith('proj-1', expect.objectContaining({ page: 1, pageSize: 20 }));
+  });
 });
