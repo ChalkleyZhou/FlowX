@@ -111,7 +111,7 @@ flowchart LR
 
 ### WorkItem 创建与执行契约（2026-11-13）
 
-`POST /projects/:projectId/versions/:versionId/work-items` 是版本工作台和端侧 Agent 的统一创建入口，必须同时提供 `kind`（`REQUIREMENT`、`ISSUE` 或 `BUG`）和有效版本。需求、问题、缺陷的公共字段和类型专属字段均直接写入 `WorkItem`；创建时同步建立 `ExecutionPlan`。会议快速新建默认建立待确认的 AI 计划，由 AI 判断生成一个还是多个执行项；明确选择 `SINGLE` 的入口会直接创建一个可领取的默认 `ExecutionItem`。`PATCH /work-items/:id` 负责会议页和详情页的统一编辑，`DELETE /work-items/:id` 负责统一删除保护。工作流只能从 `WorkItem` 启动，端侧只能领取 `ExecutionItem`。
+`POST /projects/:projectId/versions/:versionId/work-items` 是版本工作台和端侧 Agent 的统一创建入口，必须同时提供 `kind`（`REQUIREMENT`、`ISSUE` 或 `BUG`）和有效版本。需求、问题、缺陷的公共字段和类型专属字段均直接写入 `WorkItem`；创建时同步建立 `ExecutionPlan`。会议快速新建默认建立待确认的 AI 计划，由 AI 判断生成一个还是多个执行项；明确选择 `SINGLE` 的入口会直接创建一个可领取的默认 `ExecutionItem`。`PATCH /work-items/:id` 负责会议页和详情页的统一编辑，`DELETE /work-items/:id` 负责统一删除保护。删除时，尚未启动且未绑定工作流的 `READY` 执行项可以随工作项级联清理，已启动或处于其他未完成状态的执行项仍会阻止删除。工作流只能从 `WorkItem` 启动，端侧只能领取 `ExecutionItem`。
 
 执行计划策略由 `splitMode=AI|SINGLE|MANUAL` 明确表达。`SINGLE` 只允许一个执行项并可直接启动；`AI` 和 `MANUAL` 必须先生成或补齐执行项、人工确认计划，再启动工作流。版本会议页默认使用 `AI`，会议参与者不需要先判断是否拆分，只需审核 AI 结果；需要时可在详情中手动补成单执行项。AI 拆解使用独立的 `execution-split.output.schema.json`，每项输出目标端、边界描述、负责人建议、是否必需、依赖索引和验证方式；服务端把依赖索引解析为真实 `ExecutionItem` ID 后保存，不能把自然语言标题当作依赖。
 

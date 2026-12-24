@@ -496,7 +496,10 @@ export class WorkItemsService {
     }
     const activeWorkflow = item.workflowRuns.some((workflow) => !['DONE', 'FAILED'].includes(workflow.status));
     if (activeWorkflow) throw new ConflictException('工作项仍有进行中的工作流，不能删除。');
-    const unfinished = item.executionPlans.some((plan) => plan.items.some((executionItem) => !['COMPLETED', 'CANCELLED'].includes(executionItem.status)));
+    const unfinished = item.executionPlans.some((plan) => plan.items.some((executionItem) =>
+      !['COMPLETED', 'CANCELLED'].includes(executionItem.status)
+      && !(executionItem.status === 'READY' && plan.workflowRunId === null),
+    ));
     if (unfinished) throw new ConflictException('请先完成或取消所有执行项后再删除工作项。');
     return this.prisma.workItem.delete({ where: { id } });
   }

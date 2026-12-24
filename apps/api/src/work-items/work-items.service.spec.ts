@@ -383,6 +383,54 @@ describe('WorkItemsService bug deletion', () => {
   });
 });
 
+describe('WorkItemsService requirement deletion', () => {
+  it('允许删除只有未启动执行项的需求', async () => {
+    const prisma = {
+      workItem: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'requirement-1',
+          kind: 'REQUIREMENT',
+          project: { workspace: { organizationId: 'org-1' } },
+          workflowRuns: [],
+          executionPlans: [{
+            workflowRunId: null,
+            items: [{ status: 'READY' }],
+          }],
+        }),
+        delete: vi.fn().mockResolvedValue({ id: 'requirement-1' }),
+      },
+    };
+    const service = new WorkItemsService(prisma as never, {} as never);
+
+    await expect(service.remove('requirement-1', { organization: { id: 'org-1' } }))
+      .resolves.toMatchObject({ id: 'requirement-1' });
+    expect(prisma.workItem.delete).toHaveBeenCalledWith({ where: { id: 'requirement-1' } });
+  });
+
+  it('拒绝删除已绑定工作流但仍为 READY 的执行项', async () => {
+    const prisma = {
+      workItem: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'requirement-2',
+          kind: 'REQUIREMENT',
+          project: { workspace: { organizationId: 'org-1' } },
+          workflowRuns: [{ status: 'DONE' }],
+          executionPlans: [{
+            workflowRunId: 'workflow-1',
+            items: [{ status: 'READY' }],
+          }],
+        }),
+        delete: vi.fn(),
+      },
+    };
+    const service = new WorkItemsService(prisma as never, {} as never);
+
+    await expect(service.remove('requirement-2', { organization: { id: 'org-1' } }))
+      .rejects.toThrow('请先完成或取消所有执行项后再删除工作项。');
+    expect(prisma.workItem.delete).not.toHaveBeenCalled();
+  });
+});
+
 describe('WorkItemsService version removal', () => {
   it('clears versionId without deleting the work item', async () => {
     const existing = {
