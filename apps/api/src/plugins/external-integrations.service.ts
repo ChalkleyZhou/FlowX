@@ -522,6 +522,8 @@ export class ExternalIntegrationsService {
       cloudDescriptionSampleLengths: queryResult.descriptionSampleLengths,
       assignedCount: bugs.filter((bug) => Boolean(bug.assignedToIdentifier)).length,
       assignedMappedCount: bugs.filter((bug) => Boolean(bug.assignedToIdentifier && flowxUserByCloudId.has(bug.assignedToIdentifier))).length,
+      verifierCount: bugs.filter((bug) => Boolean(bug.verifierIdentifier)).length,
+      verifierMappedCount: bugs.filter((bug) => Boolean(bug.verifierIdentifier && flowxUserByCloudId.has(bug.verifierIdentifier))).length,
       participantMappedCount: bugs.reduce((count, bug) => count + (bug.participantIdentifiers ?? []).filter((identifier) => flowxUserByCloudId.has(identifier)).length, 0),
     }));
     void this.runImportBackgroundTasks(backgroundTasks);
