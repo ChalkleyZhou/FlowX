@@ -88,6 +88,9 @@ it('缺陷验证者跨入口回填、改派和清空，保留参与人并拒绝�
   expect((await bugs.getBug(bug.id)).members).toEqual(expect.arrayContaining([expect.objectContaining({ role: 'VERIFIER', userId: other.id })]));
   expect((await bugs.updateBug(bug.id, { verifierUserId: null })).members).toMatchObject([{ role: 'PARTICIPANT', userId: user.id }]);
   expect((await bugs.updateBugStatus(bug.id, { status: 'VERIFIED' })).status).toBe('VERIFIED');
+
+  const createdByDefault = await bugs.createBug({ ...input, title: '创建者默认验证者' }, user.id);
+  expect(createdByDefault.members).toMatchObject([{ role: 'VERIFIER', user: { id: user.id } }]);
 });
 
 describe('项目标签事务、隔离与兼容', () => {

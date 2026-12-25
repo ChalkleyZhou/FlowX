@@ -372,6 +372,7 @@ export class ReviewArtifactsService {
             expectedBehavior: dto.expectedBehavior, actualBehavior: dto.actualBehavior, reproductionSteps: dto.reproductionSteps ?? [],
             workspaceId: workflowRun.workItem.workspaceId, projectId: workflowRun.workItem.projectId, sourceWorkflowRunId: workflowRun.id,
             repositoryId: dto.repositoryId ?? null, branchName: dto.branchName ?? this.inferBranchName(workflowRun.id), reportedByUserId: userId,
+            members: userId ? { create: [{ userId, role: 'VERIFIER' }] } : undefined,
             executionPlans: { create: { status: 'CONFIRMED', strategy: 'SINGLE', ...(userId ? { createdByUserId: userId } : {}), items: { create: { title: dto.title ?? this.getFindingDefaultTitle(finding), description: dto.description ?? this.getFindingDefaultDescription(finding), target: 'LOCAL', status: 'READY' } } } },
           },
         })
@@ -473,7 +474,8 @@ export class ReviewArtifactsService {
     const workspace = await this.prisma.workspace.findUnique({ where: { id: dto.workspaceId } });
     if (!workspace) throw new NotFoundException('Workspace not found.');
 
-    const { members } = await prepareWorkItemMembers(this.prisma, workspace.organizationId, dto);
+    const verifierUserId = dto.verifierUserId?.trim() || userId || undefined;
+    const { members } = await prepareWorkItemMembers(this.prisma, workspace.organizationId, { ...dto, verifierUserId });
     let projectId = dto.projectId;
     if (projectId) {
       const project = await this.prisma.project.findFirst({ where: { id: projectId, workspaceId: dto.workspaceId, status: 'ACTIVE' } });

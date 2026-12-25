@@ -161,7 +161,8 @@ export class WorkItemsService {
     const title = dto.title.trim();
     if (!title) throw new BadRequestException('请填写工作项标题。');
     if (dto.ownerUserId) await this.assertUserInOrganization(dto.ownerUserId, project.workspace.organizationId);
-    const { members } = await prepareWorkItemMembers(this.prisma, project.workspace.organizationId, dto);
+    const verifierUserId = dto.verifierUserId?.trim() || (dto.kind === 'BUG' ? auth?.user?.id : undefined);
+    const { members } = await prepareWorkItemMembers(this.prisma, project.workspace.organizationId, { ...dto, verifierUserId });
     const repositoryIds = Array.from(new Set((dto.repositoryIds ?? []).map((value) => value.trim()).filter(Boolean)));
     const allowedRepositoryIds = new Set(project.workspace.repositories.map((repository) => repository.id));
     const invalidRepositoryIds = repositoryIds.filter((repositoryId) => !allowedRepositoryIds.has(repositoryId));

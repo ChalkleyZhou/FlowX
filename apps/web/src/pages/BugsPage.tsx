@@ -11,6 +11,7 @@ import { PagedMultiSelect } from '../components/PagedMultiSelect';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
+import { useOptionalAuth } from '../auth';
 import { useScopedProjectId } from '../project-scope-context';
 import { EmptyState } from '../components/EmptyState';
 import { ProjectRequiredState } from '../components/ProjectRequiredState';
@@ -58,6 +59,7 @@ import {
 import { splitFilterValues, toListQueryValues, useStoredListFilters } from '../utils/list-filter-storage';
 
 export function BugsPage() {
+  const optionalAuth = useOptionalAuth();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const scopedProjectId = useScopedProjectId();
@@ -66,7 +68,7 @@ export function BugsPage() {
   const [createWithAi, setCreateWithAi] = useState(true);
   const [createAdvancedOpen, setCreateAdvancedOpen] = useState(false);
   const [statusUpdatingId, setStatusUpdatingId] = useState<string | null>(null);
-  const [verifierUserId, setVerifierUserId] = useState('');
+  const [verifierUserId, setVerifierUserId] = useState(() => optionalAuth?.session?.user?.id ?? '');
   const [createLabels, setCreateLabels] = useState<ProjectLabelSummary[]>([]);
   const [createAttachments, setCreateAttachments] = useState<PendingImageAttachment[]>([]);
   const [createFiles, setCreateFiles] = useState<File[]>([]);
@@ -236,7 +238,7 @@ export function BugsPage() {
   }
 
   function openCreateModal() {
-    setVerifierUserId('');
+    setVerifierUserId(optionalAuth?.session?.user?.id ?? '');
     setCreateWithAi(true);
     if (scopedProjectId) {
       void api.getProject(scopedProjectId).then(project => {
@@ -388,7 +390,12 @@ export function BugsPage() {
                 }
               />
               </div>
-              <BugVerifierField value={verifierUserId} onChange={setVerifierUserId} disabled={createSubmitting} />
+              <BugVerifierField
+                value={verifierUserId}
+                selected={optionalAuth?.session?.user?.id === verifierUserId ? optionalAuth.session.user : undefined}
+                onChange={setVerifierUserId}
+                disabled={createSubmitting}
+              />
               <div className="space-y-2"><label className="text-sm font-semibold">标签（可选）</label><ProjectLabelSelect projectId={createDraft.projectId} value={createLabels} onChange={setCreateLabels} disabled={createSubmitting} /></div>
               <ImageAttachmentPicker
                 attachments={createAttachments}

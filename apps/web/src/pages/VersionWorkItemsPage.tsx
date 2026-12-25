@@ -6,6 +6,7 @@ import type { ProjectLabelSummary } from '../types';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
+import { useOptionalAuth } from '../auth';
 import { useConfirm } from '../components/ConfirmDialog';
 import { ListQueryActions } from '../components/ListQueryActions';
 import { VersionRequirementChangeDialog } from '../components/VersionRequirementChangeDialog';
@@ -135,13 +136,14 @@ export function VersionWorkItemsPage({
   onVersionChange?: (versionId: string) => void;
   showManagementLink?: boolean;
 }) {
+  const optionalAuth = useOptionalAuth();
   const params = useParams();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const projectId = projectIdProp ?? params.projectId ?? '';
   const versionId = versionIdProp ?? params.versionId ?? '';
   const labelFilter = useProjectLabelFilter(projectId);
-  const [verifierUserId, setVerifierUserId] = useState('');
+  const [verifierUserId, setVerifierUserId] = useState(() => optionalAuth?.session?.user?.id ?? '');
   const [createLabels, setCreateLabels] = useState<ProjectLabelSummary[]>([]);
   const kind = parseKind(searchParams.get('kind'));
   const selectedPriority = searchParams.get('priority') ?? '';
@@ -314,7 +316,7 @@ export function VersionWorkItemsPage({
 
   function openCreate() {
     setCreateLabels([]);
-    setVerifierUserId('');
+    setVerifierUserId(optionalAuth?.session?.user?.id ?? '');
     setDraft(current => ({ ...current, kind }));
     setCreateOpen(true);
   }
@@ -363,7 +365,12 @@ export function VersionWorkItemsPage({
               <Textarea id="version-work-item-description" rows={4} placeholder="补充会议记录或工作项背景（可选）" value={draft.description} onChange={event => setDraft(current => ({ ...current, description: event.target.value }))} />
             </div>
             {draft.kind === 'BUG' ? (
-              <BugVerifierField value={verifierUserId} onChange={setVerifierUserId} disabled={creating} />
+              <BugVerifierField
+                value={verifierUserId}
+                selected={optionalAuth?.session?.user?.id === verifierUserId ? optionalAuth.session.user : undefined}
+                onChange={setVerifierUserId}
+                disabled={creating}
+              />
             ) : null}
             <div className="grid gap-2"><label className="text-sm font-medium">标签（可选）</label><ProjectLabelSelect projectId={projectId} value={createLabels} onChange={setCreateLabels} disabled={creating} /></div>
             <div className="grid gap-2">
