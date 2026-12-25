@@ -152,7 +152,7 @@ function ListColumnSettings({
         ref={buttonRef}
         type="button"
         variant="outline"
-        size="sm"
+        size="md"
         aria-label="列设置"
         aria-expanded={open}
         aria-haspopup="true"

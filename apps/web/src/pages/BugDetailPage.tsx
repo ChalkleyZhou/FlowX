@@ -40,7 +40,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../components/ui/dialog';
-import type { Bug, WorkItemAttachment, WorkItemComment } from '../types';
+import type { Bug, BugScreenshot, WorkItemAttachment, WorkItemComment } from '../types';
 import {
   type PendingImageAttachment,
   releaseImageAttachmentPreviews,
@@ -75,6 +75,7 @@ export function BugDetailPage() {
     description: string;
   } | null>(null);
   const [newAttachments, setNewAttachments] = useState<PendingImageAttachment[]>([]);
+  const [previewScreenshot, setPreviewScreenshot] = useState<BugScreenshot | null>(null);
   const [comments, setComments] = useState<WorkItemComment[]>([]);
   const [attachments, setAttachments] = useState<WorkItemAttachment[]>([]);
   const [commentDraft, setCommentDraft] = useState('');
@@ -616,21 +617,25 @@ export function BugDetailPage() {
                 {bug?.screenshots && bug.screenshots.length > 0 ? (
                   <div className="flex flex-col gap-2">
                     <label className="text-sm font-semibold text-foreground">已有截图</label>
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                       {bug.screenshots.map((screenshot) => (
-                        <div
+                        <button
+                          type="button"
                           key={screenshot.id}
-                          className="overflow-hidden rounded-md border border-border bg-muted/30"
+                          className="group relative aspect-square overflow-hidden rounded-md border border-border bg-muted/30 text-left transition-colors hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                          aria-label={`预览截图：${screenshot.fileName}`}
+                          title={screenshot.fileName}
+                          onClick={() => setPreviewScreenshot(screenshot)}
                         >
                           <AuthenticatedImage
                             src={getBugScreenshotUrl(bug.id, screenshot.id)}
                             alt={screenshot.fileName}
-                            className="h-40 w-full object-cover"
+                            className="h-full w-full object-cover transition-transform duration-150 group-hover:scale-[1.03]"
                           />
-                          <div className="border-t border-border px-3 py-2 text-sm text-muted-foreground">
+                          <span className="absolute inset-x-0 bottom-0 truncate bg-foreground/65 px-2 py-1 text-left text-xs text-background opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
                             {screenshot.fileName}
-                          </div>
-                        </div>
+                          </span>
+                        </button>
                       ))}
                     </div>
                   </div>
@@ -746,6 +751,22 @@ export function BugDetailPage() {
         ) : (
           <Card><CardContent className="space-y-3 p-5"><p>缺陷详情加载失败。</p><UiButton variant="outline" onClick={() => void refresh()}>重新加载</UiButton></CardContent></Card>
         )}
+
+        <Dialog open={Boolean(previewScreenshot)} onOpenChange={(open) => { if (!open) setPreviewScreenshot(null); }}>
+          <DialogContent className="max-w-5xl">
+            <DialogHeader>
+              <DialogTitle>截图预览</DialogTitle>
+              <DialogDescription>{previewScreenshot?.fileName ?? '缺陷截图'}</DialogDescription>
+            </DialogHeader>
+            {previewScreenshot && bug ? (
+              <AuthenticatedImage
+                src={getBugScreenshotUrl(bug.id, previewScreenshot.id)}
+                alt={previewScreenshot.fileName}
+                className="max-h-[75vh] w-full rounded-md border border-border bg-muted/20 object-contain"
+              />
+            ) : null}
+          </DialogContent>
+        </Dialog>
 
         {bug ? <Card>
           <CardHeader className="pb-4"><SectionHeader eyebrow="Collaboration" title="评论与附件" description="记录处理进展，并集中管理缺陷相关文件。" /></CardHeader>
