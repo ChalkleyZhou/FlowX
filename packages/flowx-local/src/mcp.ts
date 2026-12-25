@@ -348,7 +348,8 @@ const paginationFields = {
 
 function isPaginatedListPath(path: string) {
   const pathname = path.split('?')[0];
-  return /^\/projects(?:\/[^/]+\/versions)?$/.test(pathname) ||
+  return pathname === '/auth/organization/members' ||
+    /^\/projects(?:\/[^/]+\/versions)?$/.test(pathname) ||
     /^\/projects\/[^/]+\/labels$/.test(pathname) ||
     /^\/workspaces\/[^/]+\/repositories$/.test(pathname) ||
     /^\/cursor-local\/(tasks|opendesign-tasks|workflow-position)$/.test(pathname) ||
@@ -476,6 +477,23 @@ async function runRequest(request: () => Promise<unknown>) {
 
 export function createLocalMcpServer(options: LocalMcpOptions = {}) {
   const server = new McpServer({ name: 'flowx-local', version: PACKAGE_VERSION });
+
+  server.registerTool(
+    'flowx_list_organization_members',
+    {
+      title: '查询组织成员',
+      description: '按姓名或账号分页查找当前组织成员。使用返回的 id 指派缺陷验证者，优先选择 ACTIVE 成员。',
+      inputSchema: z.object(paginationFields),
+    },
+    async query => runRequest(async () => {
+      const { client } = await resolveSession(options.homeDir);
+      const page = requirePage(await client.request(`/auth/organization/members?${qualityQuery(query)}`));
+      const items = (page.items as Array<{ id: string; displayName: string; status: string }>).map(
+        ({ id, displayName, status }) => ({ id, displayName, status }),
+      );
+      return { items, total: page.total, page: page.page, pageSize: page.pageSize, totalPages: page.totalPages };
+    }),
+  );
 
   server.registerTool(
     'flowx_list_project_labels',
@@ -1224,7 +1242,7 @@ export function createLocalMcpServer(options: LocalMcpOptions = {}) {
     {
       title: 'Create FlowX Work Item',
       description:
-        'Create a FlowX WorkItem only after the user explicitly asked to register it or confirmed that choice. The kind selects REQUIREMENT, ISSUE or BUG; all use the same WorkItem root and execution plan. Never interpret ordinary code changes, current-project feature work, or requirement discussion as authorization to create FlowX data. Requires projectId, versionId, kind and title. Description, acceptance criteria, type-specific fields and repository scope are optional. 登记新缺陷时可传 organizeWithAi=true，由平台测试专家在创建后整理，原始描述和环境事实保留。aiAssistStatus=FAILED 表示缺陷已创建但整理失败，使用返回的 id，避免重复提交。历史缺陷导入时省略此参数。标签属于项目；先用 flowx_list_project_labels 查询已有 ID，再传可选 labelIds（最多 20 个）。标签实体由 Web 项目设置维护，不猜测 ID；标签不改变阶段。',
+        'Create a FlowX WorkItem only after the user explicitly asked to register it or confirmed that choice. The kind selects REQUIREMENT, ISSUE or BUG; all use the same WorkItem root and execution plan. Never interpret ordinary code changes, current-project feature work, or requirement discussion as authorization to create FlowX data. Requires projectId, versionId, kind and title. Description, acceptance criteria, type-specific fields and repository scope are optional. 缺陷可通过 flowx_list_organization_members 查找成员 ID 并传 verifierUserId。登记新缺陷时可传 organizeWithAi=true，由平台测试专家在创建后整理，原始描述和环境事实保留。aiAssistStatus=FAILED 表示缺陷已创建但整理失败，使用返回的 id，避免重复提交。历史缺陷导入时省略此参数。标签属于项目；先用 flowx_list_project_labels 查询已有 ID，再传可选 labelIds（最多 20 个）。标签实体由 Web 项目设置维护，不猜测 ID；标签不改变阶段。',
       inputSchema: z.object({
         projectId: z.string().min(1),
         kind: z.enum(['REQUIREMENT', 'ISSUE', 'BUG']),
@@ -1283,7 +1301,7 @@ export function createLocalMcpServer(options: LocalMcpOptions = {}) {
     {
       title: 'Update FlowX Work Item',
       description:
-        'Update an existing FlowX WorkItem only after the user explicitly asked to edit it. Send only the fields the user wants to change. Pass versionId null to remove the item from its current version without deleting the work item. Creator and created time stay unchanged. Does not start or restart a workflow. 标签属于工作项的项目；先查询 flowx_list_project_labels 的已有 ID。省略 labelIds 保留原标签，[] 清空，非空整体替换（最多 20 个）。标签实体由 Web 项目设置维护，标签不改变阶段。',
+        'Update an existing FlowX WorkItem only after the user explicitly asked to edit it. Send only the fields the user wants to change. Pass versionId null to remove the item from its current version without deleting the work item. Creator and created time stay unchanged. Does not start or restart a workflow. 缺陷验证者使用 flowx_list_organization_members 返回的 ID，省略 verifierUserId 保留，null 清空。标签属于工作项的项目；先查询 flowx_list_project_labels 的已有 ID。省略 labelIds 保留原标签，[] 清空，非空整体替换（最多 20 个）。标签实体由 Web 项目设置维护，标签不改变阶段。',
       inputSchema: z.object({
         workItemId: z.string().min(1),
         title: z.string().trim().min(1).optional(),

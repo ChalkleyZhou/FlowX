@@ -2,8 +2,8 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ProjectLabelBadges } from './ProjectLabelBadges';
 import { Badge } from './ui/badge';
+import { PriorityBadge, StatusBadge } from './WorkItemBadges';
 import type { Requirement } from '../types';
-import { formatPriority, formatWorkItemStatus } from '../utils/label-utils';
 import {
   ResizableListTable,
   ResizableListTableCell,
@@ -20,13 +20,6 @@ function formatCreatedAt(value?: string | null) {
     month: '2-digit',
     day: '2-digit',
   });
-}
-
-function statusVariant(status?: string | null) {
-  if (['DONE', 'FIXED', 'RESOLVED', 'VERIFIED'].includes(status ?? '')) return 'success' as const;
-  if (['IN_PROGRESS', 'FIXING'].includes(status ?? '')) return 'warning' as const;
-  if (['OPEN', 'CONFIRMED'].includes(status ?? '')) return 'default' as const;
-  return 'secondary' as const;
 }
 
 export function RequirementListTable({
@@ -89,8 +82,8 @@ export function RequirementListTable({
                 <span className="block min-w-0 truncate" title={description}>{description}</span>
               </ResizableListTableCell>
               <ResizableListTableCell columnId="labels"><ProjectLabelBadges labels={item.labels} /></ResizableListTableCell>
-              <ResizableListTableCell columnId="priority">{formatPriority(item.priority)}</ResizableListTableCell>
-              <ResizableListTableCell columnId="status"><Badge variant={statusVariant(item.status)}>{formatWorkItemStatus(item.status)}</Badge></ResizableListTableCell>
+              <ResizableListTableCell columnId="priority"><PriorityBadge priority={item.priority} /></ResizableListTableCell>
+              <ResizableListTableCell columnId="status"><StatusBadge status={item.status} /></ResizableListTableCell>
               <ResizableListTableCell columnId="version"><span className="block min-w-0 truncate" title={version}>{version}</span></ResizableListTableCell>
               <ResizableListTableCell columnId="person"><span className="block min-w-0 truncate" title={person}>{person}</span></ResizableListTableCell>
               <ResizableListTableCell columnId="createdAt" className="text-muted-foreground"><time dateTime={item.createdAt ?? undefined}>{formatCreatedAt(item.createdAt)}</time></ResizableListTableCell>

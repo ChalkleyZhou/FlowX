@@ -69,6 +69,27 @@ it.each(['REQUIREMENT', 'ISSUE', 'BUG'] as const)('版本工作项 %s 按创建�
     .rejects.toMatchObject({ status: 400 });
 });
 
+it('缺陷验证者跨入口回填、改派和清空，保留参与人并拒绝越权和过期写入', async () => {
+  const user = await prisma.user.create({ data: { displayName: '验证甲', memberships: { create: { organizationId: org } } } });
+  const other = await prisma.user.create({ data: { displayName: '验证乙', memberships: { create: { organizationId: org } } } });
+  const input = { projectId, workspaceId, versionId, title: '验证者测试', description: '复现' };
+  await expect(bugs.createBug({ ...input, verifierUserId: 'outside' }, null)).rejects.toMatchObject({ status: 400 });
+  const bug = await bugs.createBug({ ...input, verifierUserId: user.id }, null);
+  const verifier = { role: 'VERIFIER', user: { id: user.id, displayName: '验证甲' } };
+  expect(bug.members).toMatchObject([verifier]);
+  expect((await bugs.getBugsPage({ q: input.title })).items[0].members).toMatchObject([verifier]);
+  expect((await items.listByVersion(projectId, versionId, { q: input.title }, auth())).items[0].members).toMatchObject([verifier]);
+  await expect(bugs.updateBug(bug.id, { verifierUserId: 'outside' })).rejects.toMatchObject({ status: 400 });
+  const saved = await bugs.updateBug(bug.id, { participantUserIds: [user.id], status: 'FIXED' });
+  expect(saved.members).toContainEqual(expect.objectContaining({ role: 'VERIFIER' }));
+  const reassigned = await items.update(bug.id, { verifierUserId: other.id, updatedAt: saved.updatedAt.toISOString() }, auth());
+  expect(reassigned.updatedAt).not.toEqual(saved.updatedAt);
+  await expect(bugs.updateBug(bug.id, { verifierUserId: null, updatedAt: saved.updatedAt.toISOString() })).rejects.toMatchObject({ status: 409 });
+  expect((await bugs.getBug(bug.id)).members).toEqual(expect.arrayContaining([expect.objectContaining({ role: 'VERIFIER', userId: other.id })]));
+  expect((await bugs.updateBug(bug.id, { verifierUserId: null })).members).toMatchObject([{ role: 'PARTICIPANT', userId: user.id }]);
+  expect((await bugs.updateBugStatus(bug.id, { status: 'VERIFIED' })).status).toBe('VERIFIED');
+});
+
 describe('项目标签事务、隔离与兼容', () => {
   it('项目内规范名称唯一，默认颜色，分页，组织隔离', async () => {
     const label = await labels.create(projectId, { name: ' 前端 ' }, auth());

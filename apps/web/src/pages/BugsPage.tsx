@@ -1,3 +1,4 @@
+import { BugVerifierField, bugStatusMessage } from '../components/BugVerifier';
 import type { ProjectLabelSummary } from '../types';
 import { ProjectLabelSelect } from '../components/ProjectLabelSelect';
 import { useProjectLabelFilter } from '../hooks/use-project-label-filter';
@@ -65,6 +66,7 @@ export function BugsPage() {
   const [createWithAi, setCreateWithAi] = useState(true);
   const [createAdvancedOpen, setCreateAdvancedOpen] = useState(false);
   const [statusUpdatingId, setStatusUpdatingId] = useState<string | null>(null);
+  const [verifierUserId, setVerifierUserId] = useState('');
   const [createLabels, setCreateLabels] = useState<ProjectLabelSummary[]>([]);
   const [createAttachments, setCreateAttachments] = useState<PendingImageAttachment[]>([]);
   const [createFiles, setCreateFiles] = useState<File[]>([]);
@@ -148,6 +150,7 @@ export function BugsPage() {
     setCreateSubmitting(true);
     try {
       const createdBug = await api.createBug({
+        verifierUserId: verifierUserId || undefined,
         labelIds: createLabels.map(label => label.id),
         workspaceId: createDraft.workspaceId,
         projectId: createDraft.projectId || undefined,
@@ -222,9 +225,9 @@ export function BugsPage() {
     if (status === item.status) return;
     setStatusUpdatingId(item.id);
     try {
-      await api.updateBugStatus(item.id, { status, updatedAt: item.updatedAt });
+      const updated = await api.updateBugStatus(item.id, { status, updatedAt: item.updatedAt });
       await refresh();
-      toast.success('缺陷状态已更新');
+      toast.success(bugStatusMessage(updated));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : '更新缺陷状态失败');
     } finally {
@@ -233,6 +236,7 @@ export function BugsPage() {
   }
 
   function openCreateModal() {
+    setVerifierUserId('');
     setCreateWithAi(true);
     if (scopedProjectId) {
       void api.getProject(scopedProjectId).then(project => {
@@ -306,7 +310,7 @@ export function BugsPage() {
             </div>
             <label className="flex items-start gap-3 rounded-md border border-border p-3 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary" checked={createWithAi} disabled={createSubmitting} onChange={(event) => setCreateWithAi(event.target.checked)} /><span><span className="block font-medium">AI 整理</span><span className="mt-1 block text-xs text-muted-foreground">创建后由测试专家整理标题、现象、预期行为、实际行为、复现步骤和优先级。</span></span></label>
             <button type="button" className="self-start text-sm font-medium text-primary hover:underline" onClick={() => setCreateAdvancedOpen(current => !current)}>
-              {createAdvancedOpen ? '收起补充信息' : '补充严重级别、标签和截图'}
+              {createAdvancedOpen ? '收起补充信息' : '补充严重级别、验证者、标签和截图'}
             </button>
             {createAdvancedOpen ? <div className="space-y-4 rounded-md border border-border bg-muted/30 p-4">
               <div className="flex flex-col gap-2">
@@ -384,6 +388,7 @@ export function BugsPage() {
                 }
               />
               </div>
+              <BugVerifierField value={verifierUserId} onChange={setVerifierUserId} disabled={createSubmitting} />
               <div className="space-y-2"><label className="text-sm font-semibold">标签（可选）</label><ProjectLabelSelect projectId={createDraft.projectId} value={createLabels} onChange={setCreateLabels} disabled={createSubmitting} /></div>
               <ImageAttachmentPicker
                 attachments={createAttachments}

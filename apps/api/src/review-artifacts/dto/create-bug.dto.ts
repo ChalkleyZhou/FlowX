@@ -13,6 +13,11 @@ import { BugScreenshotUploadDto } from './bug-screenshot-upload.dto';
 export class CreateBugDto {
   @LabelValidateIf((_, value) => value !== undefined) @LabelIsArray() @LabelIsString({ each: true })
   labelIds?: string[];
+
+  @IsOptional()
+  @IsString()
+  verifierUserId?: string;
+
   @IsString()
   @IsNotEmpty()
   workspaceId!: string;

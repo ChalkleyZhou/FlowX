@@ -1,3 +1,4 @@
+import { prepareWorkItemMembers, replaceWorkItemMembers, verifierInclude } from '../work-items/work-item-members.service';
 import { assertProjectLabelIds, labelFilterWhere, labelIdsInput, replaceWorkItemLabels, withProjectLabels, workItemLabelsInclude } from '../projects/project-labels.service';
 import { filterValue, parseFilterValues, parsePagination, pageResult, type PaginationQuery } from '../common/pagination';
 import { workItemOrderBy } from '../common/work-item-query';
@@ -472,6 +473,7 @@ export class ReviewArtifactsService {
     const workspace = await this.prisma.workspace.findUnique({ where: { id: dto.workspaceId } });
     if (!workspace) throw new NotFoundException('Workspace not found.');
 
+    const { members } = await prepareWorkItemMembers(this.prisma, workspace.organizationId, dto);
     let projectId = dto.projectId;
     if (projectId) {
       const project = await this.prisma.project.findFirst({ where: { id: projectId, workspaceId: dto.workspaceId, status: 'ACTIVE' } });
@@ -508,9 +510,10 @@ export class ReviewArtifactsService {
           actualBehavior: dto.actualBehavior ? toPlainText(dto.actualBehavior) : null, reproductionSteps: (dto.reproductionSteps ?? []).map(toPlainText).filter(Boolean), screenshots: [],
           workspaceId: dto.workspaceId, projectId, versionId: dto.versionId ?? null, repositoryId: dto.repositoryId ?? null, branchName: dto.branchName?.trim() || null,
           reportedByUserId: userId,
+          members: members.length ? { create: members } : undefined,
           executionPlans: { create: { status: 'CONFIRMED', strategy: 'SINGLE', ...(userId ? { createdByUserId: userId } : {}), items: { create: { title: toPlainText(dto.title), description: toPlainText(dto.description), target: 'LOCAL', status: 'READY' } } } },
         },
-        include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true },
+        include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, members: verifierInclude, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true },
       });
     });
 
@@ -520,7 +523,7 @@ export class ReviewArtifactsService {
       const updated = await this.prisma.workItem.update({
         where: { id: bug.id },
         data: { screenshots: screenshots as unknown as Prisma.InputJsonValue },
-        include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true },
+        include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, members: verifierInclude, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true },
       });
       return { ...withProjectLabels(updated), workflowRun: updated.sourceWorkflowRun, workflowRunId: updated.sourceWorkflowRunId, workItemId: updated.id };
     } catch (error) {
@@ -554,7 +557,7 @@ export class ReviewArtifactsService {
       ...(query.q?.trim() ? { OR: [{ title: { contains: query.q.trim() } }, { description: { contains: query.q.trim() } }, { displayCode: { contains: query.q.trim() } }, { workspace: { name: { contains: query.q.trim() } } }] } : {}),
     };
     const [items, total, openCount, criticalCount] = await Promise.all([
-      this.prisma.workItem.findMany({ where, skip: paging.skip, take: paging.take, orderBy: workItemOrderBy(query.sortBy, query.sortOrder), include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true } }),
+      this.prisma.workItem.findMany({ where, skip: paging.skip, take: paging.take, orderBy: workItemOrderBy(query.sortBy, query.sortOrder), include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, members: verifierInclude, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true } }),
       this.prisma.workItem.count({ where }), this.prisma.workItem.count({ where: { ...where, status: 'OPEN' } }), this.prisma.workItem.count({ where: { ...where, severity: 'CRITICAL' } }),
     ]);
     return { ...pageResult(items.map(item => ({ ...withProjectLabels(item), workflowRun: item.sourceWorkflowRun, workflowRunId: item.sourceWorkflowRunId, workItemId: item.id })), total, paging), summary: { total, visible: total, openCount, criticalCount } };
@@ -563,7 +566,7 @@ export class ReviewArtifactsService {
   async getBugs(filters: { workspaceId?: string; workflowRunId?: string; status?: string }) {
     const items = await this.prisma.workItem.findMany({
       where: { kind: 'BUG', ...(filters.workspaceId ? { workspaceId: filters.workspaceId } : {}), ...(filters.workflowRunId ? { sourceWorkflowRunId: filters.workflowRunId } : {}), ...(filters.status ? { status: filters.status } : {}) },
-      include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true }, orderBy: { createdAt: 'desc' },
+      include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, members: verifierInclude, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true }, orderBy: { createdAt: 'desc' },
     });
     return items.map(item => ({ ...withProjectLabels(item), workflowRun: item.sourceWorkflowRun, workflowRunId: item.sourceWorkflowRunId, workItemId: item.id }));
   }
@@ -580,16 +583,10 @@ export class ReviewArtifactsService {
       const version = await this.prisma.projectVersion.findFirst({ where: { id: dto.versionId, projectId: bug.projectId }, select: { id: true } });
       if (!version) throw new BadRequestException('版本不存在或不属于当前项目。');
     }
-    const participantUserIds = dto.participantUserIds === undefined ? undefined : Array.from(new Set(dto.participantUserIds.map((value) => value.trim()).filter(Boolean)));
+    const memberChanges = await prepareWorkItemMembers(this.prisma, bug.workspace.organizationId, dto);
     if (dto.ownerUserId) {
       const membership = await this.prisma.userOrganization.findFirst({ where: { userId: dto.ownerUserId, organizationId: bug.project?.workspace.organizationId ?? bug.workspaceId }, select: { id: true } });
       if (!membership) throw new BadRequestException('负责人不属于当前组织。');
-    }
-    if (participantUserIds) {
-      for (const userId of participantUserIds) {
-        const membership = await this.prisma.userOrganization.findFirst({ where: { userId, organizationId: bug.project?.workspace.organizationId ?? bug.workspaceId }, select: { id: true } });
-        if (!membership) throw new BadRequestException('参与人不属于当前组织。');
-      }
     }
     const labelIds = dto.labelIds === undefined ? undefined : labelIdsInput(dto.labelIds);
     const existingScreenshots = parseBugScreenshots(bug.screenshots);
@@ -605,13 +602,11 @@ export class ReviewArtifactsService {
         if (cas.count !== 1) throw new ConflictException({ code: "RESOURCE_UPDATED", message: "工作项已被其他人更新，请刷新后重试。" });
       }
       if (labelIds !== undefined) await replaceWorkItemLabels(tx, bug.projectId, id, labelIds);
-      if (participantUserIds !== undefined) {
-        await tx.workItemMember.deleteMany({ where: { workItemId: id, role: 'PARTICIPANT' } });
-        if (participantUserIds.length) await tx.workItemMember.createMany({ data: participantUserIds.map((userId) => ({ workItemId: id, userId, role: 'PARTICIPANT' })) });
-      }
+      await replaceWorkItemMembers(tx, id, memberChanges);
       return tx.workItem.update({
         where: { id },
         data: {
+          ...(memberChanges.roles.length ? { updatedAt: new Date() } : {}),
           ...(dto.title !== undefined ? { title: toPlainText(dto.title) } : {}), ...(dto.description !== undefined ? { description: toPlainText(dto.description) } : {}),
           ...(dto.versionId !== undefined ? { versionId: dto.versionId } : {}), ...(dto.ownerUserId !== undefined ? { ownerUserId: dto.ownerUserId } : {}),
           ...(dto.status !== undefined ? { status: dto.status } : {}), ...(dto.severity !== undefined ? { severity: normalizeBugSeverity(dto.severity) } : {}),
@@ -625,7 +620,7 @@ export class ReviewArtifactsService {
     });
     const existingParticipants = (bug.members ?? []).filter((member: { role: string }) => member.role === 'PARTICIPANT').map((member: { user: { id: string; displayName: string | null } }) => ({ id: member.user.id, displayName: member.user.displayName ?? member.user.id }));
     const updatedParticipants = (updated.members ?? []).filter((member: { role: string }) => member.role === 'PARTICIPANT').map((member: { user: { id: string; displayName: string | null } }) => ({ id: member.user.id, displayName: member.user.displayName ?? member.user.id }));
-    const participantChange = participantUserIds === undefined ? undefined : {
+    const participantChange = dto.participantUserIds === undefined ? undefined : {
       added: updatedParticipants.filter((member) => !existingParticipants.some((previous) => previous.id === member.id)),
       removed: existingParticipants.filter((member) => !updatedParticipants.some((next) => next.id === member.id)),
     };

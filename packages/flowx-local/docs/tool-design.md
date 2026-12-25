@@ -62,7 +62,7 @@ Skill 模板通过统一的业务词汇及调用入口引导 Agent。
 ### 已知差异及迁移方向
 
 - `flowx_create_work_item` 和 `flowx_update_work_item` 已支持 `participantUserIds` 并映射至通用工作项 API。现有测试覆盖缺陷创建的参与人参数，后续修改公共成员能力时需补齐需求、问题、更新和清空语义的入口验证。
-- 现有 MCP 缺少通用的组织成员查询工具，已知真实用户 ID 时可以提交参与人，按姓名查找并完成编辑的端侧流程仍需适配成员发现能力。
+- `flowx_list_organization_members` 按姓名或账号分页查询当前组织，返回成员 `id`、`displayName` 和 `status`。缺陷验证者复用工作项创建和更新工具的 `verifierUserId`，省略保留，更新传 `null` 清空。
 - 现有公共工作项更新 API 支持通过 `ownerUserId: null` 清空负责人，MCP 更新 schema 尚不接受该空值。后续修改负责人能力时需保持与通用契约一致。
 - 本地指南将成员参数记录在 BUG 创建说明中，工作项 Skill 模板主要描述标签等属性。后续公共成员能力改造时统一补齐三种工作项类型的成员操作说明。
 

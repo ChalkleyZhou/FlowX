@@ -33,6 +33,7 @@ flowchart TD
 | 项目、发布版本 | ✓ | ✓ | ✓ | `projectId`、`versionId` |
 | 业务状态、优先级 | ✓ | ✓ | ✓ | `status`、`priority`，状态集合及转换可按类型约束 |
 | 负责人 | ✓ | ✓ | ✓ | `ownerUserId`，单选 |
+| 验证者 | — | — | ✓ | `WorkItemMember(role=VERIFIER)`，可选单选 |
 | 参与人 | ✓ | ✓ | ✓ | `WorkItemMember(role=PARTICIPANT)`，多选 |
 | 项目标签 | ✓ | ✓ | ✓ | 项目内 `WorkItemLabel` 关联 |
 | 评论、普通附件 | ✓ | ✓ | ✓ | `WorkItemComment`、`WorkItemAttachment`，目标共享能力 |
@@ -42,7 +43,9 @@ flowchart TD
 | 严重程度、分支、预期与实际行为 | — | ✓ | ✓ | 问题与缺陷的现有内容字段 |
 | 缺陷复现、修复与验证流程 | — | — | ✓ | 缺陷专属复现步骤、修复结果及验证操作 |
 
-验证者 `WorkItemMember(role=VERIFIER)` 是现有成员角色，接口支持通过 `verifierUserId` 写入。其具体可用场景由验证业务决定。公共成员关系保持统一，类型专属的验证流程在对应领域能力中处理。
+缺陷列表与详情的状态切换（`PATCH /bugs/:id/status`）和完整编辑（`PATCH /bugs/:id`）共用缺陷状态清单，均支持「复现中」(`REPRODUCING`)。
+
+缺陷验证者负责复验。通用工作项和 `/bugs` 创建、更新共用组织成员校验与事务写入。创建省略 `verifierUserId` 时未指派，更新省略时保留，传 `null` 清空，传成员 ID 替换原验证者。详情通过 `members` 返回各角色，列表仅加载验证者关系。已修复且未指派时提示复验，状态仍可继续流转。云效导入和重新同步按成员映射写入，未匹配时保留已有值。
 
 ## 公共字段与操作语义
 
@@ -84,9 +87,9 @@ flowchart TD
 
 ## 现存差异与迁移方向
 
-- `WorkItemDetailPage` 通过 `WorkItemEditDialog` 支持参与人编辑，但 `WorkItemMetaPanel` 目前只展示和编辑负责人、优先级、发布版本。后续公共属性变更统一扩展属性组件并覆盖完整详情。
+- `WorkItemDetailPage` 通过 `WorkItemEditDialog` 支持参与人编辑，但 `WorkItemMetaPanel` 展示和编辑负责人、优先级、发布版本及缺陷验证者。后续公共属性变更统一扩展属性组件并覆盖完整详情。
 - `BugDetailPage` 仍有独立的公共字段表单及保存路径。`/bugs` 的部分公共字段校验和写入也存在独立实现。保留缺陷专属流程的同时，逐步收敛到统一公共属性组件和领域服务。
 - 评论和普通附件目前主要通过缺陷专属 API 和页面使用，数据归属已经定义在工作项上。后续建成工作项公共能力时需同步补齐需求、问题及相应详情和权限。
-- 本地工作项工具已接收参与人字段，但组织成员发现、公共成员操作说明和部分空值契约的覆盖仍有差异，见 [端侧已知差异及迁移方向](../../../packages/flowx-local/docs/tool-design.md#已知差异及迁移方向)。
+- 本地工作项工具通过 `flowx_list_organization_members` 发现组织成员，复用 `flowx_create_work_item` 和 `flowx_update_work_item` 写入验证者。负责人清空等契约仍有差异，见 [端侧已知差异及迁移方向](../../../packages/flowx-local/docs/tool-design.md#已知差异及迁移方向)。
 
 这些条目用于指导后续相关能力改造。当前入口是否已有完整支持，以实际代码及测试为准。

@@ -22,6 +22,7 @@ describe('ExternalIntegrationsService', () => {
   const workItemFindMany = vi.fn();
   const listProjectBugs = vi.fn();
   const createWorkItem = vi.fn();
+  const updateWorkItem = vi.fn();
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -55,7 +56,7 @@ describe('ExternalIntegrationsService', () => {
           : key === 'YUNXIAO_PERSONAL_ACCESS_TOKEN' ? personalAccessToken : undefined,
       } as never,
       { listProjectMembers, getOrganizationMember, listProjectBugs } as never,
-      { create: createWorkItem } as never,
+      { create: createWorkItem, update: updateWorkItem } as never,
     );
   }
 
@@ -312,20 +313,25 @@ describe('ExternalIntegrationsService', () => {
   it('管理员导入云效 Bug 时复用工作项创建并按来源幂等跳过', async () => {
     findUnique.mockResolvedValue({ role: 'admin' });
     findFirst.mockResolvedValue({ yunxiaoOrganizationIdentifier: 'yunxiao-org-1' });
+    mappingFindMany.mockResolvedValue([{ yunxiaoMemberId: 'cloud-qa', flowxUserId: 'qa-1' }]);
     listProjectBugs.mockResolvedValue([
-      { identifier: 'bug-1', subject: '开放缺陷', document: '复现步骤', serialNumber: 'BUG-1', sourceUrl: 'https://example/bug-1' },
-      { identifier: 'bug-2', subject: '第二个缺陷', document: null, serialNumber: null, sourceUrl: 'https://example/bug-2' },
+      { identifier: 'bug-1', verifierIdentifier: 'cloud-qa', subject: '开放缺陷', document: '复现步骤', serialNumber: 'BUG-1', sourceUrl: 'https://example/bug-1' },
+      { identifier: 'bug-2', verifierIdentifier: 'cloud-qa', subject: '第二个缺陷', document: null, serialNumber: null, sourceUrl: 'https://example/bug-2' },
+      { identifier: 'bug-3', verifierIdentifier: 'unmapped', subject: '未匹配' },
     ]);
-    workItemFindMany.mockResolvedValue([{ sourceId: 'bug-2' }]);
+    workItemFindMany.mockResolvedValue([{ id: 'existing', sourceId: 'bug-2' }, { id: 'unmapped', sourceId: 'bug-3' }]);
 
     await expect(createService().importYunxiaoBugs('org-1', 'admin-1', {
       yunxiaoProjectId: 'space-1', projectId: 'project-1', versionId: 'version-1',
-    })).resolves.toMatchObject({ fetchedCount: 2, importedCount: 1, skippedCount: 1 });
+    })).resolves.toMatchObject({ fetchedCount: 3, importedCount: 1, skippedCount: 2 });
+    await vi.waitFor(() => expect(updateWorkItem).toHaveBeenCalledTimes(2));
+    expect(updateWorkItem).toHaveBeenCalledWith('existing', expect.objectContaining({ verifierUserId: 'qa-1' }), expect.anything());
+    expect(updateWorkItem.mock.calls[1][1]).not.toHaveProperty('verifierUserId');
     expect(listProjectBugs).toHaveBeenCalledWith('yunxiao-org-1', 'space-1', '2026-10-01');
     expect(createWorkItem).toHaveBeenCalledWith(
       'project-1',
       'version-1',
-      expect.objectContaining({ kind: 'BUG', title: '开放缺陷', sourceProvider: 'yunxiao', sourceId: 'bug-1' }),
+      expect.objectContaining({ kind: 'BUG', verifierUserId: 'qa-1', title: '开放缺陷', sourceProvider: 'yunxiao', sourceId: 'bug-1' }),
       expect.objectContaining({ organization: { id: 'org-1' } }),
     );
   });

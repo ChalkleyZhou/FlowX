@@ -132,6 +132,10 @@ pnpm check
 
 例如，为执行检查点新增可选进度摘要时，应检查 `flowx_execution_checkpoint` 的 schema、请求透传、API 校验及旧版不带摘要的请求，按需要同步执行 Skill 和本地指南；仅在网页新增一个进度展示卡片时，可以复用已有检查点能力，但需确认展示依赖的数据确实已有回传。
 
+## 缺陷验证者适配
+
+Web 和缺陷专属 API 需要适配。MCP 新增 `flowx_list_organization_members` 复用组织成员分页 API，创建和更新复用既有 `verifierUserId`，版本列表返回 `members` 中的验证者。CLI 和 IDE Adapter 共用 MCP，Skill 同步成员查询规则。共享协议沿用原有工作项引用和分页契约。旧客户端省略验证者时保留已有指派，已知成员 ID 仍可直接操作。
+
 ## 项目工作项标签适配
 
 工作项标签结论为“需要适配”。共享契约由 `@flowx-ai/protocol` 定义，API 集中执行项目/组织归属、唯一名称和事务关联校验；Web、原型创建、缺陷专属接口和 MCP 使用同一规则。`flowx_list_project_labels` 提供标签发现，`flowx_create_work_item`、`flowx_update_work_item` 与 `flowx_list_version_work_items` 接收可选 `labelIds`。必须验证空数组确实透传、旧客户端省略字段不清空标签、跨项目 ID 被拒绝、执行上下文保留标签摘要，以及旧服务端能力缺失和权限/网络失败的区分。

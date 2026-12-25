@@ -33,6 +33,7 @@ description: 仅在用户明确要求把事项新建、登记或发起到 FlowX 
    - `description`、`acceptanceCriteria`：选填；用户未提供就留空，不编造占位内容，后续构思中完善
    - `priority`、`functionalModule`、`riskImpact`、`productRequirementDocument`、`remark`：选填。用户没说优先级就不要传，服务端默认中。不要编造模块、风险、文档或备注
    - `repositoryIds`：可选；不选则继承平台默认
+   - 缺陷验证者：用户要求指派时，用 `flowx_list_organization_members` 按姓名或账号分页查询当前组织，确认成员后传其 `id` 作为 `verifierUserId`。更新时省略保留，传 `null` 清空。
    - `labelIds`：可选；只有用户要求标签时，先调用 `flowx_list_project_labels(projectId, page?, pageSize?, q?)` 查询该项目已有标签，使用返回的真实 ID，去重后最多 20 个。标签跟项目走，同项目跨版本共用；不猜测 ID，不因标签重新选择已确认的去向。新建标签实体、改名、改色和删除由用户在 Web 项目设置的“标签”页维护。
 
 4. **创建**

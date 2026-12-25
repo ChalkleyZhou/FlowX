@@ -1,3 +1,4 @@
+import { prepareWorkItemMembers, replaceWorkItemMembers, verifierInclude } from './work-item-members.service';
 import { assertProjectLabelIds, labelFilterWhere, labelIdsInput, replaceWorkItemLabels, withProjectLabels, workItemLabelsInclude } from '../projects/project-labels.service';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
@@ -81,6 +82,7 @@ export class WorkItemsService {
       include: {
         labels: workItemLabelsInclude,
         ownerUser: { select: { id: true, displayName: true, avatarUrl: true } },
+        members: verifierInclude,
         executionPlans: { take: 1, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], include: { items: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] } } },
         _count: { select: { workflowRuns: true, executionPlans: true } },
       },
@@ -130,6 +132,7 @@ export class WorkItemsService {
           version: { select: { id: true, name: true } },
           workspace: { select: { id: true, name: true } },
           ownerUser: { select: { id: true, displayName: true, avatarUrl: true } },
+          members: verifierInclude,
           sourceWorkflowRun: true,
           executionPlans: { take: 1, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], include: { items: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] } } },
         },
@@ -158,9 +161,7 @@ export class WorkItemsService {
     const title = dto.title.trim();
     if (!title) throw new BadRequestException('请填写工作项标题。');
     if (dto.ownerUserId) await this.assertUserInOrganization(dto.ownerUserId, project.workspace.organizationId);
-    const participantUserIds = Array.from(new Set((dto.participantUserIds ?? []).map((value) => value.trim()).filter(Boolean)));
-    const memberUserIds = Array.from(new Set([...participantUserIds, ...(dto.verifierUserId?.trim() ? [dto.verifierUserId.trim()] : [])]));
-    for (const userId of memberUserIds) await this.assertUserInOrganization(userId, project.workspace.organizationId);
+    const { members } = await prepareWorkItemMembers(this.prisma, project.workspace.organizationId, dto);
     const repositoryIds = Array.from(new Set((dto.repositoryIds ?? []).map((value) => value.trim()).filter(Boolean)));
     const allowedRepositoryIds = new Set(project.workspace.repositories.map((repository) => repository.id));
     const invalidRepositoryIds = repositoryIds.filter((repositoryId) => !allowedRepositoryIds.has(repositoryId));
@@ -198,12 +199,7 @@ export class WorkItemsService {
           sourceUrl: dto.sourceUrl?.trim() || null,
           affectedVersion: dto.affectedVersion?.trim() || null,
           ownerUserId: dto.ownerUserId || null,
-          members: memberUserIds.length ? {
-            create: [
-              ...participantUserIds.map((userId) => ({ userId, role: WORK_ITEM_MEMBER_ROLES[0] })),
-              ...(dto.verifierUserId?.trim() ? [{ userId: dto.verifierUserId.trim(), role: WORK_ITEM_MEMBER_ROLES[1] }] : []),
-            ],
-          } : undefined,
+          members: members.length ? { create: members } : undefined,
           createdByUserId: auth?.user?.id || null,
           acceptanceCriteria: dto.acceptanceCriteria?.trim() ?? '',
           ...(repositoryIds.length && dto.kind === 'REQUIREMENT' ? { requirementRepositories: { create: repositoryIds.map((repositoryId) => ({ repositoryId })) } } : {}),
@@ -278,19 +274,7 @@ export class WorkItemsService {
       if (dto.versionId) await this.assertProjectVersion(existing.projectId, dto.versionId, auth);
     }
     if (dto.ownerUserId) await this.assertUserInOrganization(dto.ownerUserId, existing.project.workspace.organizationId);
-    const memberRolesToReplace = [
-      ...(dto.participantUserIds !== undefined ? [WORK_ITEM_MEMBER_ROLES[0]] : []),
-      ...(dto.verifierUserId !== undefined ? [WORK_ITEM_MEMBER_ROLES[1]] : []),
-    ];
-    const participantUserIds = dto.participantUserIds === undefined
-      ? undefined
-      : Array.from(new Set(dto.participantUserIds.map((value) => value.trim()).filter(Boolean)));
-    const verifierUserId = dto.verifierUserId === undefined ? undefined : dto.verifierUserId?.trim() || null;
-    const memberUserIds = Array.from(new Set([
-      ...(participantUserIds ?? []),
-      ...(verifierUserId ? [verifierUserId] : []),
-    ]));
-    for (const userId of memberUserIds) await this.assertUserInOrganization(userId, existing.project.workspace.organizationId);
+    const memberChanges = await prepareWorkItemMembers(this.prisma, existing.project.workspace.organizationId, dto);
     if (dto.title !== undefined && !dto.title.trim()) throw new BadRequestException('请填写工作项标题。');
     if (dto.updatedAt && Number.isNaN(Date.parse(dto.updatedAt))) {
       throw new BadRequestException('updatedAt 无效。');
@@ -300,7 +284,7 @@ export class WorkItemsService {
       const updated = await tx.workItem.updateMany({
         where: { id, ...(dto.updatedAt ? { updatedAt: new Date(dto.updatedAt) } : {}) },
         data: {
-          ...(labelIds !== undefined ? { updatedAt: new Date() } : {}),
+          ...(labelIds !== undefined || memberChanges.roles.length ? { updatedAt: new Date() } : {}),
           ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
           ...(dto.description !== undefined ? { description: dto.description.trim() } : {}),
           ...(dto.remark !== undefined ? { remark: dto.remark.trim() } : {}),
@@ -323,14 +307,7 @@ export class WorkItemsService {
       });
       if (updated.count !== 1) throw new ConflictException({ code: 'RESOURCE_UPDATED', message: '工作项已被其他人更新，请刷新后重试。' });
       if (labelIds !== undefined) await replaceWorkItemLabels(tx, existing.projectId, id, labelIds);
-      if (memberRolesToReplace.length) {
-        await tx.workItemMember.deleteMany({ where: { workItemId: id, role: { in: memberRolesToReplace } } });
-        const members = [
-          ...(participantUserIds ?? []).map((userId) => ({ workItemId: id, userId, role: WORK_ITEM_MEMBER_ROLES[0] })),
-          ...(verifierUserId ? [{ workItemId: id, userId: verifierUserId, role: WORK_ITEM_MEMBER_ROLES[1] }] : []),
-        ];
-        if (members.length) await tx.workItemMember.createMany({ data: members });
-      }
+      await replaceWorkItemMembers(tx, id, memberChanges);
       return tx.workItem.findUniqueOrThrow({
         where: { id },
         include: {

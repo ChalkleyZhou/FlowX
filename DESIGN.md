@@ -64,6 +64,8 @@ FlowX 使用 `Control Room` 设计语言。它服务于反复扫描、比较、�
 
 采用中性画布、轻边框、有限状态色和较高信息密度。深色侧栏表达导航边界，黑色承担亮色主题主操作；暗色主题将主操作反相为白色。主色、状态色和间距优先使用 `apps/web/src/globals.css` 与 `apps/web/src/design-tokens.ts` 中的语义 token。页面容器最大宽度为 1440px，桌面内边距 32px，移动端 16px。
 
+列表中的状态、优先级和严重级别通过统一语义徽标表达，颜色服务于快速扫描，中文文案负责完整理解。具体映射与组件用法见 [Web 设计系统](apps/web/docs/design-system.md#列表语义徽标)。
+
 ## 页面布局
 
 列表页统一使用无装饰图标的 `PageHeader`；可选指标之后，将 `SectionHeader + ListToolbar + RecordList + Pagination` 放入一个 `bg-card` 白色工作区。详情页突出当前任务和主操作，长流程使用阶段导航与渐进式展开，避免把所有阶段堆在同一长页面。

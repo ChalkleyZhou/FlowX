@@ -28,12 +28,14 @@ afterEach(async () => { await act(async () => root.unmount()); container.remove(
 
 it('缺陷翻页向API请求下一页，并使用服务端项目统计', async () => {
   vi.mocked(api.getBugs).mockImplementation(async query => ({
-    items: [{ id: `bug-${query?.page}`, title: `第${query?.page}页缺陷`,description:'', status: 'OPEN', severity: 'HIGH', priority: 'HIGH' }],
+    items: [{ id: `bug-${query?.page}`, title: `第${query?.page}页缺陷`, members: [{ role: 'VERIFIER', user: { id: 'qa-1', displayName: '测试甲' } }], description:'', status: 'OPEN', severity: 'HIGH', priority: 'HIGH' }],
     total: 41, page: query?.page ?? 1, pageSize: 20, totalPages: 3,
     summary: { total: 41, visible: 41, openCount: 30, criticalCount: 7 },
   }));
   await act(async () => root.render(<MemoryRouter initialEntries={['/bugs?projectId=p1']}><BugsPage /></MemoryRouter>));
   expect(api.getBugs).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 'p1', page: 1, pageSize: 20 }));
+  expect(container.textContent).toContain('验证者');
+  expect(container.textContent).toContain('测试甲');
   expect(container.textContent).toContain('共 41 条');
   await act(async () => (Array.from(container.querySelectorAll('button')).find(b => b.textContent === '下一页') as HTMLButtonElement).click());
   expect(api.getBugs).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 'p1', page: 2, pageSize: 20 }));
@@ -44,6 +46,8 @@ it('每次新建缺陷默认勾选 AI 整理，允许本次取消', async () => 
   await act(async () => root.render(<MemoryRouter><BugsPage /></MemoryRouter>));
   const open = Array.from(container.querySelectorAll('button')).find(button => button.textContent === '新建缺陷')!;
   await act(async () => open.click());
+  await act(async () => Array.from(document.querySelectorAll('button')).find(button => button.textContent?.includes('补充严重级别'))!.click());
+  expect(document.querySelector('button[aria-label="验证者"]')).not.toBeNull();
   const checkbox = document.querySelector<HTMLInputElement>('[role="dialog"] input[type="checkbox"]')!;
   expect(checkbox.checked).toBe(true);
   await act(async () => checkbox.click());

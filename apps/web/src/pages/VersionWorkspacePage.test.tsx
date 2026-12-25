@@ -263,6 +263,7 @@ describe('VersionWorkspacePage', () => {
   it('缺陷 Tab 展示严重级别和来源工作流字段并通过弹框编辑', async () => {
     vi.mocked(api.getBugs).mockResolvedValue(pageResult([{
       id: 'bug-1', title: '缺陷一', description: '缺陷描述', status: 'FIXING', priority: 'URGENT', severity: 'CRITICAL',
+      members: [{ role: 'VERIFIER', user: { id: 'qa-1', displayName: '测试甲' } }],
       workflowRun: { id: 'run-2', status: 'DONE' }, branchName: 'fix/bug',
     } as never]));
     await act(async () => {
@@ -273,6 +274,8 @@ describe('VersionWorkspacePage', () => {
     expect(container.textContent).toContain('严重级别');
     expect(container.textContent).toContain('来源工作流');
     expect(container.textContent).toContain('修复中');
+    expect(container.textContent).toContain('验证者');
+    expect(container.textContent).toContain('测试甲');
     expect(container.textContent).toContain('fix/bug');
     expect(container.querySelectorAll('tbody select')).toHaveLength(0);
     expect(container.querySelector('a[href="/work-items/bug-1"]')).toBeNull();

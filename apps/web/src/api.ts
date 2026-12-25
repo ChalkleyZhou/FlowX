@@ -371,10 +371,10 @@ export const api = {
   listProjectVersions: (projectId: string, query?: ListQuery) => requestPage<ProjectVersionSummary>(`/projects/${projectId}/versions`, query),
   listVersionWorkItems: (projectId: string, versionId: string, query?: { labelIds?: string[]; cursor?: string; pageSize?: number; kind?: WorkItem['kind']; status?: string; ownerId?: string; q?: string }) =>
     request<WorkItemsPage>(`/projects/${projectId}/versions/${versionId}/work-items${queryString(query)}`),
-  createVersionWorkItem: (projectId: string, versionId: string, payload: { labelIds?: string[]; kind: WorkItem['kind']; title: string; description?: string; remark?: string; priority?: string; ownerUserId?: string; acceptanceCriteria?: string; splitMode?: 'AI' | 'SINGLE' | 'MANUAL' }) =>
+  createVersionWorkItem: (projectId: string, versionId: string, payload: { labelIds?: string[]; kind: WorkItem['kind']; title: string; description?: string; remark?: string; priority?: string; ownerUserId?: string; verifierUserId?: string; acceptanceCriteria?: string; splitMode?: 'AI' | 'SINGLE' | 'MANUAL' }) =>
     request<WorkItem>(`/projects/${projectId}/versions/${versionId}/work-items`, { method: 'POST', body: JSON.stringify(payload) }),
   getWorkItem: (id: string) => request<WorkItem>(`/work-items/${id}`),
-  updateWorkItem: (id: string, payload: { labelIds?: string[]; title?: string; description?: string; remark?: string; status?: string; priority?: string; ownerUserId?: string | null; participantUserIds?: string[]; versionId?: string | null; updatedAt?: string }) =>
+  updateWorkItem: (id: string, payload: { labelIds?: string[]; title?: string; description?: string; remark?: string; status?: string; priority?: string; ownerUserId?: string | null; verifierUserId?: string | null; participantUserIds?: string[]; versionId?: string | null; updatedAt?: string }) =>
     request<WorkItem>(`/work-items/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deleteWorkItem: (id: string) => request<{ id: string }>(`/work-items/${id}`, { method: 'DELETE' }),
   deleteBug: (id: string) => request<{ id: string }>(`/work-items/${id}`, { method: 'DELETE' }),
@@ -1410,6 +1410,7 @@ export const api = {
     return response.blob();
   },
   createBug: (payload: {
+    verifierUserId?: string;
     labelIds?: string[];
     workspaceId: string;
     projectId?: string;
@@ -1472,6 +1473,7 @@ export const api = {
       description?: string;
       versionId?: string | null;
       ownerUserId?: string | null;
+      verifierUserId?: string | null;
       participantUserIds?: string[];
       status?: string;
       severity?: string;

@@ -88,10 +88,23 @@ describe('WorkItemEditDialog', () => {
     });
   }
 
+  it('仅缺陷编辑回填验证者并支持清空', async () => {
+    renderDialog({ ...workItem, kind: 'BUG', members: [{ role: 'VERIFIER', user: { id: 'user-2', displayName: '验证乙' } }] });
+    await act(async () => { await Promise.resolve(); });
+    expect(document.body.textContent).toContain('验证乙');
+    const select = document.querySelector<HTMLButtonElement>('button[aria-label="验证者"]')!;
+    await act(async () => select.click());
+    const clear = Array.from(document.querySelectorAll('button')).find(button => button.textContent === '未指定验证者')!;
+    await act(async () => clear.click());
+    await act(async () => document.querySelector('form')!.requestSubmit());
+    expect(api.updateWorkItem).toHaveBeenCalledWith(workItem.id, expect.objectContaining({ verifierUserId: null }));
+  });
+
   it('shows common fields with code and readonly status', async () => {
     renderDialog();
     await act(async () => { await Promise.resolve(); });
 
+    expect(document.body.textContent).not.toContain('验证者');
     expect(document.body.textContent).toContain('编辑需求');
     expect(document.body.textContent).toContain('REQ-001');
     expect(document.body.textContent).toContain('进行中');

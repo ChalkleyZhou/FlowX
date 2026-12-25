@@ -1,10 +1,11 @@
+import { VerifierCell, verifierColumn } from './BugVerifier';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ProjectLabelBadges } from './ProjectLabelBadges';
-import { Badge } from './ui/badge';
+import { PriorityBadge, SeverityBadge, statusSelectClassName } from './WorkItemBadges';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import type { Bug } from '../types';
-import { formatBugStatus, formatPriority, formatSeverity } from '../utils/label-utils';
+import { formatBugStatus } from '../utils/label-utils';
 import {
   ResizableListTable,
   ResizableListTableCell,
@@ -23,6 +24,7 @@ const bugListColumns: ResizableListColumn[] = [
   { id: 'status', label: '状态', defaultWidth: 148, minWidth: 128, sortField: 'status' },
   { id: 'version', label: '发布版本', defaultWidth: 160, minWidth: 112 },
   { id: 'owner', label: '负责人', defaultWidth: 120, minWidth: 96 },
+  verifierColumn,
   { id: 'workspace', label: '工作区', defaultWidth: 140, minWidth: 112 },
   { id: 'workflow', label: '来源工作流', defaultWidth: 148, minWidth: 120 },
   { id: 'createdAt', label: '创建时间', defaultWidth: 120, minWidth: 108, sortField: 'createdAt' },
@@ -84,11 +86,11 @@ export function BugListTable({
                 <span className="block min-w-0 truncate" title={description}>{description}</span>
               </ResizableListTableCell>
               <ResizableListTableCell columnId="labels"><ProjectLabelBadges labels={item.labels} /></ResizableListTableCell>
-              <ResizableListTableCell columnId="severity"><Badge variant="destructive">{formatSeverity(item.severity)}</Badge></ResizableListTableCell>
-              <ResizableListTableCell columnId="priority">{formatPriority(item.priority)}</ResizableListTableCell>
+              <ResizableListTableCell columnId="severity"><SeverityBadge severity={item.severity} /></ResizableListTableCell>
+              <ResizableListTableCell columnId="priority"><PriorityBadge priority={item.priority} /></ResizableListTableCell>
               <ResizableListTableCell columnId="status">
                 <Select value={item.status} onValueChange={(value) => onStatusChange(item, value)} disabled={statusUpdatingId === item.id}>
-                  <SelectTrigger className="h-8 w-full min-w-0 px-3 text-xs" aria-label={`修改缺陷状态：${item.title}`}><SelectValue /></SelectTrigger>
+                  <SelectTrigger className={statusSelectClassName(item.status)} aria-label={`修改缺陷状态：${item.title}`}><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {statusOptions.map((status) => <SelectItem key={status} value={status}>{formatBugStatus(status)}</SelectItem>)}
                   </SelectContent>
@@ -96,6 +98,7 @@ export function BugListTable({
               </ResizableListTableCell>
               <ResizableListTableCell columnId="version"><span className="block min-w-0 truncate" title={item.version?.name ?? '未挂版本'}>{item.version?.name ?? '未挂版本'}</span></ResizableListTableCell>
               <ResizableListTableCell columnId="owner"><span className="block min-w-0 truncate" title={item.ownerUser?.displayName ?? '未指定'}>{item.ownerUser?.displayName ?? '未指定'}</span></ResizableListTableCell>
+              <VerifierCell item={item} />
               <ResizableListTableCell columnId="workspace"><span className="block min-w-0 truncate" title={item.workspace?.name ?? '未绑定工作区'}>{item.workspace?.name ?? '未绑定工作区'}</span></ResizableListTableCell>
               <ResizableListTableCell columnId="workflow" className="text-muted-foreground">
                 {item.workflowRun?.id ? <Link className="text-primary hover:underline" to={`/workflow-runs/${item.workflowRun.id}`}>查看来源流程</Link> : sourceWorkflow}

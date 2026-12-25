@@ -1,3 +1,4 @@
+import { BugVerifierField, getVerifier } from './BugVerifier';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import type { WorkItem } from '../types';
@@ -8,7 +9,7 @@ import { Button } from './ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 
-type EditableWorkItem = Pick<WorkItem, 'id' | 'priority' | 'versionId' | 'version' | 'ownerUser' | 'projectId' | 'workspaceId'>;
+type EditableWorkItem = Pick<WorkItem, 'id' | 'kind' | 'members' | 'status' | 'updatedAt' | 'priority' | 'versionId' | 'version' | 'ownerUser' | 'projectId' | 'workspaceId'>;
 
 interface Props {
   workItem: EditableWorkItem;
@@ -18,11 +19,13 @@ interface Props {
 const priorityOptions = ['URGENT', 'HIGH', 'MEDIUM', 'LOW'];
 
 export function WorkItemMetaPanel({ workItem, onSaved }: Props) {
+  const verifier = getVerifier(workItem);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState({
     ownerUserId: workItem.ownerUser?.id ?? '',
+    verifierUserId: verifier?.id ?? '',
     priority: workItem.priority || 'MEDIUM',
     versionId: workItem.versionId ?? '',
   });
@@ -31,16 +34,18 @@ export function WorkItemMetaPanel({ workItem, onSaved }: Props) {
     if (editing) return;
     setDraft({
       ownerUserId: workItem.ownerUser?.id ?? '',
+      verifierUserId: verifier?.id ?? '',
       priority: workItem.priority || 'MEDIUM',
       versionId: workItem.versionId ?? '',
     });
-  }, [editing, workItem.ownerUser?.id, workItem.priority, workItem.versionId]);
+  }, [editing, verifier?.id, workItem.ownerUser?.id, workItem.priority, workItem.versionId]);
 
   function cancel() {
     setEditing(false);
     setError(null);
     setDraft({
       ownerUserId: workItem.ownerUser?.id ?? '',
+      verifierUserId: verifier?.id ?? '',
       priority: workItem.priority || 'MEDIUM',
       versionId: workItem.versionId ?? '',
     });
@@ -53,6 +58,7 @@ export function WorkItemMetaPanel({ workItem, onSaved }: Props) {
     try {
       const updated = await api.updateWorkItem(workItem.id, {
         ownerUserId: draft.ownerUserId || null,
+        ...(workItem.kind === 'BUG' ? { verifierUserId: draft.verifierUserId || null, updatedAt: workItem.updatedAt } : {}),
         priority: draft.priority,
         versionId: draft.versionId || null,
       });
@@ -93,6 +99,15 @@ export function WorkItemMetaPanel({ workItem, onSaved }: Props) {
                 disabled={saving}
               />
             </div>
+            {workItem.kind === 'BUG' ? (
+              <BugVerifierField
+                value={draft.verifierUserId}
+                selected={verifier}
+                status={workItem.status}
+                onChange={verifierUserId => setDraft(current => ({ ...current, verifierUserId }))}
+                disabled={saving}
+              />
+            ) : null}
             <div className="space-y-2">
               <label className="text-sm font-medium" htmlFor={`work-item-priority-${workItem.id}`}>优先级</label>
               <Select value={draft.priority} onValueChange={value => setDraft(current => ({ ...current, priority: value }))} disabled={saving}>
@@ -125,6 +140,12 @@ export function WorkItemMetaPanel({ workItem, onSaved }: Props) {
         ) : (
           <dl className="space-y-3 text-sm">
             <div className="flex items-center justify-between gap-3"><dt className="text-muted-foreground">负责人</dt><dd>{workItem.ownerUser?.displayName ?? '未指定'}</dd></div>
+            {workItem.kind === 'BUG' ? (
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-muted-foreground">验证者</dt>
+                <dd>{verifier?.displayName ?? '未指定'}</dd>
+              </div>
+            ) : null}
             <div className="flex items-center justify-between gap-3"><dt className="text-muted-foreground">优先级</dt><dd><Badge variant="secondary">{formatPriority(workItem.priority)}</Badge></dd></div>
             <div className="flex items-center justify-between gap-3"><dt className="text-muted-foreground">发布版本</dt><dd>{workItem.version?.name ?? '未挂版本'}</dd></div>
           </dl>

@@ -22,9 +22,10 @@ it.each([['BUG',BugDetailPage,'bugId','updateBug'],['ISSUE',IssueDetailPage,'iss
 });
 
 it('BUG 详情在严重级别未设置时显示未设置，保存时不回写成中',async()=>{
- vi.mocked(api.getBug).mockResolvedValue({...item,kind:'BUG',severity:null});
+ vi.mocked(api.getBug).mockResolvedValue({...item,kind:'BUG',severity:null,status:'FIXED'});
  vi.mocked(api.updateBug).mockResolvedValue({...item,kind:'BUG',severity:null,title:'修改标题'});
  await act(async()=>root.render(<ConfirmProvider><MemoryRouter initialEntries={['/bugs/i1?projectId=p1']}><Routes><Route path="/bugs/:bugId" element={<BugDetailPage/>}/></Routes></MemoryRouter></ConfirmProvider>));
+ expect(container.textContent).toContain('缺陷已修复，请指派验证者复验。');
  expect(container.textContent).toContain('严重级别：未设置');
  expect(container.textContent).not.toContain('严重级别：中');
  const input=container.querySelector<HTMLInputElement>('input')!;

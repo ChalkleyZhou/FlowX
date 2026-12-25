@@ -1,3 +1,4 @@
+import { BugVerifierField, getVerifier } from './BugVerifier';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { ProjectLabelSelect } from './ProjectLabelSelect';
 import type { ProjectLabelSummary } from '../types';
@@ -27,6 +28,7 @@ interface EditDraft {
   priority: string;
   versionId: string;
   ownerUserId: string;
+  verifierUserId: string;
   participantUserIds: string[];
   remark: string;
 }
@@ -50,6 +52,7 @@ function draftFrom(workItem: WorkItem): EditDraft {
     priority: workItem.priority || 'MEDIUM',
     versionId: workItem.versionId ?? '',
     ownerUserId: workItem.ownerUserId ?? '',
+    verifierUserId: getVerifier(workItem)?.id ?? '',
     participantUserIds: (workItem.members ?? []).filter(member => member.role === 'PARTICIPANT').map(member => member.user.id),
     remark: workItem.remark ?? '',
   };
@@ -106,6 +109,7 @@ export function WorkItemEditDialog({
         description: draft.description.trim(),
         priority: draft.priority,
         ownerUserId: draft.ownerUserId || null,
+        ...(workItem.kind === 'BUG' ? { verifierUserId: draft.verifierUserId || null } : {}),
         participantUserIds: draft.participantUserIds,
         versionId: draft.versionId || null,
         remark: draft.remark.trim(),
@@ -174,6 +178,15 @@ export function WorkItemEditDialog({
                 onValueChange={value => setDraft(current => ({ ...current, ownerUserId: value }))}
               />
             </Field>
+            {workItem.kind === 'BUG' ? (
+              <BugVerifierField
+                value={draft.verifierUserId}
+                selected={getVerifier(workItem)}
+                status={workItem.status}
+                onChange={verifierUserId => setDraft(current => ({ ...current, verifierUserId }))}
+                disabled={saving}
+              />
+            ) : null}
             <Field label="参与人（可多选）">
               <OrganizationMemberMultiSelect
                 value={draft.participantUserIds}

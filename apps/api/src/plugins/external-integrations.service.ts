@@ -480,6 +480,7 @@ export class ExternalIntegrationsService {
             priority: bug.priority ?? undefined,
             severity: bug.severity ?? undefined,
             ownerUserId: bug.assignedToIdentifier ? flowxUserByCloudId.get(bug.assignedToIdentifier) : undefined,
+            verifierUserId: bug.verifierIdentifier ? flowxUserByCloudId.get(bug.verifierIdentifier) : undefined,
             participantUserIds: (bug.participantIdentifiers ?? []).map((identifier) => flowxUserByCloudId.get(identifier)).filter((value): value is string => Boolean(value)),
             sourceProvider: 'yunxiao',
             sourceId: bug.identifier,
@@ -550,7 +551,7 @@ export class ExternalIntegrationsService {
 
   private async syncImportedWorkItemFields(
     workItemId: string,
-    bug: { subject: string; document: string | null; flowxStatus: 'OPEN' | 'CONFIRMED' | 'REPRODUCING' | 'FIXING' | 'FIXED' | 'VERIFIED' | 'CLOSED' | 'WONT_FIX'; priority: string | null; severity: string | null; assignedToIdentifier: string | null; participantIdentifiers: string[] },
+    bug: { subject: string; document: string | null; flowxStatus: 'OPEN' | 'CONFIRMED' | 'REPRODUCING' | 'FIXING' | 'FIXED' | 'VERIFIED' | 'CLOSED' | 'WONT_FIX'; priority: string | null; severity: string | null; assignedToIdentifier: string | null; verifierIdentifier: string | null; participantIdentifiers: string[] },
     flowxUserByCloudId: Map<string, string>,
     organizationId: string,
     actingUserId: string,
@@ -558,6 +559,7 @@ export class ExternalIntegrationsService {
     if (!this.workItemsService) return;
     try {
       const participantUserIds = (bug.participantIdentifiers ?? []).map((identifier) => flowxUserByCloudId.get(identifier)).filter((value): value is string => Boolean(value));
+      const verifierUserId = bug.verifierIdentifier ? flowxUserByCloudId.get(bug.verifierIdentifier) : undefined;
       await this.withBackgroundRetry(() => this.workItemsService!.update(workItemId, {
         title: bug.subject,
         description: bug.document?.trim() || undefined,
@@ -565,6 +567,7 @@ export class ExternalIntegrationsService {
         priority: bug.priority ?? undefined,
         severity: bug.severity ?? undefined,
         ownerUserId: bug.assignedToIdentifier ? flowxUserByCloudId.get(bug.assignedToIdentifier) : undefined,
+        ...(verifierUserId ? { verifierUserId } : {}),
         ...(participantUserIds.length ? { participantUserIds } : {}),
       }, { user: { id: actingUserId }, organization: { id: organizationId } }));
       this.logger.log(JSON.stringify({ event: 'YUNXIAO_BUG_FIELDS_RESYNCED', workItemId, organizationId, descriptionLength: bug.document?.length ?? 0, ownerMapped: Boolean(bug.assignedToIdentifier && flowxUserByCloudId.has(bug.assignedToIdentifier)), participantMappedCount: participantUserIds.length }));

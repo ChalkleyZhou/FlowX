@@ -88,6 +88,7 @@ describe('flowx-local MCP server', () => {
     expect(client.getServerVersion()).toMatchObject({ name: 'flowx-local', version: PACKAGE_VERSION });
     const result = await client.listTools();
     expect(result.tools.map((tool) => tool.name)).toEqual([
+      'flowx_list_organization_members',
       'flowx_list_project_labels',
       'flowx_list_version_work_items',
       'flowx_claim_execution_item',
@@ -665,6 +666,36 @@ describe('flowx-local MCP server', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await client.close();
     await server.close();
+  });
+
+  it('分页发现组织成员并使用真实 ID 指派和清空缺陷验证者', async () => {
+    const homeDir = makeHome();
+    delete process.env.FLOWX_API_TOKEN;
+    await writeCredentials({ apiBaseUrl: 'https://flowx.example/api', apiToken: 'fxpat_x' }, homeDir);
+    const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+      if (url.includes('/auth/organization/members')) {
+        expect(new URL(url).searchParams.get('q')).toBe('测试甲');
+        expect(new Headers(init.headers).get('X-FlowX-List-Contract')).toBe('pagination-v1');
+        return Response.json(testPage([{ id: 'qa-1', displayName: '测试甲', status: 'ACTIVE', email: 'private' }]));
+      }
+      expect(url.endsWith('/work-items/bug-1')).toBe(true);
+      return Response.json({ id: 'bug-1', members: [] });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { client, server } = await connectClient(homeDir);
+    try {
+      const result = await client.callTool({ name: 'flowx_list_organization_members', arguments: { q: '测试甲', page: 1 } });
+      expect(JSON.stringify(result)).toContain('qa-1');
+      expect(JSON.stringify(result)).not.toContain('private');
+      for (const verifierUserId of ['qa-1', null]) {
+        const update = await client.callTool({ name: 'flowx_update_work_item', arguments: { workItemId: 'bug-1', verifierUserId } });
+        expect(update.isError).toBeUndefined();
+        expect(JSON.parse(String(fetchMock.mock.calls.at(-1)![1].body))).toEqual({ verifierUserId });
+      }
+    } finally {
+      await client.close();
+      await server.close();
+    }
   });
 
   it('透传 BUG 字段和云效来源元数据', async () => {

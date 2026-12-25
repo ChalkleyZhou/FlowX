@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ProjectLabelBadges } from './ProjectLabelBadges';
-import { Badge } from './ui/badge';
+import { PriorityBadge, StatusBadge } from './WorkItemBadges';
 import type { Issue } from '../types';
-import { formatIssueStatus, formatPriority } from '../utils/label-utils';
 import {
   ResizableListTable,
   ResizableListTableCell,
@@ -23,12 +22,6 @@ const issueListColumns: ResizableListColumn[] = [
   { id: 'createdAt', label: '创建时间', defaultWidth: 120, minWidth: 108, sortField: 'createdAt' },
   { id: 'actions', label: '操作', defaultWidth: 120, minWidth: 96, sticky: true },
 ];
-
-function statusVariant(status: string) {
-  if (['RESOLVED', 'CLOSED'].includes(status)) return 'success' as const;
-  if (status === 'IN_PROGRESS') return 'warning' as const;
-  return 'default' as const;
-}
 
 function formatCreatedAt(value?: string | null) {
   if (!value) return '未记录';
@@ -61,8 +54,8 @@ export function IssueListTable({ items, returnTo, renderActions, sortBy = 'creat
               <span className="block min-w-0 truncate" title={item.description}>{item.description.trim() || '未填写'}</span>
             </ResizableListTableCell>
             <ResizableListTableCell columnId="labels"><ProjectLabelBadges labels={item.labels} /></ResizableListTableCell>
-            <ResizableListTableCell columnId="priority">{formatPriority(item.priority)}</ResizableListTableCell>
-            <ResizableListTableCell columnId="status"><Badge variant={statusVariant(item.status)}>{formatIssueStatus(item.status)}</Badge></ResizableListTableCell>
+            <ResizableListTableCell columnId="priority"><PriorityBadge priority={item.priority} /></ResizableListTableCell>
+            <ResizableListTableCell columnId="status"><StatusBadge status={item.status} kind="issue" /></ResizableListTableCell>
             <ResizableListTableCell columnId="owner">{item.ownerUser?.displayName ?? '未指定'}</ResizableListTableCell>
             <ResizableListTableCell columnId="workspace">{item.workspace?.name ?? '未绑定工作区'}</ResizableListTableCell>
             <ResizableListTableCell columnId="workflow" className="text-muted-foreground">{item.sourceWorkflowRun?.id ? <Link className="text-primary hover:underline" to={`/workflow-runs/${item.sourceWorkflowRun.id}`}>查看来源流程</Link> : '未关联'}</ResizableListTableCell>

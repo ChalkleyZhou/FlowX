@@ -1,3 +1,4 @@
+import { BugVerifierField, getVerifier, bugStatusMessage } from '../components/BugVerifier';
 import { ProjectLabelSelect } from '../components/ProjectLabelSelect';
 import type { ProjectLabelSummary } from '../types';
 import { useEffect, useState } from 'react';
@@ -90,6 +91,7 @@ export function BugDetailPage() {
     description: '',
     versionId: '',
     ownerUserId: '',
+    verifierUserId: '',
     participantUserIds: [] as string[],
     status: 'OPEN',
     severity: '',
@@ -126,6 +128,7 @@ export function BugDetailPage() {
         description: nextBug.description,
         versionId: nextBug.versionId ?? '',
         ownerUserId: nextBug.ownerUserId ?? '',
+        verifierUserId: getVerifier(nextBug)?.id ?? '',
         participantUserIds: (nextBug.members ?? []).filter(member => member.role === 'PARTICIPANT').map(member => member.user.id),
         status: nextBug.status,
         severity: nextBug.severity ?? '',
@@ -171,7 +174,7 @@ export function BugDetailPage() {
       const nextBug = await api.updateBugStatus(bug.id, { status, updatedAt: bug.updatedAt });
       setBug(nextBug);
       setDraft(current => ({ ...current, status: nextBug.status }));
-      toast.success('缺陷状态已更新');
+      toast.success(bugStatusMessage(nextBug));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : '更新缺陷状态失败');
     }
@@ -279,6 +282,7 @@ export function BugDetailPage() {
     description: string;
     versionId?: string | null;
     ownerUserId?: string | null;
+    verifierUserId?: string | null;
     participantUserIds?: string[];
     status: string;
     severity?: string;
@@ -314,6 +318,7 @@ export function BugDetailPage() {
         description: nextBug.description,
         versionId: nextBug.versionId ?? '',
         ownerUserId: nextBug.ownerUserId ?? '',
+        verifierUserId: getVerifier(nextBug)?.id ?? '',
         participantUserIds: (nextBug.members ?? []).filter(member => member.role === 'PARTICIPANT').map(member => member.user.id),
         status: nextBug.status,
         severity: nextBug.severity ?? '',
@@ -361,6 +366,7 @@ export function BugDetailPage() {
       description: plainDescription,
       versionId: draft.versionId || null,
       ownerUserId: draft.ownerUserId || null,
+      verifierUserId: draft.verifierUserId || null,
       participantUserIds: draft.participantUserIds,
       status: draft.status,
       ...(draft.severity ? { severity: draft.severity } : {}),
@@ -688,6 +694,13 @@ export function BugDetailPage() {
                         disabled={saving}
                       />
                     </div>
+                    <BugVerifierField
+                      value={draft.verifierUserId}
+                      selected={getVerifier(bug)}
+                      status={bug.status}
+                      onChange={verifierUserId => setDraft(current => ({ ...current, verifierUserId }))}
+                      disabled={saving}
+                    />
                     <div className="flex flex-col gap-2">
                       <label className="text-sm font-medium text-foreground">参与人</label>
                       <OrganizationMemberMultiSelect

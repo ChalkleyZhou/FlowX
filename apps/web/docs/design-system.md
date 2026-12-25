@@ -27,6 +27,24 @@ FlowX 是 AI 研发流程管理控制台，不是营销站点。界面需要让�
 
 颜色不能作为错误、成功或工作流阶段的唯一表达，必须同时提供文案、图标或结构变化。
 
+### 列表语义徽标
+
+需求、问题、缺陷和版本工作台列表中的状态、优先级与严重级别使用统一的语义徽标。实现优先复用 `StatusBadge`、`PriorityBadge` 和 `SeverityBadge`，不要在页面内重新定义颜色映射。
+
+| 字段 | 值 | 视觉语义 |
+| --- | --- | --- |
+| 状态 | `OPEN`、`CONFIRMED` | `accent`，表示尚未进入处理或已确认待推进 |
+| 状态 | `ACTIVE`、`IN_PROGRESS`、`REPRODUCING`、`FIXING`、`PENDING`、`RUNNING`、`WAITING_CONFIRMATION` | `warning`，表示处理中或等待推进 |
+| 状态 | `DONE`、`FIXED`、`RESOLVED` | `success`，表示已完成当前处理目标 |
+| 状态 | `VERIFIED` | `accent`，表示结果已完成验证 |
+| 状态 | `CLOSED` | `secondary`，表示记录已关闭 |
+| 状态 | `FAILED` | `destructive`，表示处理失败或需要优先介入 |
+| 状态 | `WONT_FIX`、`CANCELLED`、`ARCHIVED` 及未知值 | `secondary` 或 `outline`，表示终止、归档或待确认的扩展状态 |
+| 优先级 | `URGENT`、`HIGH`、`MEDIUM`、`LOW` | 依次使用 `destructive`、`warning`、`accent`、`secondary` |
+| 严重级别 | `CRITICAL`、`HIGH`、`MEDIUM`、`LOW` | 依次使用 `destructive`、`warning`、`accent`、`secondary` |
+
+徽标保留中文文案，颜色只承担快速扫描作用。可编辑列表中的状态选择器在收起时沿用当前状态颜色，展开后的选项保持中性，选项文本完整展示状态名称。未知值使用 `outline`，确保后端新增枚举不会被误判为已有语义。
+
 ### 排版、间距与形状
 
 | 类别 | 规则 |
