@@ -224,6 +224,12 @@ describe('YunxiaoMembersService', () => {
       .resolves.toEqual([expect.objectContaining({ identifier: 'bug-fixed', flowxStatus: 'FIXED' })]);
   });
 
+  it('将云效待确认状态映射为 FlowX OPEN', async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ workitems: [{ identifier: 'bug-pending-confirm', categoryIdentifier: 'Bug', status: '待确认', subject: '待确认缺陷' }] }) });
+    await expect(createService({ YUNXIAO_PERSONAL_ACCESS_TOKEN: 'token' }).listProjectBugs('org-1', 'space-1'))
+      .resolves.toEqual([expect.objectContaining({ identifier: 'bug-pending-confirm', flowxStatus: 'OPEN' })]);
+  });
+
   it('将云效暂不修复状态映射为 FlowX WONT_FIX', async () => {
     fetchMock.mockResolvedValue({
       ok: true,
