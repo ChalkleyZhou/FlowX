@@ -599,16 +599,10 @@ export class ReviewArtifactsService {
     }
     if (dto.updatedAt !== undefined && Number.isNaN(Date.parse(dto.updatedAt))) throw new BadRequestException("updatedAt 无效。");
     const updated = await this.prisma.$transaction(async tx => {
-      if (dto.updatedAt !== undefined) {
-        const cas = await tx.workItem.updateMany({ where: { id, updatedAt: new Date(dto.updatedAt) }, data: { updatedAt: new Date() } });
-        if (cas.count !== 1) throw new ConflictException({ code: "RESOURCE_UPDATED", message: "工作项已被其他人更新，请刷新后重试。" });
-      }
-      if (labelIds !== undefined) await replaceWorkItemLabels(tx, bug.projectId, id, labelIds);
-      await replaceWorkItemMembers(tx, id, memberChanges);
-      return tx.workItem.update({
-        where: { id },
+      const cas = await tx.workItem.updateMany({
+        where: { id, kind: 'BUG', ...(dto.updatedAt !== undefined ? { updatedAt: new Date(dto.updatedAt) } : {}) },
         data: {
-          ...(memberChanges.roles.length ? { updatedAt: new Date() } : {}),
+          updatedAt: new Date(),
           ...(dto.title !== undefined ? { title: toPlainText(dto.title) } : {}), ...(dto.description !== undefined ? { description: toPlainText(dto.description) } : {}),
           ...(dto.versionId !== undefined ? { versionId: dto.versionId } : {}), ...(dto.ownerUserId !== undefined ? { ownerUserId: dto.ownerUserId } : {}),
           ...(dto.status !== undefined ? { status: dto.status } : {}), ...(dto.severity !== undefined ? { severity: normalizeBugSeverity(dto.severity) } : {}),
@@ -617,7 +611,13 @@ export class ReviewArtifactsService {
           ...(dto.resolution !== undefined ? { resolution: dto.resolution } : {}), ...(dto.branchName !== undefined ? { branchName: dto.branchName } : {}),
           ...(nextScreenshots !== undefined ? { screenshots: nextScreenshots } : {}),
         },
-        include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, members: { include: { user: { select: { id: true, displayName: true } } }, orderBy: { createdAt: 'asc' } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true },
+      });
+      if (cas.count !== 1) throw new ConflictException({ code: "RESOURCE_UPDATED", message: "工作项已被其他人更新，请刷新后重试。" });
+      if (labelIds !== undefined) await replaceWorkItemLabels(tx, bug.projectId, id, labelIds);
+      await replaceWorkItemMembers(tx, id, memberChanges);
+      return tx.workItem.findUniqueOrThrow({
+        where: { id },
+        include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, members: { include: { user: { select: { id: true, displayName: true } } }, orderBy: { createdAt: 'asc' } }, sourceWorkflowRun: true, fixWorkflowRun: true, reviewFinding: true },
       });
     });
     const existingParticipants = (bug.members ?? []).filter((member: { role: string }) => member.role === 'PARTICIPANT').map((member: { user: { id: string; displayName: string | null } }) => ({ id: member.user.id, displayName: member.user.displayName ?? member.user.id }));

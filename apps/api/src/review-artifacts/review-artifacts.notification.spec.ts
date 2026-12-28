@@ -16,7 +16,8 @@ describe('ReviewArtifactsService bug change notifications', () => {
       userOrganization: { findFirst: vi.fn().mockResolvedValue({ id: 'membership-1' }) },
       workItem: {
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
-        update: vi.fn().mockResolvedValue(updated),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(updated),
+        update: vi.fn(),
       },
       $transaction: async (callback: (tx: typeof prisma) => Promise<unknown>) => callback(prisma),
     };
