@@ -540,8 +540,8 @@ export class ReviewArtifactsService {
     catch { throw new NotFoundException('Screenshot not found.'); }
   }
 
-  async startBugFixWorkflow(bugId: string, dto: StartBugFixWorkflowDto) {
-    return this.workflowService.createBugFixWorkflowRun(bugId, dto);
+  async startBugFixWorkflow(bugId: string, dto: StartBugFixWorkflowDto, notifyRecipient?: Parameters<WorkflowService['createBugFixWorkflowRun']>[2]) {
+    return this.workflowService.createBugFixWorkflowRun(bugId, dto, notifyRecipient);
   }
 
   async getBugsPage(query: PaginationQuery & { workspaceId?: string; projectId?: string; versionId?: string; ownerId?: string; workflowRunId?: string; status?: string; priority?: string; severity?: string; labelIds?: string; q?: string; sortBy?: string; sortOrder?: string } = {}) {

@@ -90,8 +90,12 @@ export class ReviewArtifactsController {
   }
 
   @Post('bugs/:id/fix-workflow')
-  startBugFixWorkflow(@Param('id') id: string, @Body() dto: StartBugFixWorkflowDto) {
-    return this.reviewArtifactsService.startBugFixWorkflow(id, dto);
+  startBugFixWorkflow(
+    @Param('id') id: string,
+    @Body() dto: StartBugFixWorkflowDto,
+    @Req() request: { authSession?: Parameters<ReviewArtifactsService['startBugFixWorkflow']>[2] },
+  ) {
+    return this.reviewArtifactsService.startBugFixWorkflow(id, dto, request.authSession);
   }
 
   @Get('bugs')

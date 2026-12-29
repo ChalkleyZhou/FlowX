@@ -49,11 +49,7 @@ describe('WorkflowService local chat bootstrap', () => {
 
   it('prepares confirmed local chat spec plan without starting execution', async () => {
     const service = createService();
-    const tx = {
-      stageExecution: {
-        findFirst: vi.fn().mockResolvedValue(null),
-      },
-    };
+    const tx = {};
 
     await (
       service as unknown as {
@@ -87,7 +83,6 @@ describe('WorkflowService local chat bootstrap', () => {
       ['flowx-web'],
     );
 
-    expect(tx.stageExecution.findFirst).toHaveBeenCalled();
     expect(
       vi.mocked((service as never).createStageExecution).mock.calls.some(
         ([, workflowId, stage, payload]) =>

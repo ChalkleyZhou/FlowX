@@ -1,0 +1,149 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { PrismaClient } from '@prisma/client';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { HumanReviewDecision } from '../common/enums';
+import { WorkflowStateMachine } from '../common/workflow-state-machine';
+import { ReviewArtifactsController } from '../review-artifacts/review-artifacts.controller';
+import { ReviewArtifactsService } from '../review-artifacts/review-artifacts.service';
+import { RepositorySyncService } from '../workspaces/repository-sync.service';
+import { WorkflowService } from './workflow.service';
+
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 120_000 });
+const directory = mkdtempSync(join(tmpdir(), 'flowx-bug-fix-'));
+const url = `file:${join(directory, 'test.db')}`;
+const prisma = new PrismaClient({ datasources: { db: { url } } });
+const source = join(directory, 'source');
+const remote = join(directory, 'remote.git');
+const previousRoot = process.env.WORKSPACE_REPOS_ROOT;
+process.env.WORKSPACE_REPOS_ROOT = join(directory, 'workflows');
+const sync = new RepositorySyncService(prisma as never, { getAccessTokenForProvider: vi.fn() } as never);
+let organizationId: string, projectId: string, workspaceId: string, repositoryId: string;
+
+function git(args: string[], cwd = directory) {
+  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+beforeAll(async () => {
+  const cli = createRequire(import.meta.url).resolve('prisma/build/index.js');
+  const env = { ...process.env, DATABASE_URL: url };
+  const sql = execFileSync(process.execPath, [cli, 'migrate', 'diff', '--from-empty', '--to-schema-datamodel', resolve('../../prisma/schema.prisma'), '--script'], { env, encoding: 'utf8' });
+  execFileSync(process.execPath, [cli, 'db', 'execute', '--url', url, '--stdin'], { env, input: sql });
+  organizationId = (await prisma.organization.create({ data: { provider: 'test', providerOrganizationId: 'bug-fix', name: '缺陷组织' } })).id;
+  workspaceId = (await prisma.workspace.create({ data: { name: '缺陷空间', organizationId } })).id;
+  projectId = (await prisma.project.create({ data: { name: '缺陷项目', workspaceId } })).id;
+  git(['init', '--initial-branch=main', source]);
+  git(['config', 'user.email', 'test@example.com'], source);
+  git(['config', 'user.name', 'Test'], source);
+  writeFileSync(join(source, 'base.txt'), 'base');
+  git(['add', '.'], source);
+  git(['commit', '-m', 'base'], source);
+  git(['clone', '--bare', source, remote]);
+  repositoryId = (await prisma.repository.create({ data: { workspaceId, name: 'web', url: remote, defaultBranch: 'main', currentBranch: 'main' } })).id;
+  await sync.syncWorkspaceRepositories(workspaceId);
+});
+
+afterAll(async () => {
+  await prisma.$disconnect();
+  rmSync(directory, { recursive: true, force: true });
+  if (previousRoot === undefined) delete process.env.WORKSPACE_REPOS_ROOT;
+  else process.env.WORKSPACE_REPOS_ROOT = previousRoot;
+});
+
+function harness() {
+  const executeTask = vi.fn(async () => ({ patchSummary: '修复完成', changedFiles: [], codeChanges: [], diffArtifacts: [] }));
+  const reviewCode = vi.fn(async () => ({ issues: [], bugs: [], missingTests: [], suggestions: [], impactScope: [] }));
+  const resolveInvocationContext = vi.fn(async (_provider: string, recipient?: { flowxOrganizationId?: string | null } | null) => {
+    if (recipient?.flowxOrganizationId !== organizationId) throw new Error('当前组织未配置 Codex 凭据，在线 AI 不可用。');
+    return {};
+  });
+  const notifyStageCompleted = vi.fn();
+  const service = new WorkflowService(
+    prisma as never,
+    new WorkflowStateMachine(),
+    sync,
+    { notifyStageCompleted } as never,
+    { normalizeAiProvider: () => 'codex', resolveOnlineProvider: async () => 'codex', resolveInvocationContext } as never,
+    { get: () => ({ executeTask, reviewCode }) } as never,
+    {} as never,
+    {} as never,
+  );
+  const jobs: Array<() => Promise<void>> = [];
+  vi.spyOn(service as never, 'runInBackground' as never).mockImplementation(((_key: string, task: () => Promise<void>) => { jobs.push(task); }) as never);
+  const drain = async () => {
+    while (jobs.length) await jobs.shift()!();
+  };
+  const controller = new ReviewArtifactsController(new ReviewArtifactsService(prisma as never, service));
+  return { service, controller, drain, executeTask, reviewCode, resolveInvocationContext, notifyStageCompleted };
+}
+
+async function createBug() {
+  return prisma.workItem.create({
+    data: { kind: 'BUG', status: 'OPEN', title: '登录失败', description: '登录返回 500', expectedBehavior: '登录成功', workspaceId, projectId },
+  });
+}
+
+function loadRun(id: string) {
+  return prisma.workflowRun.findUniqueOrThrow({ where: { id }, include: { stageExecutions: { orderBy: { createdAt: 'asc' } } } });
+}
+
+describe('缺陷修复工作流', () => {
+  it('通过 grounding 后使用发起人的组织凭据执行，并可继续 AI 审查和人工确认', async () => {
+    const { service, controller, drain, executeTask, reviewCode, resolveInvocationContext, notifyStageCompleted } = harness();
+    const bug = await createBug();
+    const authSession = { user: { id: 'dev-1', displayName: '开发甲' }, organization: { id: organizationId } };
+
+    const { workflowRun } = await controller.startBugFixWorkflow(bug.id, { repositoryIds: [repositoryId] }, { authSession });
+    await drain();
+
+    const executed = await loadRun(workflowRun.id);
+    const order = ['REPOSITORY_GROUNDING', 'BRAINSTORM', 'DESIGN', 'SPEC_PLAN', 'EXECUTION'];
+    const stages = [...executed.stageExecutions].sort((a, b) => order.indexOf(a.stage) - order.indexOf(b.stage));
+    expect(stages.map((stage) => [stage.stage, stage.status, stage.errorMessage])).toEqual([
+      ['REPOSITORY_GROUNDING', 'COMPLETED', null],
+      ['BRAINSTORM', 'SKIPPED', null],
+      ['DESIGN', 'SKIPPED', null],
+      ['SPEC_PLAN', 'COMPLETED', null],
+      ['EXECUTION', 'COMPLETED', null],
+    ]);
+    expect(executed.status).toBe('HUMAN_REVIEW_PENDING');
+    expect(executeTask).toHaveBeenCalledOnce();
+    expect(resolveInvocationContext).toHaveBeenCalledWith('codex', expect.objectContaining({ flowxUserId: 'dev-1', flowxOrganizationId: organizationId }));
+    expect(notifyStageCompleted).toHaveBeenCalledWith(expect.objectContaining({ recipient: expect.objectContaining({ flowxUserId: 'dev-1' }) }));
+
+    await service.runReview(workflowRun.id, undefined, authSession);
+    await drain();
+    expect(reviewCode).toHaveBeenCalledWith(expect.objectContaining({ previousOutput: null }), {});
+    expect((await loadRun(workflowRun.id)).status).toBe('HUMAN_REVIEW_PENDING');
+
+    await service.decideHumanReview(workflowRun.id, HumanReviewDecision.ACCEPT, authSession);
+    expect((await prisma.workItem.findUniqueOrThrow({ where: { id: bug.id } })).status).toBe('FIXED');
+  });
+
+  it('没有发起人会话时使用工作区所属组织的 AI 凭据', async () => {
+    const { service, drain, executeTask } = harness();
+    const bug = await createBug();
+
+    const { workflowRun } = await service.createBugFixWorkflowRun(bug.id, { repositoryIds: [repositoryId] });
+    await drain();
+
+    expect(executeTask).toHaveBeenCalledOnce();
+    expect((await loadRun(workflowRun.id)).status).toBe('HUMAN_REVIEW_PENDING');
+  });
+
+  it('LOCAL_CHAT bootstrap 同样通过真实状态机', async () => {
+    const { service, drain } = harness();
+    const bug = await createBug();
+
+    const workflow = await service.createLocalChatBugWorkflowRun(bug.id, { repositoryIds: [repositoryId] });
+    await drain();
+
+    const run = await loadRun(workflow.id);
+    expect(run.status).toBe('EXECUTION_PENDING');
+    expect(run.stageExecutions.filter((stage) => stage.status === 'PENDING' && stage.stage !== 'EXECUTION')).toEqual([]);
+    expect(run.stageExecutions.filter((stage) => stage.stage === 'SPEC_PLAN').map((stage) => stage.status)).toEqual(['COMPLETED']);
+  });
+});

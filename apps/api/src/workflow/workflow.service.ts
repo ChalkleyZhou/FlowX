@@ -564,7 +564,7 @@ export class WorkflowService {
     return startedWorkflow;
   }
 
-  async createBugFixWorkflowRun(bugId: string, dto: StartBugFixWorkflowDto) {
+  async createBugFixWorkflowRun(bugId: string, dto: StartBugFixWorkflowDto, notifyRecipient?: WorkflowNotificationSession) {
     const bug = await this.prisma.workItem.findUnique({
       where: { id: bugId },
       include: {
@@ -755,7 +755,7 @@ export class WorkflowService {
       });
     });
 
-    this.startRepositoryGroundingJob(workflow.id);
+    this.startRepositoryGroundingJob(workflow.id, notifyRecipient);
 
     const refreshedBug = await this.prisma.workItem.findUniqueOrThrow({
       where: { id: bug.id },
@@ -2856,9 +2856,18 @@ export class WorkflowService {
           }
         }
 
+        // 缺陷修复由 grounding 后台任务自动启动，缺少会话时按工作区所属组织取凭据。
+        const invocationRecipient = trigger?.triggerType === 'bug_fix' && !recipient?.flowxOrganizationId
+          ? {
+            flowxUserId: recipient?.flowxUserId ?? '',
+            displayName: recipient?.displayName ?? '',
+            flowxOrganizationId: workflow.workItem.workspace?.organizationId
+              ?? workflow.workItem.project?.workspace?.organizationId,
+          }
+          : recipient;
         const invocationContext = await this.aiInvocationContextService.resolveInvocationContext(
           workflow.aiProvider,
-          recipient,
+          invocationRecipient,
         );
         const rawOutput = await aiExecutor.executeTask(
           {
@@ -2918,9 +2927,12 @@ export class WorkflowService {
     const confirmedSpecPlan = await this.resolveConfirmedSpecPlan(workflow);
     const executionResult = workflow.codeExecution;
 
+    // bug_fix 等流程可直接进入人工审核，此时没有历史 AI 审查，按首次审查处理。
     const previousStage =
       workflow.status === 'HUMAN_REVIEW_PENDING' || workflow.status === 'DONE'
-        ? this.getLatestStageOrThrow(workflow, StageType.AI_REVIEW)
+        ? workflow.stageExecutions
+          .filter((item) => item.stage === stageTypeMap[StageType.AI_REVIEW])
+          .sort((a, b) => b.attempt - a.attempt)[0] ?? null
         : null;
     const startedWorkflow = await this.claimLocalStageTransaction(workflow, async (tx) => {
       if (workflow.status === 'HUMAN_REVIEW_PENDING') {
@@ -5106,7 +5118,7 @@ export class WorkflowService {
     return latestStage.output as Record<string, unknown>;
   }
 
-  private startRepositoryGroundingJob(workflowId: string) {
+  private startRepositoryGroundingJob(workflowId: string, notifyRecipient?: WorkflowNotificationSession) {
     this.runInBackground(`grounding:${workflowId}`, async () => {
       try {
         await this.repositorySyncService.generateWorkflowRepositoryGrounding(workflowId);
@@ -5246,6 +5258,7 @@ export class WorkflowService {
                 triggerType: 'bug_fix',
                 findingTitle: bug.title,
               },
+              notifyRecipient,
             );
           }
         }
@@ -5663,55 +5676,11 @@ export class WorkflowService {
       reproductionSteps,
     };
 
-    let workflowStatus = WorkflowRunStatus.BRAINSTORM_PENDING;
-    workflowStatus = await this.applyBootstrapStageSkip(tx, workflowId, StageType.BRAINSTORM, workflowStatus);
-    workflowStatus = await this.applyBootstrapStageSkip(tx, workflowId, StageType.DESIGN, workflowStatus);
-
-    const specPlan = buildBugFixSpecPlan(bugPayload);
-    // DESIGN skip already created a pending SPEC_PLAN stage; complete the latest one.
-    const pendingSpecPlan = await tx.stageExecution.findFirst({
-      where: {
-        workflowRunId: workflowId,
-        stage: stageTypeMap[StageType.SPEC_PLAN],
-        status: stageStatusMap[StageExecutionStatus.PENDING],
-      },
-      orderBy: { attempt: 'desc' },
-    });
-    if (pendingSpecPlan) {
-      await this.updateStageExecution(tx, pendingSpecPlan.id, StageExecutionStatus.COMPLETED, {
-        input: {
-          bugId: workflowId,
-          source: 'bug_fix_bootstrap',
-          repositoryNames,
-        },
-        output: specPlan,
-        statusMessage: '缺陷修复工作流已预置 Spec & Plan',
-        finishedAt: new Date(),
-      });
-    } else {
-      await this.createStageExecution(tx, workflowId, StageType.SPEC_PLAN, {
-        input: {
-          bugId: workflowId,
-          source: 'bug_fix_bootstrap',
-          repositoryNames,
-        },
-        output: specPlan,
-        status: StageExecutionStatus.COMPLETED,
-        statusMessage: '缺陷修复工作流已预置 Spec & Plan',
-        finishedAt: new Date(),
-      });
-    }
-
-    await this.transitionWorkflow(tx, workflowId, WorkflowRunStatus.SPEC_PLAN_PENDING, {
-      to: WorkflowRunStatus.SPEC_PLAN_WAITING_CONFIRMATION,
-      stage: StageType.SPEC_PLAN,
-    });
-    await this.transitionWorkflow(tx, workflowId, WorkflowRunStatus.SPEC_PLAN_WAITING_CONFIRMATION, {
-      to: WorkflowRunStatus.SPEC_PLAN_CONFIRMED,
-    });
-    await this.transitionWorkflow(tx, workflowId, WorkflowRunStatus.SPEC_PLAN_CONFIRMED, {
-      to: WorkflowRunStatus.EXECUTION_PENDING,
-      stage: StageType.EXECUTION,
+    await this.applyExecutionBootstrap(tx, workflowId, {
+      source: 'bug_fix_bootstrap',
+      label: '缺陷修复工作流',
+      specPlanInput: { bugId: workflowId, repositoryNames },
+      specPlan: buildBugFixSpecPlan(bugPayload),
     });
   }
 
@@ -5732,68 +5701,44 @@ export class WorkflowService {
       throw new BadRequestException('本地 Chat 工作流 bootstrap 不可用。');
     }
 
-    let workflowStatus = WorkflowRunStatus.BRAINSTORM_PENDING;
-    const skipOptions = {
+    await this.applyExecutionBootstrap(tx, workflow.id, {
       source: 'local_chat_bootstrap',
       label: '本地 Chat 工作流',
-    };
-    workflowStatus = await this.applyBootstrapStageSkip(
-      tx,
-      workflow.id,
-      StageType.BRAINSTORM,
-      workflowStatus,
-      skipOptions,
-    );
-    workflowStatus = await this.applyBootstrapStageSkip(
-      tx,
-      workflow.id,
-      StageType.DESIGN,
-      workflowStatus,
-      skipOptions,
-    );
-
-    const bootstrap = buildLocalChatRequirementBootstrap(workflow.workItem);
-    const pendingSpecPlan = await tx.stageExecution.findFirst({
-      where: {
-        workflowRunId: workflow.id,
-        stage: stageTypeMap[StageType.SPEC_PLAN],
-        status: stageStatusMap[StageExecutionStatus.PENDING],
-      },
-      orderBy: { attempt: 'desc' },
+      specPlanInput: { workItemId: workflow.workItem.id, repositoryNames },
+      specPlan: buildLocalChatRequirementBootstrap(workflow.workItem).specPlan,
     });
-    if (pendingSpecPlan) {
-      await this.updateStageExecution(tx, pendingSpecPlan.id, StageExecutionStatus.COMPLETED, {
-        input: {
-          workItemId: workflow.workItem.id,
-          source: 'local_chat_bootstrap',
-          repositoryNames,
-        },
-        output: bootstrap.specPlan,
-        statusMessage: '本地 Chat 工作流已预置 Spec & Plan',
-        finishedAt: new Date(),
-      });
-    } else {
-      await this.createStageExecution(tx, workflow.id, StageType.SPEC_PLAN, {
-        input: {
-          workItemId: workflow.workItem.id,
-          source: 'local_chat_bootstrap',
-          repositoryNames,
-        },
-        output: bootstrap.specPlan,
-        status: StageExecutionStatus.COMPLETED,
-        statusMessage: '本地 Chat 工作流已预置 Spec & Plan',
-        finishedAt: new Date(),
-      });
-    }
+  }
 
-    await this.transitionWorkflow(tx, workflow.id, WorkflowRunStatus.SPEC_PLAN_PENDING, {
+  private async applyExecutionBootstrap(
+    tx: Prisma.TransactionClient,
+    workflowId: string,
+    options: {
+      source: string;
+      label: string;
+      specPlanInput: Record<string, unknown>;
+      specPlan: SpecPlanOutput;
+    },
+  ) {
+    let workflowStatus = WorkflowRunStatus.BRAINSTORM_PENDING;
+    workflowStatus = await this.applyBootstrapStageSkip(tx, workflowId, StageType.BRAINSTORM, workflowStatus, options);
+    workflowStatus = await this.applyBootstrapStageSkip(tx, workflowId, StageType.DESIGN, workflowStatus, options);
+
+    await this.createStageExecution(tx, workflowId, StageType.SPEC_PLAN, {
+      input: { ...options.specPlanInput, source: options.source },
+      output: options.specPlan,
+      status: StageExecutionStatus.COMPLETED,
+      statusMessage: `${options.label}已预置 Spec & Plan`,
+      finishedAt: new Date(),
+    });
+
+    await this.transitionWorkflow(tx, workflowId, WorkflowRunStatus.SPEC_PLAN_PENDING, {
       to: WorkflowRunStatus.SPEC_PLAN_WAITING_CONFIRMATION,
       stage: StageType.SPEC_PLAN,
     });
-    await this.transitionWorkflow(tx, workflow.id, WorkflowRunStatus.SPEC_PLAN_WAITING_CONFIRMATION, {
+    await this.transitionWorkflow(tx, workflowId, WorkflowRunStatus.SPEC_PLAN_WAITING_CONFIRMATION, {
       to: WorkflowRunStatus.SPEC_PLAN_CONFIRMED,
     });
-    await this.transitionWorkflow(tx, workflow.id, WorkflowRunStatus.SPEC_PLAN_CONFIRMED, {
+    await this.transitionWorkflow(tx, workflowId, WorkflowRunStatus.SPEC_PLAN_CONFIRMED, {
       to: WorkflowRunStatus.EXECUTION_PENDING,
       stage: StageType.EXECUTION,
     });
@@ -5804,10 +5749,7 @@ export class WorkflowService {
     workflowId: string,
     stage: StageType,
     fromStatus: WorkflowRunStatus,
-    options: { source: string; label: string } = {
-      source: 'bug_fix_bootstrap',
-      label: '缺陷修复工作流',
-    },
+    options: { source: string; label: string },
   ): Promise<WorkflowRunStatus> {
     const skipTarget = this.resolveOptionalStageSkipTarget(stage);
     const stageExecution = await this.createStageExecution(tx, workflowId, stage, {
@@ -5823,17 +5765,6 @@ export class WorkflowService {
       to: skipTarget.to,
       stage: skipTarget.nextStage ?? undefined,
     });
-    if (skipTarget.pendingStage) {
-      await this.createStageExecution(tx, workflowId, skipTarget.pendingStage, {
-        input: {
-          workflowRunId: workflowId,
-          previousStage: stageTypeMap[stage],
-          source: options.source,
-        },
-        status: StageExecutionStatus.PENDING,
-        statusMessage: skipTarget.pendingStatusMessage,
-      });
-    }
     return skipTarget.to;
   }
 
