@@ -42,9 +42,13 @@ describe('DingTalkRobotService', () => {
         return [{ data: { total: 7, token: 'x' } }];
       }),
     };
+    const cards = {
+      open: vi.fn(async () => null as string | null),
+      finish: vi.fn(async () => undefined),
+    };
     const config = { get: (key: string) => (key === 'FLOWX_WEB_BASE_URL' ? 'https://flowx.example.com/' : undefined) };
-    const service = new DingTalkRobotService(identity as never, ai as never, { listScopeProjects: async () => [] } as never, queryService as never, organizationContext, config as never);
-    return { service, identity, ai, queryService };
+    const service = new DingTalkRobotService(identity as never, ai as never, { listScopeProjects: async () => [] } as never, queryService as never, organizationContext, cards as never, config as never);
+    return { service, identity, ai, queryService, cards };
   }
 
   it.each(['1', '2'])('会话类型 %s 规划、查询并由 AI 作答', async (conversationType) => {
@@ -116,6 +120,34 @@ describe('DingTalkRobotService', () => {
     await first;
     await service.handle(message());
     expect(ai.plan).toHaveBeenCalledTimes(2);
+  });
+
+  it('配置卡片后用 AI 卡片回复，不再发送等待文字', async () => {
+    const { service, cards } = create();
+    cards.open.mockResolvedValueOnce('card-1');
+    await service.handle(message({ conversationId: 'cid-1', robotCode: 'robot-1' }));
+    expect(cards.open).toHaveBeenCalledWith({
+      corpId: 'c1', conversationType: '1', conversationId: 'cid-1', staffId: 's1', robotCode: 'robot-1',
+    });
+    expect(cards.finish).toHaveBeenCalledWith('c1', 'card-1', '你有 7 个未修复缺陷。', false);
+    expect(replies()).toEqual([]);
+  });
+
+  it('卡片更新失败时回退到文字回复', async () => {
+    const { service, cards } = create();
+    cards.open.mockResolvedValueOnce('card-1');
+    cards.finish.mockRejectedValueOnce(new Error('stream failed'));
+    await service.handle(message());
+    expect(replies()).toEqual(['你有 7 个未修复缺陷。']);
+  });
+
+  it('卡片已投放后 AI 失败会把卡片标为出错', async () => {
+    const { service, ai, cards } = create();
+    cards.open.mockResolvedValueOnce('card-1');
+    ai.plan.mockRejectedValueOnce(new Error('secret stderr'));
+    await service.handle(message());
+    expect(cards.finish).toHaveBeenCalledWith('c1', 'card-1', 'AI 暂时无法理解这次提问，请稍后重试。', true);
+    expect(replies()).toEqual([]);
   });
 
   it('内部异常时回复通用提示', async () => {

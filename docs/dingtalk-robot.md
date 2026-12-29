@@ -38,9 +38,10 @@
 
 1. 在钉钉开放平台为 `DINGTALK_APP_ID` 对应的企业内部应用开启机器人，消息接收模式选择 Stream。
 2. 为应用开通通讯录成员信息读取权限（`qyapi_get_member`），机器人用它识别提问人。
-3. 在 FlowX 组织中同步钉钉用户，并配置组织的 Codex 或 Cursor AI 凭据。
-4. 设置 `DINGTALK_ROBOT_ENABLED=true` 后重启 API。日志出现「钉钉机器人 Stream 已连接。」即可使用。
-5. 按需配置 `FLOWX_WEB_BASE_URL`，回复中的工作项会带上详情链接。
+3. 如需 AI 卡片回复，在卡片平台创建关联该应用的 AI 卡片模板，Markdown 变量名使用 `content`，并开通互动卡片实例写权限和 `Card.Streaming.Write`。模板使用标准 AI 卡片处理中状态即可。
+4. 在 FlowX 组织中同步钉钉用户，并配置组织的 Codex 或 Cursor AI 凭据。
+5. 设置 `DINGTALK_ROBOT_ENABLED=true` 后重启 API。日志出现「钉钉机器人 Stream 已连接。」即可使用。
+6. 按需配置 `DINGTALK_ROBOT_CARD_TEMPLATE_ID` 和 `FLOWX_WEB_BASE_URL`。前者启用 AI 卡片回复，后者让回复中的工作项带上详情链接。
 
 ## 配置
 
@@ -49,6 +50,7 @@
 | `DINGTALK_ROBOT_ENABLED` | 设为 `true` 时建立 Stream 连接 | 关闭 |
 | `DINGTALK_APP_ID`、`DINGTALK_APP_SECRET` | 复用钉钉应用凭据 | 无 |
 | `DINGTALK_ROBOT_AI_TIMEOUT_MS` | 每次 AI 调用的超时时间 | `120000` |
+| `DINGTALK_ROBOT_CARD_TEMPLATE_ID` | AI 卡片模板 ID。配置后以卡片回复，卡片变量名固定为 `content` | 无 |
 | `FLOWX_WEB_BASE_URL` | 工作项详情链接的 Web 公网根地址 | 无 |
 
 Stream 由 API 主动连接钉钉，不需要新增公网回调地址。同一个钉钉应用只在一个 FlowX 实例上开启机器人；多实例或本地开发同时开启时，消息会被分散接收。去重和并发限制保存在进程内存中。
@@ -59,6 +61,6 @@ Stream 由 API 主动连接钉钉，不需要新增公网回调地址。同一�
 - 服务端只执行固定的只读查询。项目和版本必须属于本组织，成员、标签、工作项和提测单由服务端按名称定位。
 - 查询结果交给 AI 前会移除凭据、邮箱、外部链接和内部路径等字段，并截断过长内容。
 - 回答由 AI 撰写，可能存在理解和表述偏差。回复只保留指向 FlowX 的链接。
-- 回复需要等待 AI 执行器完成，通常要几十秒。机器人会先回复「正在查询，请稍等…」。
+- 回复需要等待 AI 执行器完成，通常要几十秒。配置了卡片模板时，机器人先投放处理中的 AI 卡片，完成后再写入回答；未配置或投放失败时，先回复「正在查询，请稍等…」，再发送文字或 Markdown。卡片回答超过钉钉流式更新建议长度时会截断，并注明已截断。
 - 同一成员同时只处理一个问题，单个实例最多同时处理 3 个问题。
 - AI 调用沿用执行器的调试记录，提问内容和查询结果会写入对应的 AI 调试文件。

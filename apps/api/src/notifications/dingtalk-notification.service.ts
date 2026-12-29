@@ -296,7 +296,15 @@ export class DingTalkNotificationService {
     return WORK_ITEM_STATUS_LABELS[value] ?? value;
   }
 
-  /** 用钉钉 staffId 换取 unionId；查询失败时抛错，便于调用方区分故障和未匹配。 */
+  /** 获取企业应用 access token；查询失败时抛错，供卡片投放等调用方使用。 */
+  async getCorpAccessToken(corpId: string) {
+    const accessToken = await this.getAppAccessToken(corpId);
+    if (!accessToken) {
+      throw new Error('DingTalk access token is unavailable.');
+    }
+    return accessToken;
+  }
+
   async fetchStaffUnionId(staffId: string, corpId: string) {
     const accessToken = await this.getAppAccessToken(corpId);
     if (!accessToken) {

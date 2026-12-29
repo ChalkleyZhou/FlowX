@@ -158,6 +158,7 @@ DINGTALK_APP_ID=""
 DINGTALK_APP_SECRET=""
 DINGTALK_AGENT_ID=""
 DINGTALK_ROBOT_ENABLED="false"
+DINGTALK_ROBOT_CARD_TEMPLATE_ID=""
 YUNXIAO_WEBHOOK_SECRET=""
 YUNXIAO_PERSONAL_ACCESS_TOKEN=""
 YUNXIAO_ACCESS_KEY_ID=""
@@ -295,7 +296,7 @@ This setup will:
 - For personal stage completion notifications, also set `DINGTALK_AGENT_ID`.
 - For one-click links in work-item change notifications, set `FLOWX_WEB_BASE_URL` to the public Web root, for example `https://flowx.example.com`.
 - FlowX will try to notify only the current DingTalk login user who triggered the stage or confirmation, instead of broadcasting through a group robot.
-- 设置 `DINGTALK_ROBOT_ENABLED=true` 并在钉钉应用中开启 Stream 模式机器人后，成员可以单聊或在群里 @ 机器人只读查询项目、工作项、工作流和测试信息。机器人使用组织 AI 凭据理解问题并撰写回答。详见[钉钉问答机器人](docs/dingtalk-robot.md)。
+- 设置 `DINGTALK_ROBOT_ENABLED=true` 并在钉钉应用中开启 Stream 模式机器人后，成员可以单聊或在群里 @ 机器人只读查询项目、工作项、工作流和测试信息。机器人使用组织 AI 凭据理解问题并撰写回答。配置 `DINGTALK_ROBOT_CARD_TEMPLATE_ID` 后，回答以 AI 卡片展示。详见[钉钉问答机器人](docs/dingtalk-robot.md)。
 - 钉钉组织管理员可在“用户管理”中同步通讯录用户。同步会新增或更新用户，并将已不在钉钉通讯录中的钉钉成员移出当前组织；用户账号和历史数据不会删除，但该组织下的会话和 Personal API Token 会失效。FlowX 不保存部门结构；钉钉应用需具备通讯录部门和用户读取权限，包括 `qyapi_get_department_member`。
 - 每个组织保留一名主管理员；主管理员可以给多个成员分配或收回“子管理员”角色。子管理员可以执行组织内普通管理操作，但不能编辑、移除主管理员，也不能转让主管理员权限；只有主管理员可以分配子管理员和转让权限。
 - 支持通过固定地址 `/api/yunxiao-webhooks` 接收云效自动化规则的原生工作项数据，并通过云效项目成员的 `memberId`、`userId` 和阿里云账号绑定 ID 与管理员手动关联的 FlowX 用户，向负责人、参与者、验证者和创建者发送去重后的钉钉个人通知。云效 Secret 通过 `X-Projex-Signature` 校验，服务端配置 `YUNXIAO_WEBHOOK_SECRET` 和 `YUNXIAO_PERSONAL_ACCESS_TOKEN`（也兼容 AccessKey），组织管理员可在“云效集成”页面绑定 `organizationIdentifier`、加载项目成员并一键启用或停用；未匹配人员会在页面保留记录。详见[云效 Webhook 钉钉通知接入](docs/yunxiao-webhook.md)。
