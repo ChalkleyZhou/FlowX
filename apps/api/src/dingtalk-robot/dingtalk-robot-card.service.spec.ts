@@ -18,11 +18,12 @@ describe('DingTalkRobotCardService', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  function create(templateId?: string) {
+  function create(templateId?: string, contentKey?: string) {
     const dingTalk = { getCorpAccessToken: vi.fn(async () => 'token-1') };
     const config = {
       get: (key: string) => {
         if (key === 'DINGTALK_ROBOT_CARD_TEMPLATE_ID') return templateId;
+        if (key === 'DINGTALK_ROBOT_CARD_CONTENT_KEY') return contentKey;
         if (key === 'DINGTALK_APP_ID') return 'app-1';
         return undefined;
       },
@@ -58,6 +59,19 @@ describe('DingTalkRobotCardService', () => {
       isFull: true,
       isFinalize: true,
       isError: false,
+    });
+  });
+
+  it('可配置卡片 Markdown 变量名', async () => {
+    const { service } = create('tpl.schema', 'msgContent');
+    const outTrackId = await service.open(target);
+    await service.finish('c1', outTrackId!, '你有 7 个未修复缺陷。');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string).cardData.cardParamMap).toMatchObject({
+      msgContent: '', flowStatus: '1',
+    });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).toMatchObject({
+      key: 'msgContent',
+      content: '你有 7 个未修复缺陷。',
     });
   });
 

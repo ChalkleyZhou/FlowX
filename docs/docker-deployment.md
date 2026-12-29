@@ -74,6 +74,7 @@ FlowX 容器内部包含两个服务：
 | `DINGTALK_ROBOT_ENABLED`               | 设为 `true` 启用[钉钉问答机器人](dingtalk-robot.md)，同一钉钉应用只在一个实例开启 | 可选 |
 | `DINGTALK_ROBOT_AI_TIMEOUT_MS`         | 钉钉问答机器人每次 AI 调用超时，默认 120000 | 可选 |
 | `DINGTALK_ROBOT_CARD_TEMPLATE_ID`      | 钉钉问答机器人 AI 卡片模板 ID；未配置时继续使用文字回复 | 可选 |
+| `DINGTALK_ROBOT_CARD_CONTENT_KEY`      | 钉钉问答机器人 AI 卡片 Markdown 变量名；需与模板绑定一致 | 可选，默认 `content` |
 | `YUNXIAO_WEBHOOK_SECRET`               | 云效 Webhook 专用 Secret，用于校验 `X-Projex-Signature`，不是个人 API Token                       | 启用云效通知时必填      |
 | `YUNXIAO_PERSONAL_ACCESS_TOKEN`        | 云效个人访问令牌，通过 `Authorization: Bearer` / `X-Yunxiao-Token` 查询项目成员、组织成员和绑定信息；需手动关联 FlowX 用户 | 启用云效通知时推荐      |
 | `YUNXIAO_ACCESS_KEY_ID`                | 云效 OpenAPI AccessKey ID，个人 Token 不可用时的兼容认证方式                                   | 否                    |

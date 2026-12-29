@@ -3,7 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DingTalkNotificationService } from '../notifications/dingtalk-notification.service';
 
-const CARD_CONTENT_KEY = 'content';
+const DEFAULT_CARD_CONTENT_KEY = 'content';
 const CARD_STATUS_KEY = 'flowStatus';
 const CARD_STATUS_PROCESSING = '1';
 const CREATE_URL = 'https://api.dingtalk.com/v1.0/card/instances/createAndDeliver';
@@ -33,6 +33,10 @@ export class DingTalkRobotCardService {
     return this.config.get<string>('DINGTALK_ROBOT_CARD_TEMPLATE_ID')?.trim() || '';
   }
 
+  contentKey() {
+    return this.config.get<string>('DINGTALK_ROBOT_CARD_CONTENT_KEY')?.trim() || DEFAULT_CARD_CONTENT_KEY;
+  }
+
   async open(target: DingTalkRobotCardTarget) {
     const cardTemplateId = this.templateId();
     if (!cardTemplateId) return null;
@@ -49,7 +53,7 @@ export class DingTalkRobotCardService {
         cardTemplateId,
         outTrackId,
         callbackType: 'STREAM',
-        cardData: { cardParamMap: { [CARD_CONTENT_KEY]: '', [CARD_STATUS_KEY]: CARD_STATUS_PROCESSING } },
+        cardData: { cardParamMap: { [this.contentKey()]: '', [CARD_STATUS_KEY]: CARD_STATUS_PROCESSING } },
         openSpaceId,
         userIdType: 1,
         ...(group
@@ -73,7 +77,7 @@ export class DingTalkRobotCardService {
     await this.request(corpId, STREAM_URL, 'PUT', {
       outTrackId,
       guid: randomUUID(),
-      key: CARD_CONTENT_KEY,
+      key: this.contentKey(),
       content: clipCardContent(content),
       isFull: true,
       isFinalize: !failed,

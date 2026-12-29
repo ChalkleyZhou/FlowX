@@ -169,7 +169,7 @@ export class DingTalkRobotService {
         await this.cards.finish(reply.message.corpId, reply.cardId, content, failed);
         return;
       } catch (error) {
-        this.logger.warn(`钉钉机器人 AI 卡片更新失败 error=${error instanceof Error ? `${error.name}: ${error.message}` : 'unknown'}`);
+        this.logger.warn(`钉钉机器人 AI 卡片更新失败 key=${this.cards.contentKey()} error=${error instanceof Error ? `${error.name}: ${error.message}` : 'unknown'}`);
         reply.cardId = null;
       }
     }

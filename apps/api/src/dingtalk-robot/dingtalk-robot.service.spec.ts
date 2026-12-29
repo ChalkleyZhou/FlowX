@@ -45,6 +45,7 @@ describe('DingTalkRobotService', () => {
     const cards = {
       open: vi.fn(async () => null as string | null),
       finish: vi.fn(async () => undefined),
+      contentKey: vi.fn(() => 'content'),
     };
     const config = { get: (key: string) => (key === 'FLOWX_WEB_BASE_URL' ? 'https://flowx.example.com/' : undefined) };
     const service = new DingTalkRobotService(identity as never, ai as never, { listScopeProjects: async () => [] } as never, queryService as never, organizationContext, cards as never, config as never);
