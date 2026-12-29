@@ -64,7 +64,7 @@ export class DingTalkRobotCardService {
       });
       return outTrackId;
     } catch (error) {
-      this.logger.warn(`钉钉机器人 AI 卡片投放失败 error=${error instanceof Error ? error.name : 'unknown'}`);
+      this.logger.warn(`钉钉机器人 AI 卡片投放失败 error=${formatCardError(error)}`);
       return null;
     }
   }
@@ -93,16 +93,52 @@ export class DingTalkRobotCardService {
       redirect: 'error',
       signal: AbortSignal.timeout(10_000),
     });
-    const payload = (await response.json().catch(() => null)) as {
-      success?: boolean;
-      result?: boolean | { deliverResults?: Array<{ success?: boolean }> };
-    } | null;
+    const payload = (await response.json().catch(() => null)) as CardApiPayload | null;
     const deliverFailed = payload?.result && typeof payload.result === 'object'
       && payload.result.deliverResults?.some((item) => item.success === false);
     if (!response.ok || payload?.success === false || payload?.result === false || deliverFailed) {
-      throw new Error(`DingTalk card request failed: ${response.status}`);
+      throw new Error(formatCardApiError(response.status, payload));
     }
   }
+}
+
+type CardApiPayload = {
+  success?: boolean;
+  code?: string;
+  message?: string;
+  requestid?: string;
+  requestId?: string;
+  result?: boolean | { deliverResults?: Array<{ success?: boolean; errorMsg?: string; spaceType?: string }> };
+};
+
+function formatCardApiError(status: number, payload: CardApiPayload | null) {
+  const parts = [`status=${status}`];
+  const code = textField(payload?.code);
+  const message = textField(payload?.message);
+  const requestId = textField(payload?.requestid) || textField(payload?.requestId);
+  if (code) parts.push(`code=${code}`);
+  if (message) parts.push(`message=${message}`);
+  if (requestId) parts.push(`requestId=${requestId}`);
+  if (payload?.result && typeof payload.result === 'object') {
+    const deliverErrors = (payload.result.deliverResults ?? [])
+      .filter((item) => item.success === false)
+      .map((item) => [textField(item.spaceType), textField(item.errorMsg)].filter(Boolean).join(':'))
+      .filter(Boolean);
+    if (deliverErrors.length) parts.push(`deliver=${deliverErrors.join('; ')}`);
+  }
+  return `DingTalk card request failed: ${parts.join(' ')}`;
+}
+
+function formatCardError(error: unknown) {
+  if (error instanceof Error) {
+    const message = error.message.trim();
+    return message ? `${error.name}: ${message}` : error.name;
+  }
+  return 'unknown';
+}
+
+function textField(value: unknown) {
+  return typeof value === 'string' ? value.trim().slice(0, 300) : '';
 }
 
 function clipCardContent(content: string) {

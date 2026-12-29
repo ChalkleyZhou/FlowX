@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DingTalkRobotCardService } from './dingtalk-robot-card.service';
 
@@ -69,19 +70,31 @@ describe('DingTalkRobotCardService', () => {
     });
   });
 
-  it('投放失败时返回空并允许回退文字回复', async () => {
-    fetchMock.mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({ success: false }) });
+  it('投放失败时返回空并记录钉钉错误码和说明', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: false, status: 403,
+      json: async () => ({ success: false, code: 'Forbidden.AccessDenied', message: 'Card.Instance.Write missing', requestid: 'req-1' }),
+    });
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const { service } = create('tpl.schema');
     await expect(service.open(target)).resolves.toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('status=403'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('code=Forbidden.AccessDenied'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('message=Card.Instance.Write missing'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('requestId=req-1'));
+    warn.mockRestore();
   });
 
   it('场域投放失败时同样回退', async () => {
     fetchMock.mockResolvedValueOnce({
       ok: true, status: 200,
-      json: async () => ({ success: true, result: { deliverResults: [{ success: false }] } }),
+      json: async () => ({ success: true, result: { deliverResults: [{ success: false, spaceType: 'IM_GROUP', errorMsg: 'robot not in conversation' }] } }),
     });
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const { service } = create('tpl.schema');
     await expect(service.open(target)).resolves.toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('deliver=IM_GROUP:robot not in conversation'));
+    warn.mockRestore();
   });
 
   it('过长回答在写入卡片前截断', async () => {
