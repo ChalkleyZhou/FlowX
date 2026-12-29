@@ -38,7 +38,7 @@
 
 1. 在钉钉开放平台为 `DINGTALK_APP_ID` 对应的企业内部应用开启机器人，消息接收模式选择 Stream。
 2. 为应用开通通讯录成员信息读取权限（`qyapi_get_member`），机器人用它识别提问人。
-3. 如需 AI 卡片回复，在卡片平台创建关联该应用的 AI 卡片模板，并开通互动卡片实例写权限和 `Card.Streaming.Write`。模板使用标准 AI 卡片处理中状态即可。Markdown 变量名默认 `content`，如果模板用了其他名字，再配置 `DINGTALK_ROBOT_CARD_CONTENT_KEY`。
+3. 如需 AI 卡片回复，在卡片平台创建关联该应用的 AI 卡片模板，并开通互动卡片实例写权限和 `Card.Streaming.Write`。模板使用标准 AI 卡片处理中状态即可。「输入中」状态的 Markdown 组件需开启「流式组件」，「输入中」和「完成」状态的正文绑定同一个变量，保存后发布模板。Markdown 变量名默认 `content`，如果模板用了其他名字，再配置 `DINGTALK_ROBOT_CARD_CONTENT_KEY`。
 4. 在 FlowX 组织中同步钉钉用户，并配置组织的 Codex 或 Cursor AI 凭据。
 5. 设置 `DINGTALK_ROBOT_ENABLED=true` 后重启 API。日志出现「钉钉机器人 Stream 已连接。」即可使用。
 6. 按需配置 `DINGTALK_ROBOT_CARD_TEMPLATE_ID`、`DINGTALK_ROBOT_CARD_CONTENT_KEY` 和 `FLOWX_WEB_BASE_URL`。模板 ID 启用 AI 卡片回复；变量名需与模板 Markdown 绑定一致，未配置时使用 `content`；后者让回复中的工作项带上详情链接。
@@ -63,5 +63,6 @@ Stream 由 API 主动连接钉钉，不需要新增公网回调地址。同一�
 - 查询结果交给 AI 前会移除凭据、邮箱、外部链接和内部路径等字段，并截断过长内容。
 - 回答由 AI 撰写，可能存在理解和表述偏差。回复只保留指向 FlowX 的链接。
 - 回复需要等待 AI 执行器完成，通常要几十秒。配置了卡片模板时，机器人先投放处理中的 AI 卡片，完成后再写入回答；未配置或投放失败时，先回复「正在查询，请稍等…」，再发送文字或 Markdown。卡片回答超过钉钉流式更新建议长度时会截断，并注明已截断。
+- 使用 Cursor 且已投放 AI 卡片时，回答会在生成过程中逐段写入卡片，约每 800 毫秒刷新一次。每一段同样过滤链接并复查提问人身份；中途刷新失败时停止逐段更新，结束后仍写入完整回答。Codex 仍在回答生成完成后一次性写入。
 - 同一成员同时只处理一个问题，单个实例最多同时处理 3 个问题。
 - AI 调用沿用执行器的调试记录，提问内容和查询结果会写入对应的 AI 调试文件。

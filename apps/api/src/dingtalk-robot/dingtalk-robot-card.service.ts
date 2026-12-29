@@ -73,15 +73,23 @@ export class DingTalkRobotCardService {
     }
   }
 
+  async stream(corpId: string, outTrackId: string, content: string) {
+    await this.write(corpId, outTrackId, content, false, false);
+  }
+
   async finish(corpId: string, outTrackId: string, content: string, failed = false) {
+    await this.write(corpId, outTrackId, content, !failed, failed);
+  }
+
+  private async write(corpId: string, outTrackId: string, content: string, isFinalize: boolean, isError: boolean) {
     await this.request(corpId, STREAM_URL, 'PUT', {
       outTrackId,
       guid: randomUUID(),
       key: this.contentKey(),
       content: clipCardContent(content),
       isFull: true,
-      isFinalize: !failed,
-      isError: failed,
+      isFinalize,
+      isError,
     });
   }
 

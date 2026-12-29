@@ -4,11 +4,12 @@ import { resolvePublicWebBaseUrl } from '../common/public-web-base-url';
 import { OrganizationContextService } from '../prisma/organization-context.service';
 import { WorkItemInsightService } from '../work-items/work-item-insight.service';
 import { DingTalkRobotAiService, DingTalkRobotAiUnavailableError } from './dingtalk-robot-ai.service';
+import { DingTalkRobotCardStream, readPartialRobotAnswer } from './dingtalk-robot-card-stream';
 import { DingTalkRobotCardService } from './dingtalk-robot-card.service';
 import { sanitizeRobotContext } from './dingtalk-robot-context';
 import { DingTalkRobotIdentityService, type DingTalkRobotCaller } from './dingtalk-robot-identity.service';
 import { DingTalkRobotQueryService } from './dingtalk-robot-query.service';
-import { ROBOT_HELP, sanitizeRobotAnswer } from './dingtalk-robot-reply';
+import { ROBOT_HELP, sanitizeRobotAnswer, sanitizeStreamingRobotAnswer } from './dingtalk-robot-reply';
 
 const DEDUPE_TTL_MS = 10 * 60 * 1000;
 const MAX_DEDUPE_ENTRIES = 5000;
@@ -141,16 +142,39 @@ export class DingTalkRobotService {
     if (!await this.stillCaller(message, caller)) return this.rejectChanged(reply);
     const webBaseUrl = resolvePublicWebBaseUrl({ FLOWX_WEB_BASE_URL: this.config.get<string>('FLOWX_WEB_BASE_URL') });
     const results = sanitizeRobotContext(await this.queries.execute(plan.queries, caller, projects, webBaseUrl), webBaseUrl);
+    const cardId = reply.cardId;
+    const stream = cardId && provider === 'cursor' ? this.cardStream(message, caller, cardId) : null;
+    let partial = '';
     let answer;
     try {
-      answer = await this.ai.answer(provider, question, results, caller);
+      answer = stream
+        ? await this.ai.answer(provider, question, results, caller, (delta) => {
+            if (!stream.active) return;
+            partial += delta;
+            stream.push(sanitizeStreamingRobotAnswer(readPartialRobotAnswer(partial), webBaseUrl));
+          })
+        : await this.ai.answer(provider, question, results, caller);
     } catch {
+      await stream?.stop();
       await this.respond(reply, 'AI 暂时无法整理这次查询结果，请稍后重试。', undefined, true);
       return 'AI_FAILED';
     }
+    // 等中间帧结束，避免它覆盖最终回答。
+    await stream?.stop();
     if (!await this.stillCaller(message, caller)) return this.rejectChanged(reply);
     await this.respond(reply, sanitizeRobotAnswer(answer.answer, webBaseUrl), answer.title);
     return plan.intent;
+  }
+
+  private cardStream(message: RobotMessage, caller: DingTalkRobotCaller, cardId: string) {
+    const stream: DingTalkRobotCardStream = new DingTalkRobotCardStream(
+      async (content) => {
+        if (!await this.stillCaller(message, caller)) throw new Error('caller changed');
+        if (stream.active) await this.cards.stream(message.corpId, cardId, content);
+      },
+      (error) => this.logger.warn(`钉钉机器人 AI 卡片流式更新失败 key=${this.cards.contentKey()} error=${error instanceof Error ? `${error.name}: ${error.message}` : 'unknown'}`),
+    );
+    return stream;
   }
 
   private async stillCaller(message: RobotMessage, caller: DingTalkRobotCaller) {

@@ -75,6 +75,15 @@ describe('DingTalkRobotCardService', () => {
     });
   });
 
+  it('中间帧以非结束状态写入当前全文', async () => {
+    const { service } = create('tpl.schema', 'markdown');
+    await service.stream('c1', 'card-1', '你有');
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.dingtalk.com/v1.0/card/streaming');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toMatchObject({
+      outTrackId: 'card-1', key: 'markdown', content: '你有', isFull: true, isFinalize: false, isError: false,
+    });
+  });
+
   it('群聊使用会话 ID 投放', async () => {
     const { service } = create('tpl.schema');
     await service.open({ ...target, conversationType: '2', conversationId: 'cid-1' });

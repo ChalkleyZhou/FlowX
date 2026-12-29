@@ -103,6 +103,8 @@ export function buildCodexInvocationArgs(args: string[], context?: AIInvocationC
 
 export interface StructuredJsonStageOptions {
   timeoutMs?: number;
+  /** 接收模型实时生成的文本增量。目前仅 Cursor 执行器支持，其他执行器忽略。 */
+  onTextDelta?: (delta: string) => void;
 }
 
 @Injectable()

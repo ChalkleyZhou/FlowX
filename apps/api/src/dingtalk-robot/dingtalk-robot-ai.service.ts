@@ -125,13 +125,13 @@ export class DingTalkRobotAiService {
     throw lastError instanceof Error ? lastError : new Error('Robot AI failed.');
   }
 
-  async answer(provider: AIExecutorProvider, question: string, results: unknown, caller: DingTalkRobotCaller) {
+  async answer(provider: AIExecutorProvider, question: string, results: unknown, caller: DingTalkRobotCaller, onTextDelta?: (delta: string) => void) {
     const prompt = buildDingTalkRobotAnswerPrompt(question, caller.displayName, results);
-    const raw = await this.run(provider, caller, 'dingtalk-robot-answer.output.schema.json', 'dingtalk robot answer', prompt);
+    const raw = await this.run(provider, caller, 'dingtalk-robot-answer.output.schema.json', 'dingtalk robot answer', prompt, provider === 'cursor' ? onTextDelta : undefined);
     return parseRobotAnswer(raw);
   }
 
-  private async run(provider: AIExecutorProvider, caller: DingTalkRobotCaller, schema: string, stage: string, prompt: string) {
+  private async run(provider: AIExecutorProvider, caller: DingTalkRobotCaller, schema: string, stage: string, prompt: string, onTextDelta?: (delta: string) => void) {
     const configured = Number(this.config.get<string>('DINGTALK_ROBOT_AI_TIMEOUT_MS'));
     const timeoutMs = Number.isFinite(configured) && configured > 0 ? Math.floor(configured) : DEFAULT_AI_TIMEOUT_MS;
     const context = await this.aiContext.resolveInvocationContext(provider, {
@@ -141,6 +141,8 @@ export class DingTalkRobotAiService {
       providerOrganizationId: caller.corpId,
       organizationName: caller.organizationName,
     });
-    return (this.registry.get(provider) as CodexAiExecutor).runStructuredJsonStage<unknown>(schema, prompt, stage, context, { timeoutMs });
+    return (this.registry.get(provider) as CodexAiExecutor).runStructuredJsonStage<unknown>(
+      schema, prompt, stage, context, onTextDelta ? { timeoutMs, onTextDelta } : { timeoutMs },
+    );
   }
 }

@@ -424,4 +424,76 @@ describe('CursorAiExecutor', () => {
     await expect(pending).resolves.toEqual({ ok: true });
     vi.useRealTimers();
   });
+
+  it('streams only new assistant deltas when onTextDelta is provided', async () => {
+    accessMock.mockImplementation(async (targetPath: string) => {
+      if (targetPath === '/mock/bin/agent') return;
+      throw new Error('missing');
+    });
+    const assistant = (text: string, extra: Record<string, unknown> = {}) => ({
+      type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text }] }, ...extra,
+    });
+    const result = '{"answer":"你好"}';
+    const lines = [
+      { type: 'system', subtype: 'init' },
+      { type: 'user', message: { content: [{ type: 'text', text: 'hello' }] } },
+      assistant('{"answer":"你', { timestamp_ms: 1 }),
+      assistant('{"answer":"你', { timestamp_ms: 2, model_call_id: 'call-1' }),
+      assistant('好"}', { timestamp_ms: 3 }),
+      assistant(result),
+      { type: 'result', subtype: 'success', is_error: false, result },
+    ].map((line) => JSON.stringify(line)).join('\n');
+    const bytes = Buffer.from(lines);
+    const split = bytes.indexOf(Buffer.from('你')) + 1;
+    spawnMock.mockImplementation(() => {
+      const child = new FakeChildProcess();
+      queueMicrotask(() => {
+        child.stdout.emit('data', bytes.subarray(0, split));
+        child.stdout.emit('data', bytes.subarray(split));
+        child.emit('close', 0);
+      });
+      return child;
+    });
+
+    const { CursorAiExecutor } = await import('./cursor-ai.executor');
+    const executor = new CursorAiExecutor();
+    const deltas: string[] = [];
+    const output = await (executor as unknown as {
+      runJsonStage: <T>(schemaFile: string, prompt: string, stageName: string, addDirs: string[], context: undefined, options: { onTextDelta: (delta: string) => void }) => Promise<T>;
+    }).runJsonStage('schema.json', 'hello', 'task split', ['/tmp/workspace'], undefined, {
+      onTextDelta: (delta) => {
+        deltas.push(delta);
+        throw new Error('consumer failed');
+      },
+    });
+
+    expect(output).toEqual({ answer: '你好' });
+    expect(deltas.join('')).toBe(result);
+    expect(spawnMock).toHaveBeenCalledWith(
+      'agent',
+      ['-p', '--trust', '--output-format', 'stream-json', '--stream-partial-output', 'hello'],
+      expect.objectContaining({ cwd: '/tmp/workspace' }),
+    );
+  });
+
+  it('fails streaming when the terminal result event is missing', async () => {
+    accessMock.mockImplementation(async (targetPath: string) => {
+      if (targetPath === '/mock/bin/agent') return;
+      throw new Error('missing');
+    });
+    spawnMock.mockImplementation(() => {
+      const child = new FakeChildProcess();
+      queueMicrotask(() => {
+        child.stdout.emit('data', Buffer.from(`${JSON.stringify({ type: 'system', subtype: 'init' })}\n`));
+        child.emit('close', 0);
+      });
+      return child;
+    });
+    const { CursorAiExecutor } = await import('./cursor-ai.executor');
+    const executor = new CursorAiExecutor();
+    await expect((executor as unknown as {
+      runJsonStage: <T>(schemaFile: string, prompt: string, stageName: string, addDirs: string[], context: undefined, options: { onTextDelta: (delta: string) => void }) => Promise<T>;
+    }).runJsonStage('schema.json', 'hello', 'task split', ['/tmp/workspace'], undefined, { onTextDelta: () => undefined }))
+      .rejects.toThrow(/invalid JSON envelope/);
+  });
 });

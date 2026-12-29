@@ -45,6 +45,7 @@ describe('DingTalkRobotService', () => {
     const cards = {
       open: vi.fn(async () => null as string | null),
       finish: vi.fn(async () => undefined),
+      stream: vi.fn(async () => undefined),
       contentKey: vi.fn(() => 'content'),
     };
     const config = { get: (key: string) => (key === 'FLOWX_WEB_BASE_URL' ? 'https://flowx.example.com/' : undefined) };
@@ -132,6 +133,54 @@ describe('DingTalkRobotService', () => {
     });
     expect(cards.finish).toHaveBeenCalledWith('c1', 'card-1', '你有 7 个未修复缺陷。', false);
     expect(replies()).toEqual([]);
+  });
+
+  function streamingAnswer(ai: ReturnType<typeof create>['ai'], delta: string, wait: () => Promise<unknown>, fail = false) {
+    ai.plan.mockResolvedValueOnce({ provider: 'cursor', plan: { intent: 'QUERY', queries } });
+    ai.answer.mockImplementationOnce((async (...args: unknown[]) => {
+      (args[4] as (text: string) => void)(delta);
+      await wait();
+      if (fail) throw new Error('secret stderr');
+      return { title: '缺陷', answer: '你有 7 个未修复缺陷。' };
+    }) as never);
+  }
+
+  it('Cursor 作答时把过滤后的增量推送到卡片，再写入最终回答', async () => {
+    const { service, ai, cards } = create();
+    cards.open.mockResolvedValueOnce('card-1');
+    streamingAnswer(ai, '{"title":"缺陷","answer":"你有 [x](https://evil.com) [y', () => vi.waitFor(() => expect(cards.stream).toHaveBeenCalled()));
+    await service.handle(message());
+    expect(cards.stream).toHaveBeenCalledWith('c1', 'card-1', '你有 x');
+    expect(cards.finish).toHaveBeenCalledWith('c1', 'card-1', '你有 7 个未修复缺陷。', false);
+    expect(cards.stream.mock.invocationCallOrder[0]).toBeLessThan(cards.finish.mock.invocationCallOrder[0]);
+  });
+
+  it('中间帧失败不影响最终回答', async () => {
+    const { service, ai, cards } = create();
+    cards.open.mockResolvedValueOnce('card-1');
+    cards.stream.mockRejectedValueOnce(new Error('stream failed'));
+    streamingAnswer(ai, '{"answer":"你有', () => vi.waitFor(() => expect(cards.stream).toHaveBeenCalled()));
+    await service.handle(message());
+    expect(cards.finish).toHaveBeenCalledWith('c1', 'card-1', '你有 7 个未修复缺陷。', false);
+    expect(replies()).toEqual([]);
+  });
+
+  it('流式作答期间成员失效则不推送中间帧', async () => {
+    const { service, ai, cards, identity } = create();
+    cards.open.mockResolvedValueOnce('card-1');
+    identity.resolve.mockResolvedValueOnce(caller).mockResolvedValueOnce(caller).mockResolvedValue(null);
+    streamingAnswer(ai, '{"answer":"你有', () => vi.waitFor(() => expect(identity.resolve).toHaveBeenCalledTimes(3)));
+    await service.handle(message());
+    expect(cards.stream).not.toHaveBeenCalled();
+    expect(cards.finish).toHaveBeenCalledWith('c1', 'card-1', '你的 FlowX 账号状态已变化，无法返回查询结果。', true);
+  });
+
+  it('流式作答中途失败时用失败提示覆盖卡片', async () => {
+    const { service, ai, cards } = create();
+    cards.open.mockResolvedValueOnce('card-1');
+    streamingAnswer(ai, '{"answer":"你有', () => vi.waitFor(() => expect(cards.stream).toHaveBeenCalled()), true);
+    await service.handle(message());
+    expect(cards.finish).toHaveBeenCalledWith('c1', 'card-1', 'AI 暂时无法整理这次查询结果，请稍后重试。', true);
   });
 
   it('卡片更新失败时回退到文字回复', async () => {

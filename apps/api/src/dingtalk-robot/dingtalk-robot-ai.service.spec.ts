@@ -91,6 +91,17 @@ describe('DingTalkRobotAiService', () => {
     expect(cursor).toHaveBeenLastCalledWith('dingtalk-robot-answer.output.schema.json', expect.any(String), 'dingtalk robot answer', { provider: 'cursor' }, { timeoutMs: 120_000 });
   });
 
+  it('Cursor 作答时转发流式增量，Codex 保持一次性返回', async () => {
+    const cursor = vi.fn().mockResolvedValue({ title: '标题', answer: '回答' });
+    const codex = vi.fn().mockResolvedValue({ title: '标题', answer: '回答' });
+    const { service } = create(async () => ['cursor'], { cursor, codex });
+    const onTextDelta = vi.fn();
+    await service.answer('cursor', '我的 Bug', [], caller, onTextDelta);
+    expect(cursor).toHaveBeenLastCalledWith('dingtalk-robot-answer.output.schema.json', expect.any(String), 'dingtalk robot answer', { provider: 'cursor' }, { timeoutMs: 120_000, onTextDelta });
+    await service.answer('codex', '我的 Bug', [], caller, onTextDelta);
+    expect(codex).toHaveBeenLastCalledWith('dingtalk-robot-answer.output.schema.json', expect.any(String), 'dingtalk robot answer', { provider: 'codex' }, { timeoutMs: 120_000 });
+  });
+
   it('非认证失败不切换执行器', async () => {
     const codex = vi.fn().mockRejectedValue(new Error('timed out'));
     const cursor = vi.fn();

@@ -3,6 +3,7 @@ import { spawn } from 'child_process';
 import { access, mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { delimiter, join } from 'path';
+import { StringDecoder } from 'string_decoder';
 import type {
   BrainstormInput,
   BrainstormOutput,
@@ -36,6 +37,65 @@ const CURSOR_AUTH_ERROR_PATTERNS = [
   /authentication failed/i,
   /run .*login/i,
 ];
+
+type CursorStreamEvent = {
+  type?: string;
+  timestamp_ms?: number;
+  model_call_id?: string;
+  message?: { content?: Array<{ type?: string; text?: string }> };
+};
+
+/** 逐行解析 stream-json 输出，只转发新增文本，并保留最终的 result 事件。 */
+function createCursorStreamReader(onTextDelta: (delta: string) => void) {
+  const decoder = new StringDecoder('utf8');
+  let buffer = '';
+  let result: CursorStreamEvent = {};
+
+  const consume = (line: string) => {
+    if (!line.trim()) return;
+    let event: CursorStreamEvent;
+    try {
+      event = JSON.parse(line) as CursorStreamEvent;
+    } catch {
+      return;
+    }
+    if (!event || typeof event !== 'object') return;
+    if (event.type === 'result') {
+      result = event;
+      return;
+    }
+    // 带 model_call_id 或缺少 timestamp_ms 的 assistant 事件是已输出内容的重复刷新。
+    if (event.type !== 'assistant' || event.timestamp_ms === undefined || event.model_call_id !== undefined) return;
+    const content = Array.isArray(event.message?.content) ? event.message.content : [];
+    const delta = content
+      .filter((part) => part?.type === 'text' && typeof part.text === 'string')
+      .map((part) => part.text)
+      .join('');
+    if (!delta) return;
+    try {
+      onTextDelta(delta);
+    } catch {
+      // 增量消费失败不影响最终结果。
+    }
+  };
+
+  return {
+    write(chunk: Buffer) {
+      buffer += decoder.write(chunk);
+      let newline = buffer.indexOf('\n');
+      while (newline >= 0) {
+        consume(buffer.slice(0, newline));
+        buffer = buffer.slice(newline + 1);
+        newline = buffer.indexOf('\n');
+      }
+    },
+    end() {
+      consume(buffer + decoder.end());
+      buffer = '';
+      return result;
+    },
+  };
+}
 
 @Injectable()
 export class CursorAiExecutor extends CodexAiExecutor {
@@ -104,7 +164,10 @@ export class CursorAiExecutor extends CodexAiExecutor {
     // Avoid using the FlowX service repo as implicit context when no target repo is provided.
     const cursorCwd = addDirs[0] ?? tempCwd!;
     // Always JSON envelope: design prompts mention "demoPages" but must not switch to text mode (breaks parsing).
-    const args = ['-p', '--trust', '--output-format', 'json'];
+    const onTextDelta = options?.onTextDelta;
+    const args = onTextDelta
+      ? ['-p', '--trust', '--output-format', 'stream-json', '--stream-partial-output']
+      : ['-p', '--trust', '--output-format', 'json'];
     if (CURSOR_MODEL) {
       args.push('--model', CURSOR_MODEL);
     }
@@ -112,6 +175,7 @@ export class CursorAiExecutor extends CodexAiExecutor {
 
     try {
       const timeoutMs = options?.timeoutMs ?? this.resolveStageTimeoutMs(stageName, prompt);
+      const stream = onTextDelta ? createCursorStreamReader(onTextDelta) : null;
       const { stdout, stderr } = await this.runCursorProcess(
         args,
         cursorCwd,
@@ -119,8 +183,9 @@ export class CursorAiExecutor extends CodexAiExecutor {
         timeoutMs,
         prompt,
         context,
+        stream?.write,
       );
-      const payload = JSON.parse(stdout.trim()) as {
+      const payload = (stream ? stream.end() : JSON.parse(stdout.trim())) as {
         result?: string;
         subtype?: string;
         is_error?: boolean;
@@ -171,6 +236,7 @@ export class CursorAiExecutor extends CodexAiExecutor {
     timeoutMs: number,
     prompt?: string,
     context?: AIInvocationContext,
+    onStdout?: (chunk: Buffer) => void,
   ) {
     const invocation = await this.resolveCursorInvocation();
 
@@ -289,12 +355,25 @@ export class CursorAiExecutor extends CodexAiExecutor {
         stdoutBytes += Buffer.byteLength(text);
         if (!firstOutputLogged) {
           firstOutputLogged = true;
+          // 流式输出会回显提示词，不记录内容预览。
           this.cursorLogger.log(
-            `Cursor ${stageName} first stdout received cwd=${cwd} preview="${sanitizePreview(text)}"`,
+            onStdout
+              ? `Cursor ${stageName} first stdout received cwd=${cwd}`
+              : `Cursor ${stageName} first stdout received cwd=${cwd} preview="${sanitizePreview(text)}"`,
           );
         }
-        maybeLogProgress();
+        if (onStdout) {
+          const before = stdoutBytes - Buffer.byteLength(text);
+          if (Math.floor(before / 32768) !== Math.floor(stdoutBytes / 32768)) {
+            this.cursorLogger.log(
+              `Cursor ${stageName} streaming progress cwd=${cwd} stdoutBytes=${stdoutBytes} stderrBytes=${stderrBytes}`,
+            );
+          }
+        } else {
+          maybeLogProgress();
+        }
         resetNoProgressTimer();
+        if (!finished) onStdout?.(chunk);
       });
 
       child.stderr.on('data', (chunk) => {

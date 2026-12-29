@@ -9,6 +9,7 @@
 - 新增钉钉问答机器人。设置 `DINGTALK_ROBOT_ENABLED=true` 后，成员可以单聊或在群里 @ 机器人，只读查询项目、成员、工作项、执行任务、工作流和测试信息。组织 AI 负责理解问题并撰写回答。
 - 钉钉问答机器人支持 AI 卡片回复。配置 `DINGTALK_ROBOT_CARD_TEMPLATE_ID` 后，查询过程显示处理中卡片，完成后写入回答；未配置或投放失败时仍使用文字回复。
 - 钉钉问答机器人 AI 卡片的 Markdown 变量名可通过 `DINGTALK_ROBOT_CARD_CONTENT_KEY` 配置，默认 `content`。
+- 钉钉问答机器人使用 Cursor 时，回答会在生成过程中逐段写入 AI 卡片。
 
 ### 修复（2026-12-29）
 
