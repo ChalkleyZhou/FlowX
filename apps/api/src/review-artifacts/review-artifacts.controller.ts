@@ -11,7 +11,7 @@ import { UpdateWorkItemCommentDto } from './dto/update-work-item-comment.dto';
 import { CreateBugAttachmentUploadDto } from './dto/create-bug-attachment-upload.dto';
 import { AssistBugDto } from './dto/assist-bug.dto';
 import { UpdateReviewFindingDto } from './dto/update-review-finding.dto';
-import { ReviewArtifactsService } from './review-artifacts.service';
+import { ReviewArtifactsService, type BugListFilterQuery } from './review-artifacts.service';
 
 @Controller()
 export class ReviewArtifactsController {
@@ -99,8 +99,14 @@ export class ReviewArtifactsController {
   }
 
   @Get('bugs')
-  getBugs(@Query() query: import('../common/pagination').PaginationQuery & { workspaceId?: string; projectId?: string; versionId?: string; ownerId?: string; workflowRunId?: string; status?: string; priority?: string; severity?: string; labelIds?: string; q?: string; sortBy?: string; sortOrder?: string } = {}) {
+  getBugs(@Query() query: import('../common/pagination').PaginationQuery & BugListFilterQuery = {}) {
     return this.reviewArtifactsService.getBugsPage(query);
+  }
+
+  // 必须先于 bugs/:id 注册。
+  @Get('bugs/export')
+  exportBugs(@Query() query: BugListFilterQuery = {}) {
+    return this.reviewArtifactsService.exportBugs(query);
   }
 
   @Get('bugs/:id/screenshots/:screenshotId')

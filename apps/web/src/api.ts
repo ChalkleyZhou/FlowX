@@ -11,6 +11,7 @@ import type {
   BriefingPeriod,
   BriefingSource,
   Bug,
+  BugExportResult,
   DailyCodeReview,
   DeliveryTarget,
   DingTalkUserSyncResult,
@@ -1187,6 +1188,7 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   getBugs: (query?: ListQuery) => requestPage<Bug>('/bugs', query),
+  exportBugs: (query: ListQuery) => request<BugExportResult>(`/bugs/export${queryString({ ...query })}`),
   getTestCaseLibraries: (query: ListQuery & { workspaceId: string }) => requestPage<TestCaseLibrary>('/quality/case-libraries', query),
   getTestCaseModules: (libraryId: string, query?: ListQuery & { testRequestId?: string }) => requestPage<TestCaseModule>(`/quality/case-libraries/${libraryId}/modules`, query),
   createTestCaseModule: (

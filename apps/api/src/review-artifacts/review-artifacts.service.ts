@@ -67,6 +67,26 @@ function toPlainText(value: string) {
     .trim();
 }
 
+const MAX_BUG_EXPORT_ROWS = 10000;
+
+export type BugListFilterQuery = { workspaceId?: string; projectId?: string; versionId?: string; ownerId?: string; workflowRunId?: string; status?: string; priority?: string; severity?: string; labelIds?: string; q?: string; sortBy?: string; sortOrder?: string };
+
+/** 缺陷列表与导出共用的筛选条件。 */
+function bugListWhere(query: BugListFilterQuery): Prisma.WorkItemWhereInput {
+  const statuses = parseFilterValues(query.status);
+  const priorities = parseFilterValues(query.priority);
+  const severities = parseFilterValues(query.severity);
+  const ownerIds = parseFilterValues(query.ownerId);
+  const versionIds = parseFilterValues(query.versionId);
+  return {
+    ...labelFilterWhere(query.labelIds),
+    kind: 'BUG', ...(query.workspaceId ? { workspaceId: query.workspaceId } : {}), ...(query.projectId ? { projectId: query.projectId } : {}), ...(filterValue(versionIds) !== undefined ? { versionId: filterValue(versionIds) } : {}), ...(filterValue(ownerIds) !== undefined ? { ownerUserId: filterValue(ownerIds) } : {}),
+    ...(query.workflowRunId ? { sourceWorkflowRunId: query.workflowRunId } : {}), ...(filterValue(statuses) !== undefined ? { status: filterValue(statuses) } : {}),
+    ...(filterValue(priorities) !== undefined ? { priority: filterValue(priorities) } : {}), ...(filterValue(severities) !== undefined ? { severity: filterValue(severities) } : {}),
+    ...(query.q?.trim() ? { OR: [{ title: { contains: query.q.trim() } }, { description: { contains: query.q.trim() } }, { displayCode: { contains: query.q.trim() } }, { workspace: { name: { contains: query.q.trim() } } }] } : {}),
+  };
+}
+
 const MAX_BUG_ATTACHMENT_BYTES = 100 * 1024 * 1024;
 const BUG_ATTACHMENT_CHUNK_BYTES = 5 * 1024 * 1024;
 
@@ -544,25 +564,54 @@ export class ReviewArtifactsService {
     return this.workflowService.createBugFixWorkflowRun(bugId, dto, notifyRecipient);
   }
 
-  async getBugsPage(query: PaginationQuery & { workspaceId?: string; projectId?: string; versionId?: string; ownerId?: string; workflowRunId?: string; status?: string; priority?: string; severity?: string; labelIds?: string; q?: string; sortBy?: string; sortOrder?: string } = {}) {
+  async getBugsPage(query: PaginationQuery & BugListFilterQuery = {}) {
     const paging = parsePagination(query);
-    const statuses = parseFilterValues(query.status);
-    const priorities = parseFilterValues(query.priority);
-    const severities = parseFilterValues(query.severity);
-    const ownerIds = parseFilterValues(query.ownerId);
-    const versionIds = parseFilterValues(query.versionId);
-    const where: Prisma.WorkItemWhereInput = {
-      ...labelFilterWhere(query.labelIds),
-      kind: 'BUG', ...(query.workspaceId ? { workspaceId: query.workspaceId } : {}), ...(query.projectId ? { projectId: query.projectId } : {}), ...(filterValue(versionIds) !== undefined ? { versionId: filterValue(versionIds) } : {}), ...(filterValue(ownerIds) !== undefined ? { ownerUserId: filterValue(ownerIds) } : {}),
-      ...(query.workflowRunId ? { sourceWorkflowRunId: query.workflowRunId } : {}), ...(filterValue(statuses) !== undefined ? { status: filterValue(statuses) } : {}),
-      ...(filterValue(priorities) !== undefined ? { priority: filterValue(priorities) } : {}), ...(filterValue(severities) !== undefined ? { severity: filterValue(severities) } : {}),
-      ...(query.q?.trim() ? { OR: [{ title: { contains: query.q.trim() } }, { description: { contains: query.q.trim() } }, { displayCode: { contains: query.q.trim() } }, { workspace: { name: { contains: query.q.trim() } } }] } : {}),
-    };
+    const where = bugListWhere(query);
     const [items, total, openCount, criticalCount] = await Promise.all([
       this.prisma.workItem.findMany({ where, skip: paging.skip, take: paging.take, orderBy: workItemOrderBy(query.sortBy, query.sortOrder), include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, members: verifierInclude, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true } }),
       this.prisma.workItem.count({ where }), this.prisma.workItem.count({ where: { ...where, status: 'OPEN' } }), this.prisma.workItem.count({ where: { ...where, severity: 'CRITICAL' } }),
     ]);
     return { ...pageResult(items.map(item => ({ ...withProjectLabels(item), workflowRun: item.sourceWorkflowRun, workflowRunId: item.sourceWorkflowRunId, workItemId: item.id })), total, paging), summary: { total, visible: total, openCount, criticalCount } };
+  }
+
+  /** 按缺陷列表的筛选和排序一次性返回导出数据，仅包含导出需要的字段。 */
+  async exportBugs(query: BugListFilterQuery = {}) {
+    if (typeof query.projectId !== 'string' || !query.projectId.trim()) throw new BadRequestException('请先选择项目再导出缺陷。');
+    const where = bugListWhere(query);
+    const limitError = () => new BadRequestException(`单次最多导出 ${MAX_BUG_EXPORT_ROWS} 条缺陷，请缩小筛选范围后重试。`);
+    if (await this.prisma.workItem.count({ where }) > MAX_BUG_EXPORT_ROWS) throw limitError();
+    const user = { select: { id: true, displayName: true } };
+    const named = { select: { id: true, name: true } };
+    const workflow = { select: { id: true, status: true } };
+    const rows = await this.prisma.workItem.findMany({
+      where,
+      orderBy: workItemOrderBy(query.sortBy, query.sortOrder),
+      take: MAX_BUG_EXPORT_ROWS + 1,
+      select: {
+        id: true, displayCode: true, title: true, description: true, status: true, severity: true, priority: true,
+        branchName: true, expectedBehavior: true, actualBehavior: true, reproductionSteps: true, resolution: true,
+        remark: true, sourceUrl: true, createdAt: true, updatedAt: true, createdByUserId: true, createdByName: true,
+        labels: workItemLabelsInclude, project: named, workspace: named, version: named, ownerUser: user, reportedByUser: user,
+        members: { select: { role: true, user }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+        sourceWorkflowRun: workflow, fixWorkflowRun: workflow,
+      },
+    });
+    if (rows.length > MAX_BUG_EXPORT_ROWS) throw limitError();
+
+    // createdByUserId 没有关联关系，批量补齐创建者名称。
+    const creatorIds = Array.from(new Set(rows.flatMap(row => row.createdByUserId && !row.createdByName?.trim() ? [row.createdByUserId] : [])));
+    const creatorNames = new Map<string, string | null>();
+    for (let offset = 0; offset < creatorIds.length; offset += 500) {
+      const creators = await this.prisma.user.findMany({ where: { id: { in: creatorIds.slice(offset, offset + 500) } }, ...user });
+      for (const creator of creators) creatorNames.set(creator.id, creator.displayName);
+    }
+
+    const items = rows.map(({ createdByUserId, createdByName, reportedByUser, sourceWorkflowRun, ...row }) => ({
+      ...withProjectLabels(row),
+      workflowRun: sourceWorkflowRun,
+      creatorName: createdByName?.trim() || (createdByUserId ? creatorNames.get(createdByUserId) : null) || reportedByUser?.displayName || null,
+    }));
+    return { items, total: items.length };
   }
 
   async getBugs(filters: { workspaceId?: string; workflowRunId?: string; status?: string }) {

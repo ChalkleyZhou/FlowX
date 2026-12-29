@@ -10,13 +10,16 @@ import { PagedSelect } from '../components/PagedSelect';
 import { PagedMultiSelect } from '../components/PagedMultiSelect';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { api } from '../api';
+import { api, type ListQuery } from '../api';
 import { useOptionalAuth } from '../auth';
 import { useScopedProjectId } from '../project-scope-context';
 import { EmptyState } from '../components/EmptyState';
 import { ProjectRequiredState } from '../components/ProjectRequiredState';
-import { BugListTable } from '../components/BugListTable';
-import { ResizableListColumnSettingsSlot, ResizableListWorkspace } from '../components/ResizableListTable';
+import { BUG_LIST_STORAGE_KEY, BugListTable, bugListColumns } from '../components/BugListTable';
+import { ListExportButton } from '../components/ListExportButton';
+import { isListColumnHideable, ResizableListColumnSettingsSlot, ResizableListWorkspace } from '../components/ResizableListTable';
+import { createBugExportFields, MAX_BUG_EXPORT_ROWS } from '../utils/bug-export';
+import { readListColumnHidden } from '../utils/list-column-width-storage';
 import { MultiSelectFilter } from '../components/MultiSelectFilter';
 import { ListToolbar } from '../components/ListToolbar';
 import { MetricCard } from '../components/MetricCard';
@@ -106,7 +109,9 @@ export function BugsPage() {
 
   const sortBy = searchParams.get('sortBy') ?? 'createdAt';
   const sortOrder = searchParams.get('sortOrder') === 'asc' ? 'asc' : 'desc';
-  const list = useListPage(api.getBugs, { projectId: scopedProjectId || undefined, versionId: selectedVersionId, ownerId: toListQueryValues(selectedOwnerId), status: toListQueryValues(selectedStatus), priority: toListQueryValues(selectedPriority), labelIds: labelFilter.labelIds.length ? labelFilter.labelIds : undefined, q: keyword || undefined, severity: toListQueryValues(selectedSeverity), sortBy, sortOrder }, { enabled: Boolean(scopedProjectId) });
+  const listQuery: ListQuery = { projectId: scopedProjectId || undefined, versionId: selectedVersionId, ownerId: toListQueryValues(selectedOwnerId), status: toListQueryValues(selectedStatus), priority: toListQueryValues(selectedPriority), labelIds: labelFilter.labelIds.length ? labelFilter.labelIds : undefined, q: keyword || undefined, severity: toListQueryValues(selectedSeverity), sortBy, sortOrder };
+  const list = useListPage(api.getBugs, listQuery, { enabled: Boolean(scopedProjectId) });
+  const exportFields = useMemo(() => createBugExportFields(window.location.origin), []);
   useEffect(() => {
     let cancelled = false;
     setFilterVersion(null);
@@ -425,6 +430,21 @@ export function BugsPage() {
             title="缺陷列表"
             extra={(
               <>
+                <ListExportButton
+                  objectName="缺陷"
+                  total={list.total}
+                  maxRows={MAX_BUG_EXPORT_ROWS}
+                  disabled={!scopedProjectId || loading || Boolean(list.error)}
+                  fields={exportFields}
+                  getHiddenColumnIds={() => readListColumnHidden(
+                    BUG_LIST_STORAGE_KEY,
+                    bugListColumns.filter(isListColumnHideable).map(column => column.id),
+                    optionalAuth?.session?.user?.id,
+                    optionalAuth?.session?.organization?.id,
+                  )}
+                  loadItems={async () => (await api.exportBugs(listQuery)).items}
+                  getScopeName={items => items[0]?.project?.name}
+                />
                 <ResizableListColumnSettingsSlot />
                 <UiButton onClick={openCreateModal}>新建缺陷</UiButton>
               </>

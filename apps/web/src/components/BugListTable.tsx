@@ -15,7 +15,9 @@ import {
 
 const statusOptions = ['OPEN', 'CONFIRMED', 'REPRODUCING', 'FIXING', 'FIXED', 'VERIFIED', 'CLOSED', 'WONT_FIX'] as const;
 
-const bugListColumns: ResizableListColumn[] = [
+export const BUG_LIST_STORAGE_KEY = 'bugs';
+
+export const bugListColumns: ResizableListColumn[] = [
   { id: 'title', label: '缺陷', defaultWidth: 272, minWidth: 160, sortField: 'title' },
   { id: 'description', label: '缺陷描述', defaultWidth: 352, minWidth: 140 },
   { id: 'labels', label: '标签', defaultWidth: 200, minWidth: 120 },
@@ -59,7 +61,7 @@ export function BugListTable({
 }) {
   const sort = onSort ?? (() => {});
   return (
-    <ResizableListTable storageKey="bugs" columns={bugListColumns} sortBy={sortBy} sortOrder={sortOrder} onSort={sort}>
+    <ResizableListTable storageKey={BUG_LIST_STORAGE_KEY} columns={bugListColumns} sortBy={sortBy} sortOrder={sortOrder} onSort={sort}>
       <ResizableListTableHeaderRow />
       <tbody>
         {items.map((item) => {

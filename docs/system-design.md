@@ -164,6 +164,8 @@ Workspace
 
 该链路已经具备研发流程基础；Artifact、Evidence、ExecutionSession 以及 TestDesign/TestRequest/TestPlan/TestRun 的独立模型已经落地。开发执行的受控会话由 `ExecutionCommand`、检查点和回执构成协作式运行控制：云端保存状态和命令，本地 Agent 在检查点领取并确认。失联是基于服务端最后检查点的健康计算，不代表可以远程终止 IDE。完成报告必须绑定原会话和原执行人，按工作流基线核对 Git 提交后才推进 Review。Spec & Plan 可由本地 `ExecutionSession` 领取，结构化输出继续写入 `StageExecution`，`spec.md` 和 `plan.md` 作为 Artifact 上传。TestDesign 在 Spec & Plan 确认后与开发执行并行，提测前汇合并冻结功能与动态冒烟快照。`LOCAL_SMOKE` 通过 `TestRunTarget`、`TestExecution` 和 append-only `TestExecutionCaseResult` 支持多人多端执行，服务端聚合 `TestResult` 并生成版本化 `TEST_REPORT`。Release、RuntimeFeedback 和自动化测试结果导入仍需继续建设。
 
+`GET /bugs/export` 接收与 `GET /bugs` 相同的筛选和排序参数，`projectId` 必填，不分页。接口返回 `{ items, total }`，每项只包含导出字段，`members` 同时包含验证者和参与人，`creatorName` 依次取 `createdByName`、`createdByUserId` 对应用户和 `reportedByUser`。超过 10000 条时返回 400。Web 在浏览器中按所选字段生成 `.xlsx`。
+
 `POST /bugs/:id/fix-workflow` 直接在缺陷上创建 `BUG_FIX` 工作流，`WorkflowRun.workItemId` 和响应中的 `workItem.id` 均为缺陷 ID。执行、审查和本地交接在上下文边界组装缺陷描述、复现步骤、实际行为和预期行为，不回写缺陷正文。历史上通过 `fixWorkItemId` 关联修复需求的旧工作流保持原关联并沿用其已存储内容。仓库 grounding 完成后跳过构思和设计，直接写入已完成的 `SPEC_PLAN`，并自动启动执行。自动执行沿用发起人会话的组织 AI 凭据，缺少会话组织时使用工作区所属组织。执行成功后进入人工审核；此时若尚未进行 AI 审查，发起 AI 审查按首次审查处理。
 
 ### 工作流接续与本地协同

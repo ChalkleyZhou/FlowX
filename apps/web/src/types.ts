@@ -782,6 +782,40 @@ export interface Bug {
   } | null;
 }
 
+/** GET /bugs/export 返回的缺陷导出数据。 */
+export interface BugExportItem {
+  id: string;
+  displayCode: string | null;
+  title: string;
+  description: string;
+  status: string;
+  severity: string | null;
+  priority: string;
+  branchName: string | null;
+  expectedBehavior: string | null;
+  actualBehavior: string | null;
+  reproductionSteps: unknown;
+  resolution: string | null;
+  remark: string;
+  sourceUrl: string | null;
+  creatorName: string | null;
+  createdAt: string;
+  updatedAt: string;
+  labels: ProjectLabelSummary[];
+  project: { id: string; name: string };
+  workspace: { id: string; name: string };
+  version: { id: string; name: string } | null;
+  ownerUser: { id: string; displayName: string | null } | null;
+  members: Array<{ role: string; user: { id: string; displayName: string | null } }>;
+  workflowRun: { id: string; status: string } | null;
+  fixWorkflowRun: { id: string; status: string } | null;
+}
+
+export interface BugExportResult {
+  items: BugExportItem[];
+  total: number;
+}
+
 /* @deprecated 缺陷已统一由 WorkItem(kind=BUG) 承载，保留字段形状供旧质量页面消费。 */
 export interface LegacyBug {
   id: string;

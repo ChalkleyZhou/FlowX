@@ -23,6 +23,16 @@ class LocalStorageMock {
 }
 
 describe('api helpers', () => {
+  it('缺陷导出透传列表筛选和排序，不携带分页参数', async () => {
+    const payload = { items: [], total: 0 };
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => payload });
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(api.exportBugs({ projectId: 'p1', status: ['OPEN', 'FIXED'], labelIds: ['l1'], q: undefined, sortBy: 'title', sortOrder: 'asc' })).resolves.toEqual(payload);
+    const url = new URL(fetchMock.mock.calls[0][0]);
+    expect(url.pathname).toMatch(/\/bugs\/export$/);
+    expect(Object.fromEntries(url.searchParams)).toEqual({ projectId: 'p1', status: 'OPEN,FIXED', labelIds: 'l1', sortBy: 'title', sortOrder: 'asc' });
+  });
+
   it('删除项目使用项目级 DELETE 接口并编码项目 ID', async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ success: true, projectId: 'project/1' }) });
     vi.stubGlobal('fetch', fetchMock);
