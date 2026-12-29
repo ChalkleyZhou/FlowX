@@ -573,13 +573,13 @@ export class ReviewArtifactsService {
     return items.map(item => ({ ...withProjectLabels(item), workflowRun: item.sourceWorkflowRun, workflowRunId: item.sourceWorkflowRunId, workItemId: item.id }));
   }
 
-  async getBug(id: string) {
-    const bug = await this.prisma.workItem.findFirst({ where: { id, kind: 'BUG' }, include: { labels: workItemLabelsInclude, workspace: true, project: { include: { workspace: { include: { organization: true } } } }, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, members: { include: { user: { select: { id: true, displayName: true } } }, orderBy: { createdAt: 'asc' } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true, executionPlans: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], include: { items: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] } } } } });
+  async getBug(id: string, db: Pick<Prisma.TransactionClient, 'workItem'> = this.prisma) {
+    const bug = await db.workItem.findFirst({ where: { id, kind: 'BUG' }, include: { labels: workItemLabelsInclude, workspace: true, project: { include: { workspace: { include: { organization: true } } } }, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, members: { include: { user: { select: { id: true, displayName: true } } }, orderBy: { createdAt: 'asc' } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true, executionPlans: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], include: { items: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] } } } } });
     if (!bug) throw new NotFoundException('Bug not found.');
     return { ...withProjectLabels(bug), workflowRun: bug.sourceWorkflowRun, workflowRunId: bug.sourceWorkflowRunId, workItemId: bug.id };
   }
 
-  async updateBug(id: string, dto: UpdateBugDto, actor?: { displayName?: string }) {
+  async updateBug(id: string, dto: UpdateBugDto, actor?: { id?: string; displayName?: string }) {
     const bug = await this.getBug(id);
     if (dto.versionId !== undefined && dto.versionId !== null) {
       const version = await this.prisma.projectVersion.findFirst({ where: { id: dto.versionId, projectId: bug.projectId }, select: { id: true } });
@@ -617,7 +617,7 @@ export class ReviewArtifactsService {
       await replaceWorkItemMembers(tx, id, memberChanges);
       return tx.workItem.findUniqueOrThrow({
         where: { id },
-        include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, members: { include: { user: { select: { id: true, displayName: true } } }, orderBy: { createdAt: 'asc' } }, sourceWorkflowRun: true, fixWorkflowRun: true, reviewFinding: true },
+        include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, members: { include: { user: { select: { id: true, displayName: true } } }, orderBy: { createdAt: 'asc' } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true },
       });
     });
     const existingParticipants = (bug.members ?? []).filter((member: { role: string }) => member.role === 'PARTICIPANT').map((member: { user: { id: string; displayName: string | null } }) => ({ id: member.user.id, displayName: member.user.displayName ?? member.user.id }));
@@ -629,6 +629,7 @@ export class ReviewArtifactsService {
     const notificationChanges = {
       ownerChanged: dto.ownerUserId !== undefined && bug.ownerUserId !== updated.ownerUserId,
       statusChanged: dto.status !== undefined && bug.status !== updated.status,
+      ...(actor?.id ? { actorId: actor.id } : {}),
     };
     if (notificationChanges.ownerChanged || notificationChanges.statusChanged || participantChange) {
       this.workItemChangeNotificationService?.schedule(bug, updated, notificationChanges, actor?.displayName, participantChange);
@@ -636,15 +637,23 @@ export class ReviewArtifactsService {
     return { ...withProjectLabels(updated), workflowRun: updated.sourceWorkflowRun, workflowRunId: updated.sourceWorkflowRunId, workItemId: updated.id };
   }
 
-  async updateBugStatus(id: string, dto: { status: string; updatedAt?: string }) {
-    const bug = await this.getBug(id);
+  async updateBugStatus(id: string, dto: { status: string; updatedAt?: string }, actor?: { id?: string; displayName?: string }) {
     if (dto.updatedAt !== undefined && Number.isNaN(Date.parse(dto.updatedAt))) throw new BadRequestException('updatedAt 无效。');
-    const updated = await this.prisma.workItem.updateMany({
-      where: { id, kind: 'BUG', ...(dto.updatedAt ? { updatedAt: new Date(dto.updatedAt) } : {}) },
-      data: { status: dto.status },
+    const { before, after } = await this.prisma.$transaction(async tx => {
+      const before = await this.getBug(id, tx);
+      const updated = await tx.workItem.updateMany({
+        where: { id, kind: 'BUG', ...(dto.updatedAt ? { updatedAt: new Date(dto.updatedAt) } : {}) },
+        data: { status: dto.status },
+      });
+      if (updated.count !== 1) throw new ConflictException({ code: 'RESOURCE_UPDATED', message: '缺陷已被其他人更新，请刷新后重试。' });
+      return { before, after: await this.getBug(id, tx) };
     });
-    if (updated.count !== 1) throw new ConflictException({ code: 'RESOURCE_UPDATED', message: '缺陷已被其他人更新，请刷新后重试。' });
-    return this.getBug(bug.id);
+    if (before.status !== after.status) {
+      this.workItemChangeNotificationService?.schedule(before, after, {
+        ownerChanged: false, statusChanged: true, actorId: actor?.id,
+      }, actor?.displayName);
+    }
+    return after;
   }
 
   async getBugComments(id: string) {

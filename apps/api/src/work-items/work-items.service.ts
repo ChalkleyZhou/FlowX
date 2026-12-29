@@ -328,6 +328,7 @@ export class WorkItemsService {
     const notificationChanges = {
       ownerChanged: dto.ownerUserId !== undefined && existing.ownerUserId !== updatedItem.ownerUserId,
       statusChanged: dto.status !== undefined && existing.status !== updatedItem.status,
+      ...(existing.kind === 'BUG' ? { actorId: auth?.user?.id } : {}),
     };
     if (notificationChanges.ownerChanged || notificationChanges.statusChanged || participantChange) {
       this.workItemChangeNotificationService?.schedule(existing, updatedItem, notificationChanges, auth?.user?.displayName, participantChange);

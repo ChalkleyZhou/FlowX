@@ -34,6 +34,8 @@ Web 通过 `api.ts` 发送 `X-FlowX-List-Contract: pagination-v1` 并验证响�
 
 缺陷验证者通过 `verifierUserId` 写入 `WorkItemMember(role=VERIFIER)`，通用工作项和缺陷专属接口复用成员校验与事务替换。列表只加载验证者，详情返回全部成员。云效导入及后台重新同步使用成员映射，未匹配时省略该字段。
 
+`WorkItemChangeNotificationService` 依据保存前后的状态和保存后的 `VERIFIER` 成员生成缺陷通知。三种目标状态为 `FIXED`、`WONT_FIX`、`CLOSED`。操作人 ID 用于跳过验证者本人关闭时的验证提醒。消息按用户 ID 去重，使用 `resolution` 和公开的缺陷详情链接。钉钉投递失败仅记录日志。
+
 手动创建缺陷采用描述优先的入口。Web 显示当前项目和版本，接收基础富文本描述与附件。缺陷描述以纯文本保存。选择 AI 整理时，平台后端读取刚创建的缺陷和当前组织 AI 策略，调用测试专家后在一次更新中写回标题、预期行为、实际行为、复现步骤、严重级别和优先级。原始描述和环境事实在整理后仍保留。
 
 本地 MCP 的 `flowx_create_work_item` 通过现有工作项创建 API 传入可选 `organizeWithAi`。`kind=BUG` 且显式开启时，API 在创建事务提交后同步调用同一个平台测试专家，使用当前组织的默认在线 AI 策略。更新整理结果沿用 `updatedAt` 并发校验。请求返回原有工作项数据和 `aiAssistStatus`（`SUCCEEDED` 或 `FAILED`），失败时仍返回已创建的工作项 ID。省略参数时沿用原创建契约。

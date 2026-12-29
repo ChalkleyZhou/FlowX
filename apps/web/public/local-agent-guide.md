@@ -144,6 +144,8 @@ HTTP 记录列表默认 `page=1&pageSize=20`，`pageSize` 最大 100，并要求
 
 指派缺陷验证者时，先用 `flowx_list_organization_members(q?, page?, pageSize?)` 按姓名或账号查询当前组织，使用返回的成员 `id`。创建或更新时传 `verifierUserId`，更新省略时保留，传 `null` 清空。版本列表和详情中的 `members` 可按 `role=VERIFIER` 读取当前指派。使用成员查询工具需更新本地包并重新加载 IDE MCP。
 
+通过 `flowx_update_work_item` 将缺陷状态改为 `FIXED`、`WONT_FIX` 或 `CLOSED` 时，服务端会通知当前验证者。可同时提交 `resolution` 作为处理说明。验证者本人关闭缺陷时跳过验证提醒。
+
 BUG 工作项创建支持 `status`、`severity`、`expectedBehavior`、`actualBehavior`、`reproductionSteps`、`resolution`、`sourceProvider`、`sourceId`、`sourceUrl`、`affectedVersion`，以及 `ownerUserId`、`participantUserIds` 和 `verifierUserId`。来源字段用于去重，不写入 `remark`。
 
 本地 Agent 可以通过 FlowX MCP 查询版本工作项并领取执行项。版本工作项的 `kind` 可以是 `REQUIREMENT`（需求）、`ISSUE`（问题）或 `BUG`（缺陷）；三类记录共用执行计划和端侧领取协议。领取、完成、阻塞和取消都使用 `executionItemId`；领取和完成使用 `claimKey`，完成时可附带 `evidence`。领取成功后服务端会创建并返回绑定该执行项的 `executionSessionId`，用于端云执行追踪。多执行项计划不能通过工作流级入口整包领取，必须逐项领取；只有单执行项计划才允许工作流级本地启动。服务端负责依赖检查、并发保护、权限校验和幂等重试；Agent 不直接操作数据库，也不自行判断是否可以合并提测。常用工具为 `flowx_list_version_work_items`、`flowx_claim_execution_item`、`flowx_complete_execution_item`、`flowx_block_execution_item` 和 `flowx_cancel_execution_item`。

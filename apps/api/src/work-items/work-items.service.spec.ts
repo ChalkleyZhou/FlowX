@@ -297,6 +297,7 @@ describe('WorkItemsService bug organization', () => {
       project: { findUnique: vi.fn().mockResolvedValue({ workspaceId: 'ws-1', workspace: { organizationId: 'org-1', repositories: [] } }) },
       projectVersion: { findFirst: vi.fn().mockResolvedValue({ id: 'version-1' }) },
       workItemSequence: { upsert: vi.fn().mockResolvedValue({ nextValue: 1 }) },
+      userOrganization: { findFirst: vi.fn().mockResolvedValue({ id: 'membership-1' }) },
       workItem: { create: vi.fn().mockResolvedValue(item), findUnique: vi.fn().mockResolvedValue(item) },
       executionPlan: { create: vi.fn().mockResolvedValue({ id: 'plan-1' }) },
     };

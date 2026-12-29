@@ -132,6 +132,25 @@ describe('DingTalkNotificationService.sendPersonalMarkdown', () => {
     expect(markdown).toContain('状态：进行中 → 已关闭');
   });
 
+  it.each([
+    ['FIXED', '请复验', '修复说明'],
+    ['WONT_FIX', '不修复', '原因'],
+    ['CLOSED', '已关闭', '处理结论'],
+  ] as const)('验证者收到 %s 的处理说明和缺陷链接', async (status, action, label) => {
+    const service = createService();
+    const send = vi.spyOn(service, 'sendPersonalMarkdown').mockResolvedValue({ errcode: 0 });
+    await service.sendWorkItemChangeMarkdown({
+      recipient: { flowxUserId: 'qa', displayName: '验证甲', providerOrganizationId: 'corp-1' },
+      item: { id: 'bug/1', displayCode: 'BUG-001', title: '导出失败', projectName: 'FlowX' },
+      actorName: '开发甲', statusChange: { from: 'FIXING', to: status },
+      verification: { status, resolution: '处理说明' },
+    });
+    const markdown = send.mock.calls[0][0].markdown;
+    expect(markdown).toContain(action);
+    expect(markdown).toContain(label + '：处理说明');
+    expect(markdown).toContain('[查看缺陷](https://flowx.example.com/bugs/bug%2F1)');
+  });
+
   it('preserves unknown statuses and omits an unusable link when no public URL is configured', async () => {
     authIdentityFindFirst.mockResolvedValue({ providerRawProfile: { userid: 'staff-3' } });
     fetchMock.mockResolvedValueOnce({

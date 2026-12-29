@@ -35,7 +35,14 @@ export type WorkItemChangeNotificationInput = {
   actorName: string;
   ownerChange?: { from?: string | null; to?: string | null };
   statusChange?: { from: string; to: string };
+  verification?: { status: 'FIXED' | 'WONT_FIX' | 'CLOSED'; resolution?: string | null };
   participantChange?: { added: string[]; removed: string[] };
+};
+
+const VERIFICATION_MESSAGES = {
+  FIXED: { action: '缺陷已修复，请复验。', label: '修复说明' },
+  WONT_FIX: { action: '缺陷已标记为不修复，无需复验。', label: '原因' },
+  CLOSED: { action: '缺陷已关闭，无需继续复验。', label: '处理结论' },
 };
 
 const WORK_ITEM_STATUS_LABELS: Record<string, string> = {
@@ -255,6 +262,13 @@ export class DingTalkNotificationService {
       lines.push(`- 状态：${this.formatStatus(input.statusChange.from)} → ${this.formatStatus(input.statusChange.to)}`);
     }
 
+    if (input.verification) {
+      const { action, label } = VERIFICATION_MESSAGES[input.verification.status];
+      lines.push('', action);
+      const resolution = input.verification.resolution?.trim();
+      if (resolution) lines.push(`- ${label}：${resolution}`);
+    }
+
     if (input.participantChange) {
       if (input.participantChange.added.length) lines.push(`- 新增参与人：${input.participantChange.added.join('、')}`);
       if (input.participantChange.removed.length) lines.push(`- 移除参与人：${input.participantChange.removed.join('、')}`);
@@ -264,7 +278,9 @@ export class DingTalkNotificationService {
       FLOWX_WEB_BASE_URL: this.configService.get<string>('FLOWX_WEB_BASE_URL'),
     });
     if (publicWebBaseUrl) {
-      lines.push('', `[查看工作项](${publicWebBaseUrl}/work-items/${encodeURIComponent(input.item.id)})`);
+      const path = input.verification ? 'bugs' : 'work-items';
+      const label = input.verification ? '查看缺陷' : '查看工作项';
+      lines.push('', `[${label}](${publicWebBaseUrl}/${path}/${encodeURIComponent(input.item.id)})`);
     } else {
       this.logger.warn(`DingTalk work item change notification has no public Web URL for ${input.item.id}.`);
     }

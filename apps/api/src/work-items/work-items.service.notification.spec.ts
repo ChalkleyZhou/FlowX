@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { WorkItemChangeNotificationService } from '../notifications/work-item-change-notification.service';
 import { WorkItemsService } from './work-items.service';
 
 function workItem(overrides: Record<string, unknown> = {}) {
@@ -52,6 +53,13 @@ function createService(existing: Record<string, unknown>, updated: Record<string
   return { service, prisma, notificationService };
 }
 
+function captureNotifications(notificationService: { schedule: ReturnType<typeof vi.fn> }) {
+  const sendWorkItemChangeMarkdown = vi.fn();
+  const notifications = new WorkItemChangeNotificationService({ sendWorkItemChangeMarkdown } as never);
+  notificationService.schedule.mockImplementation(notifications.schedule.bind(notifications));
+  return sendWorkItemChangeMarkdown;
+}
+
 const auth = {
   user: { id: 'actor-1', displayName: '产品甲' },
   organization: { id: 'org-1' },
@@ -63,6 +71,41 @@ async function flushNotification() {
 }
 
 describe('WorkItemsService work item change notifications', () => {
+  it('同时改派并修复时，仅向兼任负责人和新增参与人的新验证者发送一条合并消息', async () => {
+    const oldVerifier = { role: 'VERIFIER', user: { id: 'old', displayName: '旧验证者' } };
+    const user = { id: 'user-1', displayName: '张三' };
+    const existing = workItem({ kind: 'BUG', status: 'FIXING', members: [oldVerifier] });
+    const updated = workItem({
+      kind: 'BUG', status: 'FIXED', resolution: '已修复导出',
+      members: [{ role: 'VERIFIER', user }, { role: 'PARTICIPANT', user }],
+    });
+    const { service, notificationService } = createService(existing, updated);
+    const sendWorkItemChangeMarkdown = captureNotifications(notificationService);
+    await service.update(existing.id, { status: 'FIXED', verifierUserId: user.id, participantUserIds: [user.id] }, auth);
+    expect(sendWorkItemChangeMarkdown).toHaveBeenCalledTimes(1);
+    expect(sendWorkItemChangeMarkdown).toHaveBeenCalledWith(expect.objectContaining({
+      recipient: expect.objectContaining({ flowxUserId: user.id }),
+      verification: { status: 'FIXED', resolution: '已修复导出' },
+      participantChange: { added: ['张三'], removed: [] },
+    }));
+  });
+
+  it.each([
+    { kind: 'BUG', user: auth.user },
+    { kind: 'ISSUE', user: { id: 'qa-1', displayName: '验证甲' } },
+  ])('$kind 由 $user.displayName 关闭时只通知负责人', async ({ kind, user }) => {
+    const members = [{ role: 'VERIFIER', user }];
+    const existing = workItem({ kind, members, status: 'VERIFIED' });
+    const updated = workItem({ kind, members, status: 'CLOSED' });
+    const { service, notificationService } = createService(existing, updated);
+    const sendWorkItemChangeMarkdown = captureNotifications(notificationService);
+    await service.update(existing.id, { status: 'CLOSED' }, auth);
+    expect(sendWorkItemChangeMarkdown).toHaveBeenCalledTimes(1);
+    expect(sendWorkItemChangeMarkdown).toHaveBeenCalledWith(expect.objectContaining({
+      recipient: expect.objectContaining({ flowxUserId: 'user-1' }),
+    }));
+  });
+
   it('负责人从 A 改为 B 时异步通知 B', async () => {
     const existing = workItem();
     const updated = workItem({

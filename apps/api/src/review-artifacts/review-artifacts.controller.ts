@@ -115,13 +115,17 @@ export class ReviewArtifactsController {
   }
 
   @Patch('bugs/:id')
-  updateBug(@Param('id') id: string, @Body() dto: UpdateBugDto, @Req() request: { authSession?: { user?: { displayName?: string } } }) {
+  updateBug(@Param('id') id: string, @Body() dto: UpdateBugDto, @Req() request: { authSession?: { user?: { id?: string; displayName?: string } } }) {
     return this.reviewArtifactsService.updateBug(id, dto, request.authSession?.user);
   }
 
   @Patch('bugs/:id/status')
-  updateBugStatus(@Param('id') id: string, @Body() dto: UpdateBugStatusDto) {
-    return this.reviewArtifactsService.updateBugStatus(id, dto);
+  updateBugStatus(
+    @Param('id') id: string,
+    @Body() dto: UpdateBugStatusDto,
+    @Req() request: { authSession?: { user?: { id?: string; displayName?: string } } },
+  ) {
+    return this.reviewArtifactsService.updateBugStatus(id, dto, request.authSession?.user);
   }
 
   @Get('bugs/:id/comments')
