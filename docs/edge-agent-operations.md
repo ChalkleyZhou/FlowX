@@ -121,6 +121,8 @@ flowx-local sync
 Outbox 使用指数退避，重复发送由服务端 `idempotencyKey` 去重。如果短期 token 已过期，回到
 FlowX 工作流详情重新打开本地设计，刷新会话凭据后再同步。
 
+服务端返回 `WORKFLOW_RUN_NOT_FOUND` 或 `EXECUTION_SESSION_NOT_FOUND` 时，新回传不会进入 Outbox，已排队的同类事件会被丢弃，`flowx-local sync` 通过 `discarded` 报告数量。其他 404 仍按原规则重试。
+
 ### 开发 MCP 或 Cursor Extension 离线
 
 当前可靠 Outbox 已用于 OpenDesign 和 brainstorm 回传；开发阶段的 MCP 进度、证据和完成报告仍要求 API

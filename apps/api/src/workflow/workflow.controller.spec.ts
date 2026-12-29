@@ -28,6 +28,23 @@ describe('WorkflowController AI review', () => {
   });
 });
 
+describe('WorkflowController 删除工作流', () => {
+  const authSession = { user: { id: 'user-1', displayName: '甲' }, organization: { id: 'org-1' } };
+
+  it('默认不终止活动任务，仅 terminate=true 时显式终止', () => {
+    const deleteWorkflowRun = vi.fn();
+    const controller = new WorkflowController({ deleteWorkflowRun } as never, {} as never);
+    controller.remove('run-1', { authSession });
+    controller.remove('run-1', { authSession }, 'true');
+    expect(deleteWorkflowRun.mock.calls).toEqual([
+      ['run-1', { actor: authSession, terminate: false }],
+      ['run-1', { actor: authSession, terminate: true }],
+    ]);
+    expect(() => controller.remove('run-1', { authSession }, '1')).toThrow();
+    expect(() => controller.remove('run-1', {})).toThrow();
+  });
+});
+
 const getWorkflowDesignArtifactPage = vi.fn();
 // Vitest 不输出构造器参数元数据，显式声明真实 Controller 的依赖。
 Reflect.defineMetadata('design:paramtypes', [WorkflowService, LocalLaunchService], WorkflowController);

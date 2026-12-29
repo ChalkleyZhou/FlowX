@@ -180,6 +180,14 @@ Workspace
 
 `POST /workflow-runs/:id/design/submit-local` 仅供尚未使用本地设计会话的旧集成使用，必须提供登录身份并记录产物和阶段执行人、锁定工作流版本。流程一旦存在本地设计会话，该兼容入口返回 `409` 并引导当前会话的专用回传，避免已取消任务绕过晚到结果校验。
 
+### 工作流删除
+
+`GET /workflow-runs/:id/deletion-preview` 返回活动任务（`RUNNING` 阶段、活动执行会话、`IN_PROGRESS`/`BLOCKED` 执行项）、执行人和当前用户是否可删除。`DELETE /workflow-runs/:id` 默认拒绝存在活动任务的工作流；携带 `terminate=true` 时允许终止并删除。HTTP 删除要求登录且属于同一组织。终止权限为组织管理员，或全部活动任务的执行人；存在无执行人记录的任务时，还要求调用者是工作项负责人或创建人。
+
+删除在同一事务内锁定工作流并复核状态与权限，把未完成执行项重置为 `READY`，把关联的 `FIXING` 缺陷恢复为 `CONFIRMED`，再删除工作流及其级联记录。已关联测试设计或提测时返回 `409`。需求删除内部仍沿用存在 `RUNNING` 阶段即拒绝的规则。
+
+云端后台任务不会被强制中断，迟到结果因记录不存在而丢弃，任务结束后再次清理该工作流的本地文件。访问不存在的工作流或执行会话返回 `404`，错误码分别为 `WORKFLOW_RUN_NOT_FOUND` 和 `EXECUTION_SESSION_NOT_FOUND`。
+
 ### 原型 ZIP 自动导入与流程快照
 
 失败导入统一通过重新导入入口处理：不选新包时调用 `POST /prototype-imports/:id/analyze`，选择新包时调用 `POST /prototype-imports/:id/files` 并传 `replace=true`；两者都可传 `aiProvider`（`codex` / `cursor`）。执行器与重试状态、修订通过同一次 CAS 更新；换包使用完整材料替换但保留历史 ZIP。后台读取新记录解析对应组织凭证，并传递给后续工作流。认证错误返回固定提示，日志仅记录导入 ID、执行器、修订与错误分类，不直接输出上游异常。

@@ -51,6 +51,8 @@ flowchart TD
 
 缺陷状态实际变为 `FIXED`、`WONT_FIX` 或 `CLOSED` 时，快速切换、完整编辑和通用更新均在保存成功后通知当前验证者。验证者本人关闭时跳过验证提醒。负责人、参与人和验证者按用户 ID 合并通知。仅修改验证者或重复保存相同状态时不触发验证提醒。
 
+三类工作项的工作流共用删除规则。删除工作流时，绑定执行计划中 `IN_PROGRESS` 和 `BLOCKED` 的执行项重置为 `READY`，`COMPLETED` 和 `CANCELLED` 保持不变；关联的 `FIXING` 缺陷恢复为 `CONFIRMED`。详见 [工作流删除](../../system-design.md#工作流删除)。
+
 `WorkItemInsightService` 提供面向问答的工作项只读检索与统计，适用范围为指定组织内启用项目中的全部工作项类型。未完成指需求和问题的 `ACTIVE`、`OPEN`、`IN_PROGRESS`，以及缺陷的 `OPEN`、`CONFIRMED`、`REPRODUCING`、`FIXING`。成员筛选区分负责人、参与人和验证者。工作项详情仍由 `WorkItemsService` 读取。钉钉问答机器人复用这些服务，不提供写入。
 
 ## 公共字段与操作语义

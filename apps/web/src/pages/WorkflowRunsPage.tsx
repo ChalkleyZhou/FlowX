@@ -22,8 +22,7 @@ import {
   SelectValue,
 } from '../components/ui/select';
 import { Spinner } from '../components/ui/spinner';
-import { useToast } from '../components/ui/toast';
-import { useConfirm } from '../components/ConfirmDialog';
+import { WorkflowDeleteDialog } from '../components/WorkflowDeleteDialog';
 import type { Requirement, WorkflowRun, Workspace } from '../types';
 import { useScopedProjectId } from '../project-scope-context';
 import { useRememberedSearchFilters } from '../utils/list-filter-storage';
@@ -35,9 +34,7 @@ export function WorkflowRunsPage() {
   useRememberedSearchFilters('workflow-runs', ['workspaceId', 'workItemId', 'runType']);
   const [selectedWorkspace, setSelectedWorkspace] = useState<Workspace | null>(null);
   const [selectedRequirement, setSelectedRequirement] = useState<Requirement | null>(null);
-  const [deletingWorkflowId, setDeletingWorkflowId] = useState<string | null>(null);
-  const toast = useToast();
-  const confirm = useConfirm();
+  const [deletingWorkflow, setDeletingWorkflow] = useState<{ id: string; title: string } | null>(null);
   const workspaceId = searchParams.get('workspaceId') ?? '';
   const projectId = useScopedProjectId();
   const workItemId = searchParams.get('workItemId') ?? '';
@@ -64,27 +61,6 @@ export function WorkflowRunsPage() {
     navigate(`/workflow-runs?${next.toString()}`);
   }
 
-  async function handleDeleteWorkflow(workflowRunId: string) {
-    const confirmed = await confirm({
-      description: '删除后将清空这条工作流的阶段记录、审查结果和工作副本。确认删除吗？',
-      destructive: true,
-    });
-    if (!confirmed) {
-      return;
-    }
-
-    setDeletingWorkflowId(workflowRunId);
-    try {
-      await api.deleteWorkflowRun(workflowRunId);
-      toast.success('工作流已删除');
-      await refresh();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : '删除工作流失败');
-    } finally {
-      setDeletingWorkflowId(null);
-    }
-  }
-
   function renderWorkflowRepositoryScope(run: WorkflowRun) {
     if (run.workflowRepositories.length === 0) {
       return '当前工作流没有记录仓库副本。';
@@ -97,6 +73,7 @@ export function WorkflowRunsPage() {
 
   return (
     <>
+      <WorkflowDeleteDialog workflow={deletingWorkflow} onClose={() => setDeletingWorkflow(null)} onDeleted={() => void refresh()} />
       <PageHeader
         eyebrow="Workflow Runs"
         title="工作流列表"
@@ -187,10 +164,9 @@ export function WorkflowRunsPage() {
                       </UiButton>
                       <UiButton
                         variant="destructive"
-                        disabled={deletingWorkflowId === item.id}
-                        onClick={() => void handleDeleteWorkflow(item.id)}
+                        onClick={() => setDeletingWorkflow({ id: item.id, title: item.workItem.title })}
                       >
-                        {deletingWorkflowId === item.id ? '删除中...' : '删除工作流'}
+                        删除工作流
                       </UiButton>
                     </div>
                   }

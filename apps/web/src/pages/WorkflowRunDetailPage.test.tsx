@@ -14,6 +14,7 @@ vi.mock('../components/RequirementChangesPanel', () => ({ RequirementChangesPane
 vi.mock('../api', () => ({
   api: {
     getWorkflowRun: vi.fn(),
+    getWorkflowDeletionPreview: vi.fn(),
     getCodeDeliveryHistory: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 20, totalPages: 1 })),
     getReviewFindings: vi.fn(), getWorkflowRepositories: vi.fn(), getWorkflowHistory: vi.fn(),
     getWorkflowCollaboration: vi.fn(),
@@ -311,6 +312,19 @@ describe('WorkflowRunDetailPage', () => {
     expect(container.querySelector('#workflow-code-delivery')).not.toBeNull();
     expect(container.textContent).toContain('其他执行方式');
     expect(container.querySelector('[data-testid="workflow-current-task"]')?.textContent).toContain('待提交代码分支');
+  });
+
+  it('执行中的工作流可以打开终止并删除弹框', async () => {
+    const stage = { id: 'grounding-1', stage: 'REPOSITORY_GROUNDING', status: 'RUNNING', attempt: 1, output: null };
+    const run = createWorkflowRun({ status: 'REPOSITORY_GROUNDING_PENDING', currentStage: 'REPOSITORY_GROUNDING', stageExecutions: [stage] });
+    vi.mocked(api.getWorkflowRun).mockResolvedValue(run);
+    vi.mocked(api.getWorkflowDeletionPreview).mockResolvedValue({ workflowRunId: run.id, requiresTermination: true, canDelete: true, blockedReason: null, resetExecutionItemCount: 0, activeTasks: [{ stage: 'REPOSITORY_GROUNDING', kind: 'CLOUD', executor: null, description: null }] });
+    await renderPage();
+    const remove = Array.from(container.querySelectorAll('button')).find(node => node.textContent?.trim() === '删除工作流')!;
+    expect(remove.disabled).toBe(false);
+    await act(async () => remove.click());
+    expect(api.getWorkflowDeletionPreview).toHaveBeenCalledWith(run.id);
+    expect(document.body.textContent).toContain('终止并删除工作流');
   });
 
   it('分支收集阶段允许回退，冻结交付不展示旧自动提交推送入口', async () => {

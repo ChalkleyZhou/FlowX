@@ -10,6 +10,7 @@ import { PACKAGE_VERSION } from './config.js';
 import { writeCredentials } from './credentials.js';
 import { createLocalMcpServer, runLocalMcp } from './mcp.js';
 import { readWorkflowBinding, writeWorkflowBinding } from './workflow-binding.js';
+import { Outbox } from './outbox.js';
 
 const homes: string[] = [];
 const originalEnv = {
@@ -67,6 +68,31 @@ afterEach(() => {
 });
 
 describe('flowx-local MCP server', () => {
+  it('目标已删除时返回不可重试错误，且不把产物放入 Outbox', async () => {
+    const homeDir = makeHome();
+    const specPath = join(homeDir, 'spec.md');
+    writeFileSync(specPath, '# Spec\n');
+    delete process.env.FLOWX_API_TOKEN;
+    await writeCredentials({ apiBaseUrl: 'https://flowx.example/api', apiToken: 'fxpat_x' }, homeDir);
+    await writeWorkflowBinding({ workflowRunId: 'gone', stage: 'spec-plan', executionSessionId: 'gone-session' }, homeDir);
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => new Response(JSON.stringify({
+      code: String(input).includes('/workflow-runs/') ? 'WORKFLOW_RUN_NOT_FOUND' : 'EXECUTION_SESSION_NOT_FOUND',
+      message: 'missing',
+    }), { status: 404 })));
+    const { client, server } = await connectClient(homeDir);
+    try {
+      for (const call of [
+        { name: 'flowx_get_spec_plan_handoff', arguments: {} },
+        { name: 'flowx_upload_artifact', arguments: { executionSessionId: 'gone-session', filePath: specPath, artifactType: 'SPEC_MARKDOWN' } },
+      ]) {
+        const result = await client.callTool(call);
+        expect(result.isError).toBe(true);
+        expect((result.content as Array<{ text: string }>)[0].text).toContain('不要重试');
+      }
+      expect(await new Outbox({ homeDir }).pendingCount()).toBe(0);
+    } finally { await client.close(); await server.close(); }
+  });
+
   it('真实 MCP 连接与工具调用触发检查，检查异常不破坏工具结果', async () => {
     const onActivity = vi.fn(() => { throw Error('update unavailable'); });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

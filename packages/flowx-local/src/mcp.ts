@@ -4,6 +4,7 @@ import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { triggerAutoUpdate } from './auto-update.js';
 import {
   ARTIFACT_TYPES,
+  isMissingTargetError,
   parseProjectLabelIds,
   type ExecutionCheckpointResult,
   type ArtifactType,
@@ -39,7 +40,11 @@ type ToolResult = {
 
 class FlowXApiError extends Error {
   constructor(readonly status: number, readonly responseBody: string, readonly requestUrl: string, statusText: string) {
-    super(`FlowX API request failed (${status}): ${responseBody || statusText}`);
+    super(`FlowX API request failed (${status}): ${responseBody || statusText}${isMissingTargetError(status, responseBody) ? '\n目标工作流或执行会话已不存在，请停止当前任务，不要重试；需要时重新调用 flowx_get_workflow_position 选择流程。' : ''}`);
+  }
+
+  get missingTarget() {
+    return isMissingTargetError(this.status, this.responseBody);
   }
 }
 
@@ -787,6 +792,7 @@ export function createLocalMcpServer(options: LocalMcpOptions = {}) {
             ...asRecord(uploaded),
           };
         } catch (error) {
+          if (error instanceof FlowXApiError && error.missingTarget) throw error;
           const outbox = new Outbox({ homeDir: options.homeDir });
           await outbox.enqueueArtifactContent(
             {

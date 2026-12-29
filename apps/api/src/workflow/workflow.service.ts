@@ -19,7 +19,7 @@ import {
 } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile as execFileCallback } from 'child_process';
-import { access, mkdir, readFile, writeFile } from 'fs/promises';
+import { access, mkdir, readFile, rm, writeFile } from 'fs/promises';
 import { Prisma } from '@prisma/client';
 import { promisify } from 'util';
 import {
@@ -82,7 +82,16 @@ import { DingTalkNotificationService } from '../notifications/dingtalk-notificat
 import { PrismaService } from '../prisma/prisma.service';
 import { RepositorySyncService } from '../workspaces/repository-sync.service';
 import { CompleteLocalExecutionDto } from './dto/complete-local-execution.dto';
-import { ACTIVE_EXECUTION_SESSION_STATUSES } from '../execution-sessions/execution-session-state';
+import { ACTIVE_EXECUTION_SESSION_STATUSES, executionSessionNotFound } from '../execution-sessions/execution-session-state';
+import {
+  cleanupWorkflowDeletion,
+  orWorkflowNotFound,
+  prepareWorkflowDeletion,
+  previewWorkflowDeletion,
+  workflowNotFound,
+  type WorkflowDeletionActor,
+  type WorkflowDeletionOptions,
+} from './workflow-deletion';
 import { CreateWorkflowRunDto } from './dto/create-workflow-run.dto';
 import { LocalCompletionCommand, type LocalCompletionWorkflowGateway } from './local-completion.command';
 import { buildExecutionOutputFromLocalReport } from './workflow-local-execution-output';
@@ -147,6 +156,8 @@ export type WorkflowNotificationRecipient = {
   providerOrganizationId?: string | null;
   organizationName?: string | null;
 };
+
+const workflowBackgroundJobs = new WeakMap<object, { active: Map<string, number>; deleted: Set<string> }>();
 
 @Injectable()
 export class WorkflowService {
@@ -819,13 +830,13 @@ export class WorkflowService {
   }
 
   async findDetail(id: string) {
-    const workflow = await this.prisma.workflowRun.findUniqueOrThrow({ where: { id }, include: {
+    const workflow = await orWorkflowNotFound(this.prisma.workflowRun.findUniqueOrThrow({ where: { id }, include: {
       workItem: { include: { project: { include: { workspace: true } }, workspace: true, changes: { take: 1, orderBy: [{ revision: 'desc' }, { id: 'desc' }] } } },
       codeExecution: true, reviewReport: true, fixForBug: true,
       reviewFindings: { take: 20, orderBy: [{ createdAt: 'asc' }, { sourceIndex: 'asc' }, { id: 'asc' }] },
       workflowRepositories: { take: 20, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
       _count: { select: { stageExecutions: true, reviewFindings: true, workflowRepositories: true } },
-    } });
+    } }));
     // 详情只投影每个阶段的最近一次执行，避免某阶段大量重试挤掉其他阶段；完整记录由 history 分页读取。
     const stages = await Promise.all(Object.values(stageTypeMap).map((stage) => this.prisma.stageExecution.findMany({
       where: { workflowRunId: id, stage }, take: 1, orderBy: [{ attempt: 'desc' }, { id: 'desc' }],
@@ -1016,7 +1027,8 @@ export class WorkflowService {
     const session = await this.prisma.executionSession.findUnique({
       where: { id: executionSessionId },
     });
-    if (!session || session.executorType !== 'LOCAL') {
+    if (!session) throw executionSessionNotFound();
+    if (session.executorType !== 'LOCAL') {
       throw new NotFoundException('Local execution session not found.');
     }
     if (session.organizationId && session.organizationId !== scope.organizationId?.trim()) {
@@ -1243,15 +1255,14 @@ export class WorkflowService {
     return updatedWorkflow;
   }
 
-  async deleteWorkflowRun(id: string) {
-    const workflow = await this.getWorkflowOrThrow(id);
-    const hasRunningStage = workflow.stageExecutions.some((stage) => stage.status === 'RUNNING');
+  getWorkflowDeletionPreview(id: string, actor?: WorkflowDeletionActor) {
+    return previewWorkflowDeletion(this.prisma, id, actor);
+  }
 
-    if (hasRunningStage) {
-      throw new BadRequestException('当前工作流仍有阶段在执行中，请等待完成后再删除。');
-    }
-
+  async deleteWorkflowRun(id: string, options: WorkflowDeletionOptions = {}) {
     await this.prisma.$transaction(async (tx) => {
+      await prepareWorkflowDeletion(tx, id, options);
+      await cleanupWorkflowDeletion(tx, id);
       await tx.workItem.updateMany({
         where: { sourceWorkflowRunId: id },
         data: { sourceWorkflowRunId: null },
@@ -1280,8 +1291,15 @@ export class WorkflowService {
       await tx.workflowRun.delete({
         where: { id },
       });
+    }).catch((error: unknown) => {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2028', 'P2034', 'P1008'].includes(error.code)) {
+        throw new ConflictException('工作流状态正在变化，请重新加载后再删除。');
+      }
+      throw error;
     });
 
+    const jobs = this.backgroundJobs();
+    if (jobs.active.has(id)) jobs.deleted.add(id);
     await this.repositorySyncService.removeWorkflowStorage(id);
 
     return { success: true };
@@ -1849,7 +1867,8 @@ export class WorkflowService {
     const session = await this.prisma.executionSession.findUnique({
       where: { id: executionSessionId },
     });
-    if (!session || session.sourceTool !== 'flowx-local' || !this.isLocalSpecPlanSession(session)) {
+    if (!session) throw executionSessionNotFound();
+    if (session.sourceTool !== 'flowx-local' || !this.isLocalSpecPlanSession(session)) {
       throw new NotFoundException('Local Spec & Plan execution session not found.');
     }
     if (session.organizationId && session.organizationId !== scope.organizationId?.trim()) {
@@ -1974,7 +1993,8 @@ export class WorkflowService {
     const session = await this.prisma.executionSession.findUnique({
       where: { id: executionSessionId },
     });
-    if (!session || session.sourceTool !== 'opendesign') {
+    if (!session) throw executionSessionNotFound();
+    if (session.sourceTool !== 'opendesign') {
       throw new NotFoundException('OpenDesign execution session not found.');
     }
     if (!this.isOpenDesignSessionStage(session, 'DESIGN')) {
@@ -2119,7 +2139,8 @@ export class WorkflowService {
     const session = await this.prisma.executionSession.findUnique({
       where: { id: executionSessionId },
     });
-    if (!session || session.sourceTool !== 'opendesign') {
+    if (!session) throw executionSessionNotFound();
+    if (session.sourceTool !== 'opendesign') {
       throw new NotFoundException('OpenDesign brainstorm session not found.');
     }
     if (!this.isOpenDesignSessionStage(session, 'BRAINSTORM')) {
@@ -4505,10 +4526,10 @@ export class WorkflowService {
   }
 
   private async getWorkflowOrThrow(id: string, allowSuperseded = false) {
-    const workflow = await this.prisma.workflowRun.findUniqueOrThrow({
+    const workflow = await orWorkflowNotFound(this.prisma.workflowRun.findUniqueOrThrow({
       where: { id },
       include: this.workflowInclude(),
-    });
+    }));
     if (workflow.supersededByChangeId && !allowSuperseded) throw new ConflictException('此流程已由正式需求变更取代，请进入新一轮流程继续操作。');
     return workflow;
   }
@@ -4806,6 +4827,7 @@ export class WorkflowService {
     pages: DesignSurfaceInput['pages'],
     ownership?: { executionSessionId?: string; createdByUserId?: string | null },
   ): Promise<DesignSurfaceInventory> {
+    if (this.backgroundJobs().deleted.has(workflowRunId)) throw workflowNotFound();
     const generatedAt = new Date().toISOString();
     const safeSurface = this.encodeDesignPathSegment(surfaceId);
     const absDir = join(DESIGN_ARTIFACT_ROOT, workflowRunId, safeSurface);
@@ -5708,11 +5730,42 @@ export class WorkflowService {
       .replace(/^-+|-+$/g, '');
   }
 
+  private backgroundJobs() {
+    let jobs = workflowBackgroundJobs.get(this);
+    if (!jobs) {
+      jobs = { active: new Map(), deleted: new Set() };
+      workflowBackgroundJobs.set(this, jobs);
+    }
+    return jobs;
+  }
+
   private runInBackground(taskName: string, job: () => Promise<void>) {
+    const [kind, workflowRunId] = taskName.split(':');
+    const trackedId = kind !== 'notify' && workflowRunId ? workflowRunId : null;
+    const jobs = this.backgroundJobs();
+    if (trackedId) jobs.active.set(trackedId, (jobs.active.get(trackedId) ?? 0) + 1);
     setTimeout(() => {
-      void job().catch((error) => {
+      const running = trackedId && jobs.deleted.has(trackedId) ? Promise.resolve() : job();
+      void running.catch((error) => {
+        if (trackedId && jobs.deleted.has(trackedId)) return;
         const message = error instanceof Error ? error.message : String(error);
         this.logger.error(`${taskName} failed: ${message}`);
+      }).then(async () => {
+        if (!trackedId) return;
+        const remaining = (jobs.active.get(trackedId) ?? 1) - 1;
+        if (remaining > 0) {
+          jobs.active.set(trackedId, remaining);
+          return;
+        }
+        jobs.active.delete(trackedId);
+        if (!jobs.deleted.delete(trackedId)) return;
+        // 已删除工作流的迟到任务可能重建了本地文件，结束后再次清理。
+        try {
+          await this.repositorySyncService.removeWorkflowStorage(trackedId);
+          await rm(join(DESIGN_ARTIFACT_ROOT, trackedId), { recursive: true, force: true });
+        } catch (error) {
+          this.logger.warn(`cleanup:${trackedId} failed: ${error instanceof Error ? error.message : String(error)}`);
+        }
       });
     }, 0);
   }

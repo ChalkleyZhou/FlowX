@@ -74,6 +74,7 @@ import type {
   TestedRepositoryRevision,
   WorkflowDesignArtifactPage,
   WorkflowDesignArtifactsList,
+  WorkflowDeletionPreview,
   WorkflowRun,
   WorkflowCodeDelivery,
   Workspace,
@@ -1077,8 +1078,10 @@ export const api = {
     }),
   cancelLocalExecution: (id: string) =>
     request<WorkflowRun>(`/workflow-runs/${id}/execution/cancel-local`, { method: 'POST' }),
-  deleteWorkflowRun: (id: string) =>
-    request<{ success: boolean }>(`/workflow-runs/${id}`, { method: 'DELETE' }),
+  getWorkflowDeletionPreview: (id: string) =>
+    request<WorkflowDeletionPreview>(`/workflow-runs/${id}/deletion-preview`),
+  deleteWorkflowRun: (id: string, options: { terminate?: boolean } = {}) =>
+    request<{ success: boolean }>(`/workflow-runs/${id}${options.terminate ? '?terminate=true' : ''}`, { method: 'DELETE' }),
   rollbackWorkflowToPreviousStage: (id: string) =>
     request<WorkflowRun>(`/workflow-runs/${id}/rollback`, { method: 'POST' }),
   publishWorkflowGitChanges: (id: string) =>

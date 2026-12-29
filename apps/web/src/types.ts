@@ -494,6 +494,20 @@ export interface WorkflowDesignArtifactPage {
   generatedAt?: string;
 }
 
+export interface WorkflowDeletionPreview {
+  workflowRunId: string;
+  requiresTermination: boolean;
+  canDelete: boolean;
+  blockedReason: string | null;
+  activeTasks: Array<{
+    stage: string;
+    kind: 'LOCAL' | 'CLOUD' | 'CODE_DELIVERY';
+    executor: string | null;
+    description: string | null;
+  }>;
+  resetExecutionItemCount: number;
+}
+
 export interface WorkflowRun {
   _count?: { workflowRepositories?: number; reviewFindings?: number };
   id: string;

@@ -38,6 +38,8 @@ description: 继续一条 FlowX 流程。先联网读取当前阶段，再让用
 
 上传结果为 `queued: true` 时先执行 `flowx-local sync`，确认成功后再用 Artifact ID 完成阶段。指纹不一致时重新拉取 handoff，不复用旧产物。提交成功后停止，等待网页确认。
 
+返回 `WORKFLOW_RUN_NOT_FOUND` 或 `EXECUTION_SESSION_NOT_FOUND`，或按指定 `workflowRunId` 查询不到流程时，说明该流程可能已在网页上终止并删除。停止当前任务，不要重试，告诉用户后重新选择流程。
+
 ## 分页读取约定
 
 所有浏览工具默认每页 20 条，`pageSize` 最大为 100。读取 `items` 与 `total/page/pageSize/totalPages`；需要更多候选时按页继续查询，不能把第一页或当前页计数当成完整范围。`flowx_list_tasks` 的 `tasks` 和 `openDesignWorkflows` 是独立分页，设计候选使用 `openDesignPage/openDesignPageSize/openDesignQ`。`flowx_list_projects` 通过 `resource=versions`（需 `projectId`）或 `resource=repositories`（需 `workspaceId`）分别发现版本与仓库，不依赖项目概要中的嵌套全量集合。

@@ -132,6 +132,10 @@ pnpm check
 
 例如，为执行检查点新增可选进度摘要时，应检查 `flowx_execution_checkpoint` 的 schema、请求透传、API 校验及旧版不带摘要的请求，按需要同步执行 Skill 和本地指南；仅在网页新增一个进度展示卡片时，可以复用已有检查点能力，但需确认展示依赖的数据确实已有回传。
 
+## 工作流删除适配
+
+工作流删除本身仅由 Web 操作，不新增 MCP 删除工具。删除后的本地访问需要适配：共享协议新增 `WORKFLOW_RUN_NOT_FOUND` 和 `EXECUTION_SESSION_NOT_FOUND`，MCP 错误提示停止任务，Outbox 丢弃目标已不存在的回传，`flowx-continue` 和 `flowx-local-execution` 同步处理说明。旧版本地包仍会收到 404，但会继续重试 Outbox。
+
 ## 缺陷验证者适配
 
 Web 和缺陷专属 API 需要适配。MCP 新增 `flowx_list_organization_members` 复用组织成员分页 API，创建和更新复用既有 `verifierUserId`，版本列表返回 `members` 中的验证者。CLI 和 IDE Adapter 共用 MCP，Skill 同步成员查询规则。共享协议沿用原有工作项引用和分页契约。旧客户端省略验证者时保留已有指派，已知成员 ID 仍可直接操作。

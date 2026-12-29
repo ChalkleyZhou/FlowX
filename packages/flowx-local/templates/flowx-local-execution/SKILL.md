@@ -28,6 +28,7 @@ Implement the change, then:
 - `CANCEL`：停止本任务的修改与命令。确认本任务启动的操作已停止后，调用 `flowx_ack_execution_command` 回执 `ACKED`；无法停止则回执 `FAILED` 并说明原因。不要终止整个 IDE 或其他任务进程，不再提交完成。
 - `RESUME`：重新获取当前任务上下文，确认阻塞已解除后回执 `ACKED`，再继续；无法恢复则回执 `FAILED`。
 - `REQUEST_SYNC`：执行 `flowx-local sync`，核对本任务的待上传数据；全部成功后回执 `ACKED`，否则回执 `FAILED`。命令不代表开发报告已进入可靠离线队列。
+- 检查点或回传返回 `EXECUTION_SESSION_NOT_FOUND`、`WORKFLOW_RUN_NOT_FOUND`：所属工作流可能已被删除，立即停止本任务的修改与命令，不要重试或提交完成，并告知用户。
 - 发生阻塞时，通过检查点传入 `blockedReason`；等待恢复命令或人工处理。
 - 回执失败时使用相同 `commandId` 重试，不能把请求发出当作平台已经接收。
 - 完成前再次检查状态，通过 `flowx_report_completion` 显式携带 `executionSessionId`；平台显示完成后再结束交接。

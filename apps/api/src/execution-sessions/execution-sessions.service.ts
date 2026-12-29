@@ -23,6 +23,7 @@ import type { CompleteExecutionSessionDto } from './dto/complete-execution-sessi
 import {
   ACTIVE_EXECUTION_SESSION_STATUSES,
   assertExecutionSessionTransition,
+  executionSessionNotFound,
 } from './execution-session-state';
 import { WorkflowService } from '../workflow/workflow.service';
 import { assertLocalSessionOwner } from '../workflow/workflow-local-ownership';
@@ -144,7 +145,7 @@ export class ExecutionSessionsService {
       commands: { orderBy: { issuedAt: 'desc' }, take: 10 },
       _count: { select: { syncEvents: true, artifacts: true, evidence: true } },
     } });
-    if (!session) throw new NotFoundException('Execution session not found.');
+    if (!session) throw executionSessionNotFound();
     this.assertScope(session.organizationId, scope);
     const latestProgress = await this.prisma.syncEvent.findFirst({ where: { executionSessionId: id, eventType: 'execution.progressed' }, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }] });
     return { ...session, latestProgress };
@@ -168,7 +169,7 @@ export class ExecutionSessionsService {
       },
     });
     if (!session) {
-      throw new NotFoundException('Execution session not found.');
+      throw executionSessionNotFound();
     }
     this.assertScope(session.organizationId, scope);
     if (includeLatestProgress) {
@@ -184,7 +185,7 @@ export class ExecutionSessionsService {
   async requireAccessibleSession(id: string, scope: ExecutionSessionScope = {}) {
     const session = await this.prisma.executionSession.findUnique({ where: { id } });
     if (!session) {
-      throw new NotFoundException('Execution session not found.');
+      throw executionSessionNotFound();
     }
     this.assertScope(session.organizationId, scope);
     return session;

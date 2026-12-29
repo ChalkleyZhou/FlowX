@@ -1,5 +1,6 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import {
+  type FlowXProtocolErrorPayload,
   EXECUTION_SESSION_STATUSES,
   EXECUTION_SESSION_TERMINAL_STATUSES,
   canTransitionExecutionSession,
@@ -26,4 +27,12 @@ export function assertExecutionSessionTransition(
       message: `Illegal execution session transition: ${from} -> ${to}`,
     });
   }
+}
+
+export function executionSessionNotFound() {
+  const payload: FlowXProtocolErrorPayload = {
+    code: 'EXECUTION_SESSION_NOT_FOUND',
+    message: '执行会话不存在，所属工作流可能已被删除。',
+  };
+  return new NotFoundException(payload);
 }

@@ -103,9 +103,18 @@ export class WorkflowController {
     return this.workflowService.getHistoryPage(id, query);
   }
 
+  @Get(':id/deletion-preview')
+  deletionPreview(@Param('id') id: string, @Req() req: WorkflowRequest) {
+    return this.workflowService.getWorkflowDeletionPreview(id, req.authSession);
+  }
+
   @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.workflowService.deleteWorkflowRun(id);
+  remove(@Param('id') id: string, @Req() req: WorkflowRequest, @Query('terminate') terminate?: unknown) {
+    if (!req.authSession) throw new UnauthorizedException('请先登录。');
+    if (terminate !== undefined && terminate !== 'true' && terminate !== 'false') {
+      throw new BadRequestException('terminate 只能为 true 或 false。');
+    }
+    return this.workflowService.deleteWorkflowRun(id, { actor: req.authSession, terminate: terminate === 'true' });
   }
 
   @Post(':id/rollback')

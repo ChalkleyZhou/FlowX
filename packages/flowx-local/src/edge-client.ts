@@ -1,11 +1,12 @@
-import type {
-  BrainstormCompletionReport,
-  DesignCompletionReport,
-  OpenDesignBrainstormHandoff,
-  OpenDesignHandoff,
+import {
+  isMissingTargetError,
+  type BrainstormCompletionReport,
+  type DesignCompletionReport,
+  type OpenDesignBrainstormHandoff,
+  type OpenDesignHandoff,
 } from '@flowx-ai/protocol';
 import { readFile } from 'node:fs/promises';
-import { Outbox, type OutboxItem } from './outbox.js';
+import { MissingTargetError, Outbox, type OutboxItem } from './outbox.js';
 
 export type RedeemedOpenDesignLaunch = {
   kind: 'opendesign' | 'opendesign-brainstorm';
@@ -61,6 +62,7 @@ export class EdgeClient {
       await this.sendItem(item, input.accessToken);
       return { queued: false };
     } catch (error) {
+      if (error instanceof MissingTargetError) throw error;
       await this.outbox.enqueue(item);
       return {
         queued: true,
@@ -87,6 +89,7 @@ export class EdgeClient {
       await this.sendItem(item, input.accessToken);
       return { queued: false };
     } catch (error) {
+      if (error instanceof MissingTargetError) throw error;
       await this.outbox.enqueue(item);
       return {
         queued: true,
@@ -120,7 +123,7 @@ export class EdgeClient {
         body: JSON.stringify(item.body),
       });
       if (!createResponse.ok) {
-        throw new Error((await createResponse.text()) || `FlowX API returned ${createResponse.status}.`);
+        throw await responseError(createResponse);
       }
       const content = await readFile(uploadItem.filePath);
       const uploadBody = new Uint8Array(content.byteLength);
@@ -137,7 +140,7 @@ export class EdgeClient {
         },
       );
       if (!uploadResponse.ok) {
-        throw new Error((await uploadResponse.text()) || `FlowX API returned ${uploadResponse.status}.`);
+        throw await responseError(uploadResponse);
       }
       return;
     }
@@ -150,9 +153,15 @@ export class EdgeClient {
       body: JSON.stringify(item.body),
     });
     if (!response.ok) {
-      throw new Error((await response.text()) || `FlowX API returned ${response.status}.`);
+      throw await responseError(response);
     }
   }
+}
+
+async function responseError(response: Response) {
+  const body = await response.text();
+  const message = body || `FlowX API returned ${response.status}.`;
+  return isMissingTargetError(response.status, body) ? new MissingTargetError(message) : new Error(message);
 }
 
 function normalizeBase(value: string) {

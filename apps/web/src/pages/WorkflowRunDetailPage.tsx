@@ -12,6 +12,7 @@ import { OpenDesignLaunchGuideDialog } from '../components/OpenDesignLaunchGuide
 import { DesignArtifactPreview } from '../components/DesignArtifactPreview';
 import { BriefingMarkdownView } from '../components/BriefingMarkdownView';
 import { WorkflowCollaborationPanel } from '../components/WorkflowCollaborationPanel';
+import { WorkflowDeleteDialog } from '../components/WorkflowDeleteDialog';
 import { WorkflowCodeDeliveryPanel } from '../components/WorkflowCodeDeliveryPanel';
 import { RequirementChangesPanel } from '../components/RequirementChangesPanel';
 import { DiffFileListPanel } from '../components/DiffFileListPanel';
@@ -434,7 +435,7 @@ function WorkflowRunDetailContent() {
   const [submittingManualEdit, setSubmittingManualEdit] = useState(false);
   const [designFeedback, setDesignFeedback] = useState('');
   const [designSubmitting, setDesignSubmitting] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [rollingBack, setRollingBack] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [lastPublishedRepositories, setLastPublishedRepositories] = useState<PublishRepositorySummary[]>([]);
@@ -1301,30 +1302,6 @@ function WorkflowRunDetailContent() {
     }
   }
 
-  async function handleDeleteWorkflow() {
-    if (!workflowRun) {
-      return;
-    }
-
-    const confirmed = await confirm({
-      description: '删除后将清空这条工作流的阶段记录、审查结果和工作副本。确认删除吗？',
-      destructive: true,
-    });
-    if (!confirmed) {
-      return;
-    }
-
-    setDeleting(true);
-    try {
-      await api.deleteWorkflowRun(workflowRun.id);
-      toast.success('工作流已删除');
-      navigate('/workflow-runs', { replace: true });
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : '删除工作流失败');
-    } finally {
-      setDeleting(false);
-    }
-  }
 
   async function handlePublishGitChanges() {
     if (!workflowRun) {
@@ -2231,6 +2208,11 @@ function WorkflowRunDetailContent() {
 
       {workflowRun?.id === workflowRunId ? (
         <div className="flex flex-col gap-5">
+          <WorkflowDeleteDialog
+            workflow={deleteDialogOpen ? { id: workflowRun.id, title: workflowRun.workItem.title } : null}
+            onClose={() => setDeleteDialogOpen(false)}
+            onDeleted={() => navigate('/workflow-runs', { replace: true })}
+          />
           <DetailHeader
             eyebrow="Workflow Detail"
             title={workflowRun.workItem.title}
@@ -2257,8 +2239,8 @@ function WorkflowRunDetailContent() {
                 >
                   {rollingBack ? '回退中...' : '回退到上一阶段'}
                 </UiButton>}
-                {!workflowRun.supersededByChangeId && <UiButton variant="destructive" disabled={deleting || hasRunningStage} onClick={() => void handleDeleteWorkflow()}>
-                  {deleting ? '删除中...' : '删除工作流'}
+                {!workflowRun.supersededByChangeId && <UiButton variant="destructive" onClick={() => setDeleteDialogOpen(true)}>
+                  删除工作流
                 </UiButton>}
                 {workflowRun.fixForBug?.id ? (
                   <UiButton variant="outline" asChild>

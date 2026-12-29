@@ -84,6 +84,8 @@ flowx-local login
 | `login` 询问地址 / 连错环境 | `flowx-local login --api-base-url https://你的站点/api --token fxpat_…` |
 | 完成结果进了 Outbox | `flowx-local sync` |
 | 资料上传显示 `queued: true` | 保留本机登录凭据并执行 `flowx-local sync`；成功后稳定副本会自动清理 |
+| 提示 `WORKFLOW_RUN_NOT_FOUND` 或 `EXECUTION_SESSION_NOT_FOUND` | 工作流可能已在网页上删除。停止当前任务，不要重试，重新选择流程 |
+| `flowx-local sync` 返回 `discarded` | 对应流程已删除，这些回传已丢弃，无需处理 |
 | 命令与文档不一致 | `flowx-local version`，再重跑当前站点的 `/install` |
 
 不要把 `~/.flowx` 下的凭据或 token 提交到 Git。贡献者排障可用 `pnpm flowx-local serve`。

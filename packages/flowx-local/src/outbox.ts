@@ -23,6 +23,9 @@ export type OutboxItem = {
 
 export type OutboxOptions = { homeDir?: string; now?: () => Date };
 
+/** 目标工作流或执行会话已不存在，继续重试没有意义。 */
+export class MissingTargetError extends Error {}
+
 export class Outbox {
   constructor(private readonly options: OutboxOptions = {}) {}
 
@@ -86,6 +89,7 @@ export class Outbox {
     const items = await this.list();
     let sent = 0;
     let failed = 0;
+    let discarded = 0;
     for (const item of items) {
       if (new Date(item.nextRetryAt).getTime() > now.getTime()) continue;
       try {
@@ -94,6 +98,12 @@ export class Outbox {
         if (item.filePath) await rm(item.filePath, { force: true });
         sent += 1;
       } catch (error) {
+        if (error instanceof MissingTargetError) {
+          await rm(this.path(item.eventId), { force: true });
+          if (item.filePath) await rm(item.filePath, { force: true });
+          discarded += 1;
+          continue;
+        }
         const attempt = item.attempt + 1;
         const delayMs = Math.min(60_000, 1_000 * 2 ** Math.min(attempt, 6));
         await this.write({
@@ -105,7 +115,7 @@ export class Outbox {
         failed += 1;
       }
     }
-    return { sent, failed, pending: await this.pendingCount() };
+    return { sent, failed, pending: await this.pendingCount(), ...(discarded ? { discarded } : {}) };
   }
 
   private async write(item: OutboxItem) {

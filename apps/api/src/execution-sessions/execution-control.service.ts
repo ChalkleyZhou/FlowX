@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { WorkflowService } from '../workflow/workflow.service';
 import { isOrganizationAdminRole } from '../auth/organization-role';
 import type { ExecutionSessionScope } from './execution-sessions.service';
+import { executionSessionNotFound } from './execution-session-state';
 import type { AcknowledgeExecutionCommandDto, ExecutionCheckpointDto, ListExecutionSessionsDto, RequestExecutionCommandDto, RetryExecutionSessionDto } from './dto/execution-control.dto';
 
 const pending = ['CREATED', 'DELIVERED'];
@@ -292,7 +293,10 @@ export class ExecutionControlService {
   private async accessible(id: string, scope: ControlScope): Promise<ControlSession> {
     const organizationId = this.requireOrganization(scope);
     const session = await this.prisma.executionSession.findFirst({ where: { id, workspace: { organizationId } }, include: accessibleInclude });
-    if (!session || session.workspace?.organizationId !== organizationId) throw new NotFoundException('执行会话不存在。');
+    if (!session || session.workspace?.organizationId !== organizationId) {
+      if (!session && !(await this.prisma.executionSession.findUnique({ where: { id }, select: { id: true } }))) throw executionSessionNotFound();
+      throw new NotFoundException('执行会话不存在。');
+    }
     if (session.executorType !== 'LOCAL' || session.stageExecution?.stage !== 'EXECUTION') {
       throw new BadRequestException('当前仅支持本地开发执行的运行控制。');
     }
