@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildBugFixExecutionFeedback,
-  buildBugFixRequirementPayload,
+  buildBugFixContext,
   buildBugFixSpecPlan,
 } from './bug-fix-workflow.bootstrap';
 
@@ -14,11 +14,16 @@ const bug = {
 };
 
 describe('bug-fix-workflow.bootstrap', () => {
-  it('builds requirement acceptance from expected behavior', () => {
-    const requirement = buildBugFixRequirementPayload(bug);
-    expect(requirement.title).toBe('[BugFix] 登录 500');
-    expect(requirement.acceptanceCriteria).toContain('应进入首页');
-    expect(requirement.description).toContain('打开登录页');
+  it('builds fix context acceptance from expected behavior', () => {
+    const context = buildBugFixContext(bug);
+    expect(context.acceptanceCriteria).toBe('应进入首页');
+    expect(context.description).toContain('打开登录页');
+    expect(context.description).toContain('实际行为: 500');
+  });
+
+  it('falls back to stored or default acceptance criteria', () => {
+    expect(buildBugFixContext({ ...bug, expectedBehavior: '' }).acceptanceCriteria).toContain('缺陷不再复现');
+    expect(buildBugFixContext({ ...bug, expectedBehavior: null, acceptanceCriteria: '已有标准' }).acceptanceCriteria).toBe('已有标准');
   });
 
   it('builds spec plan from bug', () => {

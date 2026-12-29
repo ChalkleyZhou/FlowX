@@ -229,6 +229,19 @@ describe('WorkflowRunDetailPage', () => {
     expect(container.querySelector('[data-changes-requirement="req-1"][data-changes-workflow="workflow-1"]')).toBeTruthy();
   });
 
+  it('缺陷修复工作流展示缺陷上下文，不提供需求变更入口', async () => {
+    const run = createWorkflowRun({ runType: 'BUG_FIX' });
+    vi.mocked(api.getWorkflowRun).mockResolvedValue({
+      ...run,
+      workItem: { ...run.workItem, id: 'bug-1', kind: 'BUG', description: '登录返回 500', acceptanceCriteria: '', expectedBehavior: '登录成功', actualBehavior: '页面报错', reproductionSteps: ['打开登录页'] },
+    });
+    await renderPage();
+    expect(container.querySelector('[data-changes-requirement]')).toBeNull();
+    for (const text of ['缺陷与验收信息', '登录返回 500', '页面报错', '1. 打开登录页', '登录成功']) {
+      expect(container.textContent).toContain(text);
+    }
+  });
+
   it('被变更替代的旧流程仅供查看，不能再回退或执行', async () => {
     vi.mocked(api.getWorkflowRun).mockResolvedValue(createWorkflowRun({ status: 'FAILED', supersededByChangeId: 'change-1' }));
     await renderPage();

@@ -2272,12 +2272,12 @@ function WorkflowRunDetailContent() {
             }
           />
 
-          <RequirementChangesPanel
+          {(workflowRun.workItem.kind ?? 'REQUIREMENT') === 'REQUIREMENT' ? <RequirementChangesPanel
             requirementId={workflowRun.workItem.id}
             workflowRunId={workflowRun.id}
             refreshKey={`${workflowRun.status}:${getStage(workflowRun, inferFocusedStage(workflowRun))?.id ?? ''}:${getStage(workflowRun, inferFocusedStage(workflowRun))?.status ?? ''}`}
             onChanged={async () => { await refresh({ silent: true }); }}
-          />
+          /> : null}
 
           {workflowRun.supersededByChangeId ? <p role="status" className="rounded-md border border-border bg-muted px-4 py-3 text-sm">此轮已由需求变更替代，保留历史产物供查看。请从上方变更记录进入新流程。</p> : <WorkflowCollaborationPanel
             workflowRunId={workflowRun.id}
@@ -2932,26 +2932,50 @@ function WorkflowRunDetailContent() {
             </div>
           ) : null}
 
-          <ContextPanel
-            eyebrow="Workflow Context"
-            title="需求与验收信息"
-            description="集中查看本次工作流对应的需求背景与完成标准。"
-          >
-            <div className="flex flex-col gap-4">
-              <div>
-                <div className="mb-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">需求描述</div>
-                <p className="whitespace-pre-line text-sm leading-6 text-foreground">
-                  {workflowRun.workItem.description?.trim() || '当前需求尚未填写描述。'}
-                </p>
+          {workflowRun.workItem.kind === 'BUG' ? (
+            <ContextPanel
+              eyebrow="Workflow Context"
+              title="缺陷与验收信息"
+              description="集中查看本次工作流对应的缺陷背景与修复标准。"
+            >
+              <div className="flex flex-col gap-4">
+                {[
+                  ['缺陷描述', workflowRun.workItem.description?.trim() || '当前缺陷尚未填写描述。'],
+                  ['实际行为', workflowRun.workItem.actualBehavior?.trim()],
+                  ['复现步骤', Array.isArray(workflowRun.workItem.reproductionSteps)
+                    ? workflowRun.workItem.reproductionSteps.map((step, index) => `${index + 1}. ${step}`).join('\n')
+                    : ''],
+                  ['预期行为', workflowRun.workItem.expectedBehavior?.trim() || workflowRun.workItem.acceptanceCriteria?.trim() || '修复后缺陷不再复现，相关路径可正常使用。'],
+                ].filter(([, value]) => value).map(([label, value]) => (
+                  <div key={label}>
+                    <div className="mb-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">{label}</div>
+                    <p className="whitespace-pre-line text-sm leading-6 text-foreground">{value}</p>
+                  </div>
+                ))}
               </div>
-              <div>
-                <div className="mb-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">验收标准</div>
-                <p className="whitespace-pre-line text-sm leading-6 text-foreground">
-                  {workflowRun.workItem.acceptanceCriteria?.trim() || '当前需求尚未填写验收标准。'}
-                </p>
+            </ContextPanel>
+          ) : (
+            <ContextPanel
+              eyebrow="Workflow Context"
+              title="需求与验收信息"
+              description="集中查看本次工作流对应的需求背景与完成标准。"
+            >
+              <div className="flex flex-col gap-4">
+                <div>
+                  <div className="mb-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">需求描述</div>
+                  <p className="whitespace-pre-line text-sm leading-6 text-foreground">
+                    {workflowRun.workItem.description?.trim() || '当前需求尚未填写描述。'}
+                  </p>
+                </div>
+                <div>
+                  <div className="mb-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">验收标准</div>
+                  <p className="whitespace-pre-line text-sm leading-6 text-foreground">
+                    {workflowRun.workItem.acceptanceCriteria?.trim() || '当前需求尚未填写验收标准。'}
+                  </p>
+                </div>
               </div>
-            </div>
-          </ContextPanel>
+            </ContextPanel>
+          )}
 
           <ContextPanel
             eyebrow="测试与质量"

@@ -388,9 +388,13 @@ export type WorkItemReference = Pick<WorkItem, 'id' | 'displayCode' | 'title' | 
 export interface WorkflowRunWorkItem {
   id: string;
   displayCode?: string | null;
+  kind?: 'REQUIREMENT' | 'ISSUE' | 'BUG';
   title: string;
   description: string;
   acceptanceCriteria: string;
+  expectedBehavior?: string | null;
+  actualBehavior?: string | null;
+  reproductionSteps?: string[] | null;
   ideationStatus?: string;
   versionId?: string | null;
   project: Project;

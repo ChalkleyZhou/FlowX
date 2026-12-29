@@ -134,6 +134,75 @@ describe('缺陷修复工作流', () => {
     expect((await loadRun(workflowRun.id)).status).toBe('HUMAN_REVIEW_PENDING');
   });
 
+  it('工作流直接挂在缺陷上，执行和审查使用组装后的缺陷上下文', async () => {
+    const { service, controller, drain, executeTask, reviewCode } = harness();
+    const bug = await createBug();
+    await prisma.workItem.update({ where: { id: bug.id }, data: { actualBehavior: '页面报错', reproductionSteps: ['打开登录页'] } });
+    const authSession = { user: { id: 'dev-1', displayName: '开发甲' }, organization: { id: organizationId } };
+    const before = await prisma.workItem.count({ where: { kind: 'REQUIREMENT' } });
+
+    const result = await controller.startBugFixWorkflow(bug.id, { repositoryIds: [repositoryId] }, { authSession });
+    await drain();
+
+    expect(result.workflowRun.workItemId).toBe(bug.id);
+    expect(result.workItem.id).toBe(bug.id);
+    expect(await prisma.workItem.count({ where: { kind: 'REQUIREMENT' } })).toBe(before);
+    const stored = await prisma.workItem.findUniqueOrThrow({ where: { id: bug.id } });
+    expect(stored).toMatchObject({ status: 'FIXING', fixWorkItemId: null, fixWorkflowRunId: result.workflowRun.id, description: '登录返回 500', acceptanceCriteria: '' });
+
+    const context = expect.objectContaining({
+      id: bug.id,
+      title: '登录失败',
+      description: expect.stringMatching(/登录返回 500[\s\S]*打开登录页[\s\S]*页面报错/),
+      acceptanceCriteria: '登录成功',
+    });
+    expect(executeTask).toHaveBeenCalledWith(expect.objectContaining({ workItem: context }), {});
+    await service.runReview(result.workflowRun.id, undefined, authSession);
+    await drain();
+    expect(reviewCode).toHaveBeenCalledWith(expect.objectContaining({ workItem: context }), {});
+  });
+
+  it('仓库校验失败时不留下任何新工作项，重试时仍挂在缺陷上', async () => {
+    const { service, drain } = harness();
+    const bug = await createBug();
+    const before = await prisma.workItem.count();
+
+    await expect(service.createBugFixWorkflowRun(bug.id, { repositoryIds: ['missing'] })).rejects.toThrow();
+    expect(await prisma.workItem.count()).toBe(before);
+    expect((await prisma.workItem.findUniqueOrThrow({ where: { id: bug.id } })).status).toBe('OPEN');
+
+    const first = await service.createBugFixWorkflowRun(bug.id, { repositoryIds: [repositoryId] });
+    await drain();
+    await prisma.workflowRun.update({ where: { id: first.workflowRun.id }, data: { status: 'FAILED' } });
+    await prisma.workItem.update({ where: { id: bug.id }, data: { status: 'CONFIRMED' } });
+    const second = await service.createBugFixWorkflowRun(bug.id, { repositoryIds: [repositoryId] });
+    await drain();
+    expect(second.workflowRun.workItemId).toBe(bug.id);
+    expect(await prisma.workItem.count()).toBe(before);
+  });
+
+  it('保留历史修复需求及其旧工作流上下文，新一轮修复挂在缺陷上', async () => {
+    const { service, drain, executeTask } = harness();
+    const legacy = await prisma.workItem.create({
+      data: { kind: 'REQUIREMENT', title: '[BugFix] 登录失败', description: '历史描述', acceptanceCriteria: '历史标准', workspaceId, projectId },
+    });
+    const bug = await createBug();
+    await prisma.workItem.update({ where: { id: bug.id }, data: { fixWorkItemId: legacy.id } });
+
+    const { workflowRun } = await service.createBugFixWorkflowRun(bug.id, { repositoryIds: [repositoryId] });
+    await drain();
+    expect(workflowRun.workItemId).toBe(bug.id);
+    expect((await prisma.workItem.findUniqueOrThrow({ where: { id: bug.id } })).fixWorkItemId).toBe(legacy.id);
+
+    executeTask.mockClear();
+    await prisma.workflowRun.update({ where: { id: workflowRun.id }, data: { workItemId: legacy.id, status: 'EXECUTION_PENDING', currentStage: 'EXECUTION' } });
+    await service.runExecution(workflowRun.id, undefined, { triggerType: 'bug_fix' });
+    await drain();
+    expect(executeTask).toHaveBeenCalledWith(expect.objectContaining({
+      workItem: expect.objectContaining({ id: legacy.id, description: '历史描述', acceptanceCriteria: '历史标准' }),
+    }), {});
+  });
+
   it('LOCAL_CHAT bootstrap 同样通过真实状态机', async () => {
     const { service, drain } = harness();
     const bug = await createBug();
@@ -142,8 +211,17 @@ describe('缺陷修复工作流', () => {
     await drain();
 
     const run = await loadRun(workflow.id);
+    expect(run.workItemId).toBe(bug.id);
     expect(run.status).toBe('EXECUTION_PENDING');
     expect(run.stageExecutions.filter((stage) => stage.status === 'PENDING' && stage.stage !== 'EXECUTION')).toEqual([]);
     expect(run.stageExecutions.filter((stage) => stage.stage === 'SPEC_PLAN').map((stage) => stage.status)).toEqual(['COMPLETED']);
+    const payload = await prisma.workflowRun.findUniqueOrThrow({
+      where: { id: workflow.id },
+      include: { workItem: { include: { changes: true, executionPlans: { include: { items: true } } } }, stageExecutions: true, workflowRepositories: true },
+    });
+    const handoff = await (service as unknown as {
+      buildLocalHandoffForWorkflow: (workflow: unknown, status: string, session: unknown) => Promise<{ workItem: Record<string, string>; executionItem: Record<string, string> }>;
+    }).buildLocalHandoffForWorkflow(payload, 'EXECUTION_RUNNING', { id: 's1', traceId: 't1', protocolVersion: '1' });
+    expect(handoff.workItem).toMatchObject({ id: bug.id, kind: 'BUG', acceptanceCriteria: '登录成功' });
   });
 });

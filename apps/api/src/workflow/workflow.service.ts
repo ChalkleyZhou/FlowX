@@ -55,10 +55,11 @@ import {
   WorkflowRunType,
 } from '../common/enums';
 import {
+  applyBugFixContext,
   buildBugFixExecutionFeedback,
-  buildBugFixRequirementPayload,
   buildBugFixSpecPlan,
-  type BugFixPayload,
+  isDirectBugFixWorkflow,
+  toBugFixPayload,
 } from './bug-fix-workflow.bootstrap';
 import { buildLocalChatRequirementBootstrap } from './local-chat-workflow.bootstrap';
 import { StartBugFixWorkflowDto } from '../review-artifacts/dto/start-bug-fix-workflow.dto';
@@ -84,7 +85,6 @@ import { CompleteLocalExecutionDto } from './dto/complete-local-execution.dto';
 import { ACTIVE_EXECUTION_SESSION_STATUSES } from '../execution-sessions/execution-session-state';
 import { CreateWorkflowRunDto } from './dto/create-workflow-run.dto';
 import { LocalCompletionCommand, type LocalCompletionWorkflowGateway } from './local-completion.command';
-import { reserveWorkItemDisplayCode } from '../work-items/work-item-identifier.service';
 import { buildExecutionOutputFromLocalReport } from './workflow-local-execution-output';
 import { buildLocalHandoff, type LocalHandoffPayload } from './workflow-local-handoff';
 import { WorkflowArtifactService } from './workflow-artifact.service';
@@ -247,7 +247,6 @@ export class WorkflowService {
       throw new BadRequestException('该缺陷已有进行中的修复工作流。');
     }
 
-    const requirement = await this.ensureBugFixRequirement(bug);
     const repositoryIds =
       dto.repositoryIds && dto.repositoryIds.length > 0
         ? dto.repositoryIds
@@ -256,7 +255,7 @@ export class WorkflowService {
           : undefined;
     const workflow = await this.createRequirementWorkflowRun(
       {
-        workItemId: requirement.id,
+        workItemId: bug.id,
         repositoryIds,
         aiProvider: dto.aiProvider,
       },
@@ -267,7 +266,6 @@ export class WorkflowService {
       where: { id: bug.id },
       data: {
         status: 'FIXING',
-        fixWorkItemId: requirement.id,
         fixWorkflowRunId: workflow.id,
       },
     });
@@ -593,7 +591,6 @@ export class WorkflowService {
       throw new BadRequestException('该缺陷已有进行中的修复工作流。');
     }
 
-    const requirement = await this.ensureBugFixRequirement(bug);
     const requestedRepositoryIds = Array.from(
       new Set((dto.repositoryIds ?? []).map((value) => value.trim()).filter(Boolean)),
     );
@@ -629,7 +626,7 @@ export class WorkflowService {
     const selectedRepositoryIds = new Set(selectedRepositories.map((repository) => repository.id));
     const existingActiveWorkflows = await this.prisma.workflowRun.findMany({
       where: {
-        workItemId: requirement.id,
+        workItemId: { in: bug.fixWorkItemId ? [bug.id, bug.fixWorkItemId] : [bug.id] },
         status: { notIn: ['DONE', 'FAILED'] },
       },
       include: { workflowRepositories: true },
@@ -641,7 +638,7 @@ export class WorkflowService {
     );
     if (conflictingWorkflow) {
       throw new BadRequestException(
-        `该修复需求已有进行中的工作流 ${conflictingWorkflow.id}，请等待完成或调整仓库范围。`,
+        `该缺陷已有进行中的工作流 ${conflictingWorkflow.id}，请等待完成或调整仓库范围。`,
       );
     }
 
@@ -650,7 +647,7 @@ export class WorkflowService {
     const workflow = await this.prisma.$transaction(async (tx) => {
       const workflow = await tx.workflowRun.create({
         data: {
-          workItemId: requirement.id,
+          workItemId: bug.id,
           status: 'CREATED',
           runType: WorkflowRunType.BUG_FIX,
           aiProvider,
@@ -667,7 +664,7 @@ export class WorkflowService {
             repository.defaultBranch?.trim() ||
             'main',
           workingBranch: this.buildWorkflowBranchName(
-            requirement.title,
+            `BugFix ${bug.title}`,
             workflow.id,
             repository.name,
           ),
@@ -707,7 +704,6 @@ export class WorkflowService {
         where: { id: bug.id },
         data: {
           status: 'FIXING',
-          fixWorkItemId: requirement.id,
           fixWorkflowRunId: workflow.id,
         },
       });
@@ -768,7 +764,7 @@ export class WorkflowService {
 
     return {
       bug: refreshedBug,
-      workItem: requirement,
+      workItem: refreshedBug,
       workflowRun: startedWorkflow,
       autoStart: dto.autoStart !== false,
     };
@@ -1341,7 +1337,7 @@ export class WorkflowService {
         const output = await aiExecutor.brainstorm(
           {
             requirementTitle: workflow.workItem.title,
-            requirementDescription: effectiveRequirementDescription(workflow.workItem),
+            requirementDescription: this.workflowContext(workflow).description,
             workspaceContext: workflow.workItem.workspace?.name ?? undefined,
           },
           invocationContext,
@@ -1482,8 +1478,8 @@ export class WorkflowService {
         const designResult = await aiExecutor.generateDesign(
           {
             requirementTitle: wf.workItem.title,
-            requirementDescription: effectiveRequirementDescription(workflow.workItem),
-            confirmedBrief: this.getWorkflowBriefContext(wf, effectiveRequirementDescription(workflow.workItem)),
+            requirementDescription: this.workflowContext(workflow).description,
+            confirmedBrief: this.getWorkflowBriefContext(wf, this.workflowContext(workflow).description),
             previousDesigns: previousDesigns.length > 0 ? previousDesigns : undefined,
             humanFeedback: humanFeedback?.trim(),
             repositoryComponentContext: repositoryComponentContext ?? undefined,
@@ -1574,7 +1570,7 @@ export class WorkflowService {
       );
       await this.updateStageExecution(tx, designStage.id, StageExecutionStatus.RUNNING, {
         input: {
-          requirementSnapshot: { id: workflow.workItem.id, title: workflow.workItem.title, description: effectiveRequirementDescription(workflow.workItem), acceptanceCriteria: workflow.workItem.acceptanceCriteria },
+          requirementSnapshot: this.workflowContext(workflow),
           requirementRevision: workflow.workItem.revision ?? 0,
           source: 'LOCAL_OPENDESIGN',
           claimedByUserId: recipient?.flowxUserId ?? null,
@@ -1652,7 +1648,7 @@ export class WorkflowService {
       );
       await this.updateStageExecution(tx, brainstormStage.id, StageExecutionStatus.RUNNING, {
         input: {
-          requirementSnapshot: { id: workflow.workItem.id, title: workflow.workItem.title, description: effectiveRequirementDescription(workflow.workItem), acceptanceCriteria: workflow.workItem.acceptanceCriteria },
+          requirementSnapshot: this.workflowContext(workflow),
           requirementRevision: workflow.workItem.revision ?? 0,
           source: 'LOCAL_OPENDESIGN',
           claimedByUserId: recipient?.flowxUserId ?? null,
@@ -1778,7 +1774,7 @@ export class WorkflowService {
       );
       await this.updateStageExecution(tx, stage.id, StageExecutionStatus.RUNNING, {
         input: {
-          requirementSnapshot: { id: workflow.workItem.id, title: workflow.workItem.title, description: effectiveRequirementDescription(workflow.workItem), acceptanceCriteria: workflow.workItem.acceptanceCriteria },
+          requirementSnapshot: this.workflowContext(workflow),
           requirementRevision: workflow.workItem.revision ?? 0,
           source: 'LOCAL_SPEC_PLAN',
           sourceFingerprint: sessionRef.sourceFingerprint,
@@ -2501,12 +2497,7 @@ export class WorkflowService {
         const previousOutput = this.asSpecPlanOutput(previousStage?.output) ?? null;
         const output = await aiExecutor.generateSpecPlan(
           {
-            workItem: {
-              id: requirement.id,
-              title: requirement.title,
-              description: effectiveRequirementDescription(requirement),
-              acceptanceCriteria: requirement.acceptanceCriteria,
-            },
+            workItem: this.workflowContext(workflow),
             workspace: this.buildWorkspaceContext(workflow.workItem.workspace, workflow.workflowRepositories),
             humanFeedback: humanFeedback ?? null,
             previousOutput,
@@ -2871,12 +2862,7 @@ export class WorkflowService {
         );
         const rawOutput = await aiExecutor.executeTask(
           {
-            workItem: {
-              id: workflow.workItem.id,
-              title: workflow.workItem.title,
-              description: effectiveRequirementDescription(workflow.workItem),
-              acceptanceCriteria: workflow.workItem.acceptanceCriteria,
-            },
+            workItem: this.workflowContext(workflow),
             specPlan: confirmedSpecPlan,
             workspace: this.buildWorkspaceContext(workflow.workItem.workspace, executionRepositories),
             humanFeedback: humanFeedback ?? null,
@@ -2975,12 +2961,7 @@ export class WorkflowService {
         );
         const output = await aiExecutor.reviewCode(
           {
-            workItem: {
-              id: workflow.workItem.id,
-              title: workflow.workItem.title,
-              description: effectiveRequirementDescription(workflow.workItem),
-              acceptanceCriteria: workflow.workItem.acceptanceCriteria,
-            },
+            workItem: this.workflowContext(workflow),
             specPlan: confirmedSpecPlan,
             execution: {
               patchSummary: executionResult.patchSummary,
@@ -3607,6 +3588,16 @@ export class WorkflowService {
     };
   }
 
+  private workflowContext(workflow: Pick<WorkflowPayload, 'runType' | 'workItem'>) {
+    const workItem = applyBugFixContext(workflow, workflow.workItem);
+    return {
+      id: workItem.id,
+      title: workItem.title,
+      description: effectiveRequirementDescription(workItem),
+      acceptanceCriteria: workItem.acceptanceCriteria,
+    };
+  }
+
   private localRequirementDescription(workflow: WorkflowPayload, stage: string) {
     const latest = workflow.stageExecutions.filter((item) => item.stage === stage).sort((a, b) => b.attempt - a.attempt)[0];
     if (latest?.status === 'RUNNING') {
@@ -3617,9 +3608,9 @@ export class WorkflowService {
       if (typeof handoff?.workItem?.description === 'string') return handoff.workItem.description;
       // 历史领取没有快照时，只合成其实际读取修订内的变更，缺省修订为 0。
       const revision = readRequirementRevision(input);
-      return effectiveRequirementDescription({ ...workflow.workItem, changes: (workflow.workItem.changes ?? []).filter((change) => change.revision <= revision) });
+      return effectiveRequirementDescription({ ...applyBugFixContext(workflow, workflow.workItem), changes: (workflow.workItem.changes ?? []).filter((change) => change.revision <= revision) });
     }
-    return effectiveRequirementDescription(workflow.workItem);
+    return this.workflowContext(workflow).description;
   }
 
   private async buildLocalHandoffForWorkflow(
@@ -3635,6 +3626,8 @@ export class WorkflowService {
   ): Promise<LocalHandoffPayload> {
     const specPlan = await this.resolveConfirmedSpecPlan(workflow);
     const plans = workflow.workItem.executionPlans ?? [];
+    const description = this.localRequirementDescription(workflow, 'EXECUTION');
+    const bugFix = isDirectBugFixWorkflow(workflow);
     const selectedExecutionItemId = executionItemId ?? executionSession.executionItemId ?? plans[0]?.items[0]?.id;
     const executionItem = plans.flatMap((plan) => plan.items).find((item) => item.id === selectedExecutionItemId) ?? {
       id: selectedExecutionItemId ?? executionSession.id,
@@ -3650,11 +3643,20 @@ export class WorkflowService {
         id: workflow.workItem.id,
         kind: workflow.workItem.kind,
         title: workflow.workItem.title,
-        description: this.localRequirementDescription(workflow, 'EXECUTION'),
-        acceptanceCriteria: workflow.workItem.acceptanceCriteria,
+        description,
+        acceptanceCriteria: this.workflowContext(workflow).acceptanceCriteria,
         ...requirementProfileFields(workflow.workItem),
       },
-      executionItem: { id: executionItem.id, title: executionItem.title, description: executionItem.description },
+      executionItem: {
+        id: executionItem.id,
+        title: executionItem.title,
+        // 端侧优先读取执行项描述，缺陷修复时需带上完整缺陷上下文。
+        description: bugFix
+          ? (executionItem.description.trim() && !description.includes(executionItem.description.trim())
+            ? `${executionItem.description}\n\n${description}`
+            : description)
+          : executionItem.description,
+      },
       specPlan,
       workflowRepositories: workflow.workflowRepositories,
     });
@@ -3679,7 +3681,7 @@ export class WorkflowService {
         id: workflow.workItem.id,
         title: workflow.workItem.title,
         description: this.localRequirementDescription(workflow, 'DESIGN'),
-        acceptanceCriteria: workflow.workItem.acceptanceCriteria,
+        acceptanceCriteria: this.workflowContext(workflow).acceptanceCriteria,
         ...requirementProfileFields(workflow.workItem),
       },
       repositories: workflow.workflowRepositories.map((repository) => ({
@@ -3739,7 +3741,7 @@ export class WorkflowService {
         id: workflow.workItem.id,
         title: workflow.workItem.title,
         description: this.localRequirementDescription(workflow, 'SPEC_PLAN'),
-        acceptanceCriteria: workflow.workItem.acceptanceCriteria,
+        acceptanceCriteria: this.workflowContext(workflow).acceptanceCriteria,
         ...requirementProfileFields(workflow.workItem),
       },
       repositories: workflow.workflowRepositories.map((repository) => ({
@@ -3773,12 +3775,7 @@ export class WorkflowService {
     return createHash('sha256')
       .update(
         JSON.stringify({
-          workItem: {
-            id: workflow.workItem.id,
-            title: workflow.workItem.title,
-            description: effectiveRequirementDescription(workflow.workItem),
-            acceptanceCriteria: workflow.workItem.acceptanceCriteria,
-          },
+          workItem: this.workflowContext(workflow),
           repositories: workflow.workflowRepositories.map((repository) => ({
             id: repository.id,
             repositoryId: repository.repositoryId,
@@ -3893,7 +3890,7 @@ export class WorkflowService {
         id: workflow.workItem.id,
         title: workflow.workItem.title,
         description: this.localRequirementDescription(workflow, 'BRAINSTORM'),
-        acceptanceCriteria: workflow.workItem.acceptanceCriteria,
+        acceptanceCriteria: this.workflowContext(workflow).acceptanceCriteria,
         ...requirementProfileFields(workflow.workItem),
       },
       repositories: workflow.workflowRepositories.map((repository) => ({
@@ -5054,7 +5051,7 @@ export class WorkflowService {
 
   private getWorkflowBriefContext(
     workflow: WorkflowPayload,
-    fallbackDescription = effectiveRequirementDescription(workflow.workItem),
+    fallbackDescription = this.workflowContext(workflow).description,
   ): BrainstormBrief {
     const imported = readPrototypeWorkflowSnapshot(this.getLatestCompletedStageOutput(workflow, StageType.REQUIREMENT_INTAKE));
     if (imported) return imported.analysis.brief;
@@ -5091,7 +5088,7 @@ export class WorkflowService {
 
   private getWorkflowDesignContext(
     workflow: WorkflowPayload,
-    fallbackDescription = effectiveRequirementDescription(workflow.workItem),
+    fallbackDescription = this.workflowContext(workflow).description,
   ): DesignSpec {
     const previousDesigns = this.getWorkflowPreviousDesigns(workflow);
     if (previousDesigns.length > 0) {
@@ -5245,15 +5242,7 @@ export class WorkflowService {
           if (bug) {
             await this.runExecution(
               workflowId,
-              buildBugFixExecutionFeedback({
-                title: bug.title,
-                description: bug.description,
-                expectedBehavior: bug.expectedBehavior,
-                actualBehavior: bug.actualBehavior,
-                reproductionSteps: Array.isArray(bug.reproductionSteps)
-                  ? bug.reproductionSteps.map(String)
-                  : [],
-              }),
+              buildBugFixExecutionFeedback(toBugFixPayload(bug)),
               {
                 triggerType: 'bug_fix',
                 findingTitle: bug.title,
@@ -5564,91 +5553,6 @@ export class WorkflowService {
     });
   }
 
-  private async ensureBugFixRequirement(bug: {
-    id: string;
-    title: string;
-    description: string;
-    expectedBehavior: string | null;
-    actualBehavior: string | null;
-    reproductionSteps: Prisma.JsonValue;
-    workspaceId: string;
-    projectId: string | null;
-    fixWorkItemId: string | null;
-  }) {
-    if (bug.fixWorkItemId) {
-      return this.prisma.workItem.findUniqueOrThrow({
-        where: { id: bug.fixWorkItemId },
-      });
-    }
-
-    const projectId = bug.projectId ?? (await this.ensureDefaultBugFixProject(bug.workspaceId));
-    const reproductionSteps = Array.isArray(bug.reproductionSteps)
-      ? bug.reproductionSteps.map(String)
-      : [];
-    const payload = buildBugFixRequirementPayload({
-      title: bug.title,
-      description: bug.description,
-      expectedBehavior: bug.expectedBehavior,
-      actualBehavior: bug.actualBehavior,
-      reproductionSteps,
-    });
-
-    const displayCode = await reserveWorkItemDisplayCode(this.prisma, projectId, 'REQUIREMENT');
-    const requirement = await this.prisma.workItem.create({
-      data: {
-        displayCode,
-        projectId,
-        workspaceId: bug.workspaceId,
-        title: payload.title,
-        description: payload.description,
-        acceptanceCriteria: payload.acceptanceCriteria,
-        executionPlans: {
-          create: {
-            status: 'CONFIRMED',
-            strategy: 'SINGLE',
-            items: {
-              create: {
-                title: payload.title,
-                description: payload.description,
-                target: 'LOCAL',
-                status: 'READY',
-              },
-            },
-          },
-        },
-      },
-    });
-
-    await this.prisma.workItem.update({
-      where: { id: bug.id },
-      data: { fixWorkItemId: requirement.id, projectId },
-    });
-
-    return requirement;
-  }
-
-  private async ensureDefaultBugFixProject(workspaceId: string) {
-    const existing = await this.prisma.project.findFirst({
-      where: {
-        workspaceId,
-        status: 'ACTIVE',
-        name: '缺陷修复',
-      },
-    });
-    if (existing) {
-      return existing.id;
-    }
-
-    const project = await this.prisma.project.create({
-      data: {
-        workspaceId,
-        name: '缺陷修复',
-        description: '用于缺陷修复工作流的默认项目',
-      },
-    });
-    return project.id;
-  }
-
   private async applyBugFixBootstrap(
     tx: Prisma.TransactionClient,
     workflowId: string,
@@ -5665,16 +5569,7 @@ export class WorkflowService {
       throw new BadRequestException('缺陷修复工作流 bootstrap 不可用。');
     }
 
-    const reproductionSteps = Array.isArray(bug.reproductionSteps)
-      ? bug.reproductionSteps.map(String)
-      : [];
-    const bugPayload: BugFixPayload = {
-      title: bug.title,
-      description: bug.description,
-      expectedBehavior: bug.expectedBehavior,
-      actualBehavior: bug.actualBehavior,
-      reproductionSteps,
-    };
+    const bugPayload = toBugFixPayload(bug);
 
     await this.applyExecutionBootstrap(tx, workflowId, {
       source: 'bug_fix_bootstrap',
@@ -5686,15 +5581,7 @@ export class WorkflowService {
 
   private async applyLocalChatBootstrap(
     tx: Prisma.TransactionClient,
-    workflow: {
-      id: string;
-      workItem: {
-        id: string;
-        title: string;
-        description: string;
-        acceptanceCriteria: string;
-      };
-    },
+    workflow: Pick<WorkflowPayload, 'id' | 'runType' | 'workItem'>,
     repositoryNames: string[],
   ) {
     if (!this.stateMachine.canBootstrapLocalChatWorkflow(WorkflowRunType.LOCAL_CHAT)) {
@@ -5705,7 +5592,7 @@ export class WorkflowService {
       source: 'local_chat_bootstrap',
       label: '本地 Chat 工作流',
       specPlanInput: { workItemId: workflow.workItem.id, repositoryNames },
-      specPlan: buildLocalChatRequirementBootstrap(workflow.workItem).specPlan,
+      specPlan: buildLocalChatRequirementBootstrap(applyBugFixContext(workflow, workflow.workItem)).specPlan,
     });
   }
 

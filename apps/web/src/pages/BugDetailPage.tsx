@@ -796,17 +796,9 @@ export function BugDetailPage() {
           <ContextPanel
               eyebrow="Fix"
               title="修复上下文"
-              description="查看缺陷关联的修复需求与修复工作流。"
+              description="查看由当前缺陷发起的修复工作流。"
             >
               <div className="space-y-4">
-                <div className="rounded-lg border border-border bg-muted p-4">
-                  <div className="mb-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                    修复需求
-                  </div>
-                  <div className="break-words text-sm font-medium text-foreground">
-                    {bug?.fixWorkItem ? `${bug.fixWorkItem.displayCode ?? bug.fixWorkItem.id} · ${bug.fixWorkItem.title}` : '尚未发起修复'}
-                  </div>
-                </div>
                 <div className="rounded-lg border border-border bg-muted p-4">
                   <div className="mb-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
                     修复工作流
@@ -817,6 +809,16 @@ export function BugDetailPage() {
                       : '尚未创建'}
                   </div>
                 </div>
+                {bug.fixWorkItem ? (
+                  <div className="rounded-lg border border-border bg-muted p-4">
+                    <div className="mb-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                      历史修复需求
+                    </div>
+                    <div className="break-words text-sm font-medium text-foreground">
+                      {`${bug.fixWorkItem.displayCode ?? bug.fixWorkItem.id} · ${bug.fixWorkItem.title}`}
+                    </div>
+                  </div>
+                ) : null}
               </div>
             </ContextPanel>
 

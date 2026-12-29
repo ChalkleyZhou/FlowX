@@ -1,4 +1,4 @@
-import { StageType } from '../common/enums';
+import { StageType, WorkflowRunType } from '../common/enums';
 import type { SpecPlanOutput } from '../common/types';
 
 export type BugFixPayload = {
@@ -15,7 +15,33 @@ export const BUG_FIX_SKIPPED_STAGES: StageType[] = [
   StageType.SPEC_PLAN,
 ];
 
-export function buildBugFixRequirementPayload(bug: BugFixPayload) {
+type BugFixWorkItem = {
+  kind?: string;
+  title: string;
+  description: string;
+  acceptanceCriteria?: string | null;
+  expectedBehavior?: string | null;
+  actualBehavior?: string | null;
+  reproductionSteps?: unknown;
+};
+
+export function toBugFixPayload(bug: BugFixWorkItem): BugFixPayload {
+  return {
+    title: bug.title,
+    description: bug.description,
+    expectedBehavior: bug.expectedBehavior,
+    actualBehavior: bug.actualBehavior,
+    reproductionSteps: Array.isArray(bug.reproductionSteps) ? bug.reproductionSteps.map(String) : [],
+  };
+}
+
+/** 直接挂在缺陷上的修复流在上下文边界组装缺陷信息；历史修复需求沿用已存储内容。 */
+export function isDirectBugFixWorkflow(workflow: { runType?: string | null; workItem: { kind?: string } }) {
+  return workflow.workItem.kind === 'BUG'
+    && (workflow.runType === WorkflowRunType.BUG_FIX || workflow.runType === WorkflowRunType.LOCAL_CHAT);
+}
+
+export function buildBugFixContext(bug: BugFixPayload & { acceptanceCriteria?: string | null }) {
   const reproduction = (bug.reproductionSteps ?? [])
     .map((step, index) => `${index + 1}. ${step}`)
     .join('\n');
@@ -28,10 +54,19 @@ export function buildBugFixRequirementPayload(bug: BugFixPayload) {
     .join('');
 
   return {
-    title: `[BugFix] ${bug.title.trim()}`,
-    description,
+    description: description.trim(),
     acceptanceCriteria:
-      bug.expectedBehavior?.trim() ?? '修复后缺陷不再复现，相关路径可正常使用。',
+      bug.expectedBehavior?.trim()
+      || bug.acceptanceCriteria?.trim()
+      || '修复后缺陷不再复现，相关路径可正常使用。',
+  };
+}
+
+export function applyBugFixContext<T extends BugFixWorkItem>(workflow: { runType?: string | null }, workItem: T): T {
+  if (!isDirectBugFixWorkflow({ runType: workflow.runType, workItem })) return workItem;
+  return {
+    ...workItem,
+    ...buildBugFixContext({ ...toBugFixPayload(workItem), acceptanceCriteria: workItem.acceptanceCriteria }),
   };
 }
 

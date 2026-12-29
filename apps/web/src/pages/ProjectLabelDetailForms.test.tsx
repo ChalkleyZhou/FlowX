@@ -48,3 +48,16 @@ it('BUG 详情可以按当前列表顺序切换下一条缺陷',async()=>{
  expect(container.textContent).toContain('下一条缺陷');
  expect(api.getBug).toHaveBeenLastCalledWith('i2');
 });
+
+it('BUG 详情仅在存在历史修复需求时展示该关联',async()=>{
+ await act(async()=>root.render(<ConfirmProvider><MemoryRouter initialEntries={['/bugs/i1?projectId=p1']}><Routes><Route path="/bugs/:bugId" element={<BugDetailPage/>}/></Routes></MemoryRouter></ConfirmProvider>));
+ expect(container.textContent).toContain('修复工作流');
+ expect(container.textContent).not.toContain('修复需求');
+});
+
+it('BUG 详情保留历史修复需求信息',async()=>{
+ vi.mocked(api.getBug).mockResolvedValue({...item,kind:'BUG',fixWorkItem:{id:'r1',displayCode:'REQ-001',title:'[BugFix] 标题'}} as never);
+ await act(async()=>root.render(<ConfirmProvider><MemoryRouter initialEntries={['/bugs/i1?projectId=p1']}><Routes><Route path="/bugs/:bugId" element={<BugDetailPage/>}/></Routes></MemoryRouter></ConfirmProvider>));
+ expect(container.textContent).toContain('历史修复需求');
+ expect(container.textContent).toContain('REQ-001 · [BugFix] 标题');
+});
