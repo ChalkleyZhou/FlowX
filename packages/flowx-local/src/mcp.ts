@@ -517,11 +517,12 @@ export function createLocalMcpServer(options: LocalMcpOptions = {}) {
     'flowx_list_version_work_items',
     {
       title: 'List Version Work Items',
-      description: '查询版本下统一的需求、问题和缺陷工作项，服务端负责筛选和游标分页。labelIds 匹配任一标签，与其他条件取交集；先用 flowx_list_project_labels 查询项目已有 ID，响应保留 labels 摘要。',
+      description: '查询版本下统一的需求、问题和缺陷工作项，服务端负责筛选和游标分页。省略 versionId 时查询整个项目（含未关联版本的工作项），改用 page 分页。labelIds 匹配任一标签，与其他条件取交集；先用 flowx_list_project_labels 查询项目已有 ID，响应保留 labels 摘要。',
       inputSchema: z.object({
         projectId: z.string().min(1),
-        versionId: z.string().min(1),
+        versionId: z.string().min(1).optional(),
         cursor: z.string().optional(),
+        page: z.number().int().min(1).optional(),
         pageSize: z.number().int().min(1).max(100).optional(),
         kind: z.enum(['REQUIREMENT', 'ISSUE', 'BUG']).optional(),
         status: z.string().optional(),
@@ -534,7 +535,13 @@ export function createLocalMcpServer(options: LocalMcpOptions = {}) {
       const { client } = await resolveSession(options.homeDir);
       const labelIds = input.labelIds === undefined ? undefined : parseProjectLabelIds(input.labelIds);
       if (labelIds !== undefined) await listProjectLabels(client, input.projectId, { pageSize: 1 });
-      return client.request(`/projects/${encodeURIComponent(input.projectId)}/versions/${encodeURIComponent(input.versionId)}/work-items${queryString({ cursor: input.cursor, pageSize: input.pageSize, kind: input.kind, status: input.status, ownerId: input.ownerId, q: input.q, labelIds: labelIds?.join(',') })}`);
+      const filters = { pageSize: input.pageSize, kind: input.kind, status: input.status, ownerId: input.ownerId, q: input.q, labelIds: labelIds?.join(',') };
+      if (!input.versionId) {
+        if (input.cursor) throw new Error('查询整个项目时请使用 page 分页。');
+        return requirePage(await client.request(`/work-items${queryString({ projectId: input.projectId, page: input.page, ...filters })}`));
+      }
+      if (input.page) throw new Error('查询指定版本时请使用 cursor 分页。');
+      return client.request(`/projects/${encodeURIComponent(input.projectId)}/versions/${encodeURIComponent(input.versionId)}/work-items${queryString({ cursor: input.cursor, ...filters })}`);
     }),
   );
 
@@ -542,7 +549,7 @@ export function createLocalMcpServer(options: LocalMcpOptions = {}) {
     'flowx_claim_execution_item',
     {
       title: 'Claim Execution Item',
-      description: '领取一个执行项；服务端保证并发下只有一个领取者。',
+      description: '领取一个执行项；服务端保证并发下只有一个领取者。executionItemId 来自 flowx_get_workflow_position 的 executionItems 或 flowx_list_tasks。领取成功后返回 handoff，包含 executionSessionId、任务上下文以及各仓库的 workflowRepositoryId 和 workingBranch。claimKey 每次新领取使用新的唯一值，同一次领取重试沿用原值。',
       inputSchema: z.object({ executionItemId: z.string().min(1), claimKey: z.string().min(1) }),
     },
     async (input) => runRequest(async () => { const { client } = await resolveSession(options.homeDir); return client.request(`/execution-items/${encodeURIComponent(input.executionItemId)}/claim`, { method: 'POST', body: JSON.stringify({ claimKey: input.claimKey }) }); }),
@@ -1499,7 +1506,7 @@ export function createLocalMcpServer(options: LocalMcpOptions = {}) {
     {
       title: 'Start FlowX Workflow',
       description:
-        'Start a workflow for an existing requirement after showing the user a start summary and receiving explicit confirmation. Always pass userConfirmedStart=true only after that confirmation. Then follow flowx-continue: call flowx_get_workflow_position and let the user choose their own skill or a FlowX skill for the current stage.',
+        'Start a workflow for an existing work item (REQUIREMENT, ISSUE or BUG) after showing the user a start summary and receiving explicit confirmation. Find the workItemId with flowx_list_version_work_items. A BUG must be OPEN or CONFIRMED; starting it marks the bug FIXING and, once repository preparation finishes, the workflow waits at EXECUTION_PENDING for local or cloud execution. Repository preparation is asynchronous, so re-read flowx_get_workflow_position while status is CREATED or REPOSITORY_GROUNDING_PENDING. Always pass userConfirmedStart=true only after that confirmation. Then follow flowx-continue: call flowx_get_workflow_position and let the user choose their own skill or a FlowX skill for the current stage.',
       inputSchema: z.object({
         workItemId: z.string().min(1),
         userConfirmedStart: z.boolean(),
@@ -1533,7 +1540,7 @@ export function createLocalMcpServer(options: LocalMcpOptions = {}) {
     {
       title: 'Get FlowX Workflow Position',
       description:
-        'Read the live FlowX workflow position before generating or submitting. Returns server status, localAction, the current stage, prior submitted outputs, and outputContract. Do not infer the stage from local files, chat history, or another person\'s machine.',
+        'Read the live FlowX workflow position before generating or submitting. Returns server status, work item kind, localAction, the current stage, prior submitted outputs, outputContract, executionItems and repositories. Do not infer the stage from local files, chat history, or another person\'s machine.',
       inputSchema: z.object({
         workflowRunId: z.string().optional(),
         workspaceId: z.string().optional(),
@@ -1557,7 +1564,7 @@ export function createLocalMcpServer(options: LocalMcpOptions = {}) {
     {
       title: 'List FlowX Tasks',
       description:
-        'List FlowX work items/bugs and OpenDesign brainstorm/design candidate workflows. Optional projectId, versionId, planningStatus and priority filter the task list. versionId and planningStatus apply to workItems only and omit bugs. OpenDesign candidates are not filtered. Confirm a workflow with the user, then call flowx_bind_workflow.',
+        'List local execution items of started requirement, issue and bug workflows, plus OpenDesign brainstorm/design candidate workflows. Optional projectId, versionId, planningStatus and priority filter all execution item kinds. Work items without a started workflow are found with flowx_list_version_work_items. OpenDesign candidates are not filtered. Confirm a workflow with the user, then call flowx_bind_workflow.',
       inputSchema: z.object({
         ...paginationFields,
         openDesignPage: z.number().int().min(1).optional(),
@@ -1596,7 +1603,7 @@ export function createLocalMcpServer(options: LocalMcpOptions = {}) {
     'flowx_get_task_context',
     {
       title: 'Get FlowX Task Context',
-      description: 'Read the context for a FlowX execution item.',
+      description: 'Read the context for a FlowX execution item. When the current user holds its active local execution session, the response also includes handoff with executionSessionId, workflowRepositoryId and workingBranch.',
       inputSchema: z.object({ executionItemId: z.string().min(1) }),
     },
     async ({ executionItemId }) => {

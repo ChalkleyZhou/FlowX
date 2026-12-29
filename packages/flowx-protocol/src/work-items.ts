@@ -36,3 +36,38 @@ export interface CompleteExecutionItemInput {
   summary?: string;
   evidence?: Record<string, unknown>;
 }
+
+export interface WorkflowPositionExecutionItemRef {
+  id: string;
+  title: string;
+  status: string;
+  target: string;
+  ownerUserId: string | null;
+}
+
+export interface WorkflowPositionRepositoryRef {
+  workflowRepositoryId: string;
+  repositoryId: string | null;
+  name: string;
+  url: string;
+  baseBranch: string;
+  workingBranch: string;
+}
+
+/** 领取执行项或读取本人执行上下文时返回的本地交接信息。 */
+export interface ExecutionItemHandoff {
+  workflowRunId: string;
+  status: string;
+  executionSessionId: string;
+  workItem: { id: string; kind: string; title: string; description: string; acceptanceCriteria: string };
+  executionItem: { id: string; title: string; description: string };
+  repositories: Array<WorkflowPositionRepositoryRef & {
+    checkout: { fetch: string; checkout: string; push: string };
+    suggestedCommitMessage: string;
+  }>;
+}
+
+export interface ClaimExecutionItemResult extends ExecutionItemRef {
+  executionSessionId: string;
+  handoff?: ExecutionItemHandoff;
+}

@@ -1,3 +1,4 @@
+import type { WorkflowPositionExecutionItemRef, WorkflowPositionRepositoryRef } from '@flowx-ai/protocol';
 import { Prisma } from '@prisma/client';
 import { parsePagination, pageResult, type PaginationQuery } from '../common/pagination';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
@@ -52,6 +53,7 @@ export interface WorkflowPositionSessionRef {
 export interface WorkflowPositionItem {
   workflowRunId: string;
   workItemId: string;
+  kind: string;
   title: string;
   status: string;
   localAction: ReturnType<typeof resolveLocalPosition>['localAction'];
@@ -61,6 +63,8 @@ export interface WorkflowPositionItem {
   executionSession: WorkflowPositionSessionRef | null;
   priorOutputs: WorkflowPositionPriorOutput[];
   artifacts: WorkflowPositionArtifactRef[];
+  executionItems: WorkflowPositionExecutionItemRef[];
+  repositories: WorkflowPositionRepositoryRef[];
 }
 
 export type OpenDesignSuggestedAction = 'brainstorm' | 'design';
@@ -108,6 +112,7 @@ export class EdgeTasksService {
       executionPlan: {
         status: 'CONFIRMED',
         workflowRunId: { not: null },
+        workflowRun: { is: { status: { not: 'FAILED' } } },
         workItem: {
           ...(workspaceId ? { workspaceId } : {}),
           ...(projectId ? { projectId } : {}),
@@ -134,7 +139,12 @@ export class EdgeTasksService {
                   requirementRepositories: { take: 1, include: { repository: true }, orderBy: { createdAt: 'asc' } },
                 },
               },
-              workflowRun: { select: { id: true, status: true } },
+              workflowRun: {
+                select: {
+                  id: true, status: true,
+                  workflowRepositories: { take: 1, orderBy: { createdAt: 'asc' }, select: { id: true, repositoryId: true, name: true, url: true } },
+                },
+              },
             },
           },
           sessions: {
@@ -149,8 +159,10 @@ export class EdgeTasksService {
     ]);
     return pageResult(rows.map((item) => {
       const workItem = item.executionPlan.workItem;
-      const repository = workItem.repository ?? workItem.requirementRepositories[0]?.repository ?? null;
       const workflow = item.executionPlan.workflowRun;
+      const workflowRepository = workflow?.workflowRepositories?.[0];
+      const repository = workItem.repository ?? workItem.requirementRepositories[0]?.repository
+        ?? (workflowRepository ? { id: workflowRepository.repositoryId ?? workflowRepository.id, name: workflowRepository.name, url: workflowRepository.url } : null);
       const session = item.sessions[0] ?? null;
       const eligible = !!repository && item.status === 'READY' && !session && ['EXECUTION_PENDING', 'EXECUTION_RUNNING'].includes(workflow?.status ?? '');
       return {
@@ -200,7 +212,20 @@ export class EdgeTasksService {
     const workflows = await this.prisma.workflowRun.findMany({ where, skip: paging.skip, take: paging.take,
 
       include: {
-        workItem: { select: { id: true, title: true } },
+        workItem: { select: { id: true, title: true, kind: true } },
+        executionPlans: {
+          select: {
+            items: {
+              where: { status: { not: 'CANCELLED' } },
+              orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+              select: { id: true, title: true, status: true, target: true, ownerUserId: true },
+            },
+          },
+        },
+        workflowRepositories: {
+          orderBy: { createdAt: 'asc' },
+          select: { id: true, repositoryId: true, name: true, url: true, baseBranch: true, workingBranch: true },
+        },
         stageExecutions: {
           select: { id: true, stage: true, status: true, attempt: true, input: true, output: true },
         },
@@ -278,6 +303,7 @@ export class EdgeTasksService {
       return {
         workflowRunId: workflow.id,
         workItemId: workflow.workItem.id,
+        kind: workflow.workItem.kind,
         title: workflow.workItem.title,
         status: workflow.status,
         localAction: position.localAction,
@@ -293,6 +319,8 @@ export class EdgeTasksService {
         } : null,
         priorOutputs,
         artifacts,
+        executionItems: (workflow.executionPlans ?? []).flatMap((plan) => plan.items),
+        repositories: (workflow.workflowRepositories ?? []).map(({ id, ...repository }) => ({ workflowRepositoryId: id, ...repository })),
       };
     });
     return pageResult(items, total, paging);

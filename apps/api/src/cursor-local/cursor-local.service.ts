@@ -46,7 +46,10 @@ export class CursorLocalService {
     );
   }
 
-  getTaskContext(executionItemId: string) {
-    return this.contextPackageService.getTaskContext(executionItemId);
+  async getTaskContext(executionItemId: string, session?: EdgeWorkflowSession) {
+    const context = await this.contextPackageService.getTaskContext(executionItemId);
+    if (!session?.user?.id) return context;
+    const handoff = await this.edgeHandoffService.findOwnedHandoff(executionItemId, session);
+    return handoff ? { ...context, handoff } : context;
   }
 }

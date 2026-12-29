@@ -46,7 +46,7 @@ import { useScopedProjectId } from '../project-scope-context';
 import { splitFilterValues, toListQueryValues, useRememberedSearchFilters } from '../utils/list-filter-storage';
 import { formatRequirementWorkflowScope } from '../utils/requirement-workflows';
 import { formatWorkflowStatus } from '../utils/workflow-ui';
-import { normalizeOnlineAiProviders, ONLINE_AI_UNAVAILABLE_MESSAGE } from '../online-ai';
+import { LOCAL_ONLY_WORKFLOW_MESSAGE, normalizeOnlineAiProviders, ONLINE_AI_UNAVAILABLE_MESSAGE } from '../online-ai';
 
 const emptyCreateDraft = {
   projectId: '',
@@ -319,16 +319,12 @@ export function RequirementsPage() {
   }
 
   async function startWorkflow(requirementId: string) {
-    if (!launchAiProvider) {
-      toast.error(ONLINE_AI_UNAVAILABLE_MESSAGE);
-      return;
-    }
     setLaunchSubmitting(true);
     try {
       const run = await api.createWorkflowRun(
         requirementId,
         launchRepositoryIds.length > 0 ? launchRepositoryIds : undefined,
-        launchAiProvider,
+        onlineAiAvailable ? launchAiProvider ?? undefined : undefined,
       );
       toast.success('工作流已启动');
       setLaunchModalRequirement(null);
@@ -482,7 +478,7 @@ export function RequirementsPage() {
                   <p className="text-xs leading-5 text-muted-foreground">
                     {onlineAiAvailable
                       ? '默认使用组织优先的在线 AI。平台生成与开发执行使用此工具；AI 审查可在该阶段单独选择。'
-                      : ONLINE_AI_UNAVAILABLE_MESSAGE}
+                      : LOCAL_ONLY_WORKFLOW_MESSAGE}
                   </p>
                 </div>
                 <div className="flex items-center justify-between gap-3">
@@ -507,7 +503,7 @@ export function RequirementsPage() {
                 </UiButton>
                 <UiButton
                   onClick={() => void startWorkflow(launchModalRequirement.id)}
-                  disabled={launchSubmitting || !onlineAiAvailable || !launchAiProvider}
+                  disabled={launchSubmitting}
                 >
                   {launchSubmitting ? '启动中...' : '确认启动'}
                 </UiButton>

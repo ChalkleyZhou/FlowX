@@ -527,6 +527,24 @@ describe('RequirementsPage', () => {
     expect(container.textContent).toBe('/workflow-runs/run-new');
   });
 
+  it('未配置在线 AI 时仍可启动工作流', async () => {
+    vi.mocked(api.getWorkflowProviders).mockResolvedValue({ defaultProvider: null, onlineAvailable: false, providers: [] });
+    vi.mocked(api.createWorkflowRun).mockResolvedValue({ id: 'run-local' } as Awaited<ReturnType<typeof api.createWorkflowRun>>);
+    await act(async () => {
+      root?.render(<MemoryRouter initialEntries={['/work-items?projectId=project-1&launchRequirementId=requirement-1']}><Routes>
+        <Route path="/work-items" element={<RequirementsPage />} />
+        <Route path="/workflow-runs/:id" element={<LocationProbe />} />
+      </Routes></MemoryRouter>);
+    });
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain('仍可启动工作流并在本地执行');
+    const confirm = Array.from(dialog?.querySelectorAll('button') ?? []).find((item) => item.textContent === '确认启动');
+    expect(confirm?.disabled).toBe(false);
+    await act(async () => { confirm?.click(); });
+    expect(api.createWorkflowRun).toHaveBeenCalledWith('requirement-1', undefined, undefined);
+    expect(container.textContent).toBe('/workflow-runs/run-local');
+  });
+
   it('创建默认普通填写；原型默认当前版本，失败保留文件后重试接续详情', async () => {
     vi.mocked(api.createPrototypeImport).mockRejectedValueOnce(new Error('网络中断，请重试')).mockResolvedValueOnce({ workItemId: 'req-import' } as Awaited<ReturnType<typeof api.createPrototypeImport>>);
     await act(async () => { root?.render(<MemoryRouter initialEntries={['/work-items?projectId=project-1']}><Routes>

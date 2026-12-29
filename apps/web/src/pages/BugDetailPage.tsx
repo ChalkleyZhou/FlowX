@@ -8,7 +8,7 @@ import { ListPagination } from '../components/ListPagination';
 import { api, getBugScreenshotUrl } from '../api';
 import { withCurrentProject } from '../project-scope';
 import { useAdoptProject, useProjectScopeOptional } from '../project-scope-context';
-import { ONLINE_AI_UNAVAILABLE_MESSAGE, useOnlineAiProviders } from '../online-ai';
+import { LOCAL_ONLY_WORKFLOW_MESSAGE, useOnlineAiProviders } from '../online-ai';
 import { AuthenticatedImage } from '../components/AuthenticatedImage';
 import { ImageAttachmentPicker } from '../components/ImageAttachmentPicker';
 import { ContextPanel } from '../components/ContextPanel';
@@ -257,18 +257,14 @@ export function BugDetailPage() {
   }, [onlineAi?.defaultProvider]);
 
   async function handleStartFixWorkflow() {
-    if (!bugId || !fixAiProvider) {
-      toast.error(ONLINE_AI_UNAVAILABLE_MESSAGE);
-      return;
-    }
+    if (!bugId) return;
     setFixSubmitting(true);
     try {
       const result = await api.startBugFixWorkflow(bugId, {
         repositoryIds: fixRepositoryIds,
-        aiProvider: fixAiProvider,
-        autoStart: true,
+        aiProvider: onlineAi?.onlineAvailable ? fixAiProvider ?? undefined : undefined,
       });
-      toast.success('已发起缺陷修复工作流，正在自动执行');
+      toast.success('已发起缺陷修复工作流，仓库准备完成后可选择执行方式');
       setFixModalOpen(false);
       navigate(`/workflow-runs/${result.workflowRun.id}`);
     } catch (error) {
@@ -855,13 +851,13 @@ export function BugDetailPage() {
           <DialogHeader>
             <DialogTitle>发起修复工作流</DialogTitle>
             <DialogDescription>
-              将跳过构思、设计、任务拆解与技术方案阶段，在仓库准备完成后自动开始研发执行与审查。
+              将跳过构思、设计与技术方案阶段。仓库准备完成后停在待执行，可选择本地或云端执行。
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
               <label className="text-sm font-semibold text-foreground">AI 执行器</label>
-              {onlineAi && !onlineAi.onlineAvailable ? <p role="status" className="text-sm text-muted-foreground">{ONLINE_AI_UNAVAILABLE_MESSAGE}</p> : <Select
+              {onlineAi && !onlineAi.onlineAvailable ? <p role="status" className="text-sm text-muted-foreground">{LOCAL_ONLY_WORKFLOW_MESSAGE}</p> : <Select
                 value={fixAiProvider ?? undefined}
                 onValueChange={(value) => setFixAiProvider(value as 'codex' | 'cursor')}
                 disabled={onlineAi !== null && !onlineAi.onlineAvailable}
@@ -907,10 +903,10 @@ export function BugDetailPage() {
               </div>
             </div>
             <UiButton
-              disabled={fixSubmitting || fixRepositoryIds.length === 0 || !fixAiProvider || (onlineAi !== null && !onlineAi.onlineAvailable)}
+              disabled={fixSubmitting || fixRepositoryIds.length === 0}
               onClick={() => void handleStartFixWorkflow()}
             >
-              {fixSubmitting ? '发起中...' : '确认并自动开始修复'}
+              {fixSubmitting ? '发起中...' : '确认启动'}
             </UiButton>
           </div>
         </DialogContent>

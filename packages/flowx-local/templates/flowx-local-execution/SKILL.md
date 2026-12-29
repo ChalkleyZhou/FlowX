@@ -7,7 +7,9 @@ description: 仅当用户在 flowx-continue 中为当前执行阶段明确选择
 
 仅在 `flowx_get_workflow_position` 确认当前阶段是执行，且用户选择「用 FlowX 技能生成」之后使用。用户使用自己的开发技能时，实现完成后回到 `flowx-continue` 回报。
 
-Read `.flowx/tasks/<workflow-run-id>.md` for task, branch, `workflowRunId`, `executionSessionId`, and `workflowRepositoryId`.
+以 `flowx-continue` 领取执行项后返回的 `handoff` 为准，读取任务说明、`workflowRunId`、`executionSessionId`，以及目标仓库的 `workflowRepositoryId` 和 `workingBranch`。需要重新读取时调用 `flowx_get_task_context`。从网页本地启动且已有 `.flowx/tasks/<workflow-run-id>.md` 时，也可以参考该文件。
+
+在 `workingBranch` 上实现改动；缺陷修复完成后按复现步骤验证。
 
 Implement the change, then:
 1. `flowx_collect_git_report`

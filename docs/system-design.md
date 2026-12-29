@@ -166,7 +166,11 @@ Workspace
 
 `GET /bugs/export` 接收与 `GET /bugs` 相同的筛选和排序参数，`projectId` 必填，不分页。接口返回 `{ items, total }`，每项只包含导出字段，`members` 同时包含验证者和参与人，`creatorName` 依次取 `createdByName`、`createdByUserId` 对应用户和 `reportedByUser`。超过 10000 条时返回 400。Web 在浏览器中按所选字段生成 `.xlsx`。
 
-`POST /bugs/:id/fix-workflow` 直接在缺陷上创建 `BUG_FIX` 工作流，`WorkflowRun.workItemId` 和响应中的 `workItem.id` 均为缺陷 ID。执行、审查和本地交接在上下文边界组装缺陷描述、复现步骤、实际行为和预期行为，不回写缺陷正文。历史上通过 `fixWorkItemId` 关联修复需求的旧工作流保持原关联并沿用其已存储内容。仓库 grounding 完成后跳过构思和设计，直接写入已完成的 `SPEC_PLAN`，并自动启动执行。自动执行沿用发起人会话的组织 AI 凭据，缺少会话组织时使用工作区所属组织。执行成功后进入人工审核；此时若尚未进行 AI 审查，发起 AI 审查按首次审查处理。
+`POST /workflow-runs`、`POST /work-items/:id/workflow-runs` 和 `POST /bugs/:id/fix-workflow` 统一调用 `WorkflowService.createWorkflowRun`。目标为缺陷时要求 `OPEN` 或 `CONFIRMED`，默认使用缺陷绑定的仓库，否则使用工作区可用仓库；在同一事务中创建 `BUG_FIX` 工作流、绑定执行计划、写入 `fixWorkflowRunId` 并将缺陷置为 `FIXING`。`WorkflowRun.workItemId` 和缺陷专属接口响应中的 `workItem.id` 均为缺陷 ID。缺陷专属接口仍接受 `autoStart`，但响应固定返回 `autoStart: false`。工作项 `kind=BUG` 时，执行、审查和本地交接在上下文边界组装缺陷描述、复现步骤、实际行为和预期行为，不回写缺陷正文。历史上通过 `fixWorkItemId` 关联修复需求的旧工作流保持原关联并沿用其已存储内容。仓库 grounding 完成后跳过构思和设计，直接写入已完成的 `SPEC_PLAN`，停在 `EXECUTION_PENDING`。执行完成后进入 `REVIEW_PENDING`，人工审核结果按 `fixWorkflowRunId` 回写缺陷状态。升级前以 `triggerType=bug_fix` 启动的执行仍进入人工审核；此时若尚未进行 AI 审查，发起 AI 审查按首次审查处理。
+
+启动工作流不要求组织已配置在线 AI。未指定 `aiProvider` 且无可用凭据时记录默认执行器；显式指定未配置的执行器仍被拒绝。后续发起云端阶段时，若记录的执行器不可用而组织已有其他凭据，改用组织默认执行器。返工或回退到执行及更早阶段时，已完成执行项重置为 `READY`。
+
+`GET /cursor-local/workflow-position` 返回工作项 `kind`、`executionItems` 和 `repositories`。`POST /execution-items/:id/claim` 只在执行阶段领取，成功时附带 `handoff`；`GET /cursor-local/execution-items/:id/context` 仅向当前领取人附带 `handoff`。`handoff` 包含 `executionSessionId`、任务上下文及各仓库的 `workflowRepositoryId` 和 `workingBranch`。
 
 ### 工作流接续与本地协同
 

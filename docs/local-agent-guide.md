@@ -36,10 +36,11 @@ flowx-local login
 
 - **操作去向**：新建需求、上传用例，以及其他要写入 FlowX 且可能落到多处的操作，都先确定落点。本机记住了项目和对应容器时，只问是否继续在那里；没有记录时先列出项目，再选版本或用例库。同一批只确认一次。已经点名的工作流、工作项或执行会话直接用那条，不再重选项目。工作区随项目确定。
 - **新建需求**：在 IDE 里明确说要「在 FlowX 新建需求」。普通写代码不会登记；说不清时 Agent 会先问。只需标题和有效发布版本；描述、验收标准、优先级、功能模块、风险与影响、产品需求文档和备注可留空，后续构思中完善。没说优先级时按中创建。无当前版本时需选择已有版本或先创建版本，不支持以 `null` 创建未挂版本需求。流程：选项目 → 确认版本 → 创建需求 → **你确认后再启动工作流**。启动后按当前阶段继续，不固定进入构思。明确要求时也可以编辑或删除已有需求；删除前会再次确认，执行中或已纳入测试的需求会被拒绝。把工作项移出当前版本时传 `versionId: null`，只解除版本归属，不删除工作项。
-- **继续流程**：说「接着做这条 FlowX」。Agent 先调用 `flowx_get_workflow_position` 读取服务器上的当前阶段及最新已确认的上游产物。列出任务时可以按项目、发布版本、规划状态和优先级筛选；版本和规划状态只筛需求。PRD、设计确认后可从 Spec & Plan 或执行继续，等待网页确认时不生成下一步；他人已领取时返回 `localAction: none`，应等待当前执行人回传。网页需求详情也可直接继续已有流程，多条活跃流程按仓库范围选择。
+- **继续流程**：说「接着做这条 FlowX」。Agent 先调用 `flowx_get_workflow_position` 读取服务器上的当前阶段及最新已确认的上游产物。列出任务时可以按项目、发布版本、规划状态和优先级筛选，对需求、问题和缺陷都生效。PRD、设计确认后可从 Spec & Plan 或执行继续，等待网页确认时不生成下一步；他人已领取时返回 `localAction: none`，应等待当前执行人回传。网页需求详情也可直接继续已有流程，多条活跃流程按仓库范围选择。
 - **需求变更**：在网页需求或工作流详情点击「需求变更」，或让本地 Agent 提交。一句话补充会进入后续领取；重新走流程会保留旧轮。换包时给出本地 ZIP 路径，不超过 20 MiB。同一次提交重试使用同一个提交标识。新流程还没启动时，确认后继续启动，不要再记一条变更。正在运行的任务保留领取时上下文，需先结束旧任务再重新领取。领取构思、设计、Spec & Plan 和执行时，交接会带上已填写的优先级、功能模块、风险与影响、产品需求文档、备注和创建人。
 - **生成方式**：只对当前阶段选择一次。用自己的技能时按该阶段契约生成，文件已经在本地就确认后提交；或使用 FlowX 对应技能生成。这个选择不留给下一个人。
-- **本地开发**：网页点「本地启动」后选 Cursor / Codex / WorkBuddy。启动只写入项目 MCP，不把 FlowX 生成技能放进仓库。
+- **修复缺陷**：让 Agent 用 `flowx_list_version_work_items` 找到 `OPEN` 或 `CONFIRMED` 的缺陷，你确认后调用 `flowx_start_workflow`。仓库准备完成后流程停在待执行，再按继续流程领取开发。
+- **本地开发**：在执行阶段，Agent 从 `flowx_get_workflow_position` 的 `executionItems` 选择执行项，用 `flowx_claim_execution_item` 领取并取得 `handoff`，其中包含会话 ID、仓库 ID 和工作分支。也可以在网页点「本地启动」后选 Cursor / Codex / WorkBuddy。启动只写入项目 MCP，不把 FlowX 生成技能放进仓库。
 - **运行控制**：新版本地 Agent 会在开始、等待和重要操作前后调用执行检查点。网页可以请求取消、恢复阻塞任务或请求同步；Agent 领取命令后才执行并回执。取消不会强杀 Cursor/Codex 进程，必须在本地确认由本任务启动的操作已经停止后回执。超过 5 分钟未收到检查点会显示“失联”，这表示平台没有新回报，不代表平台已经停止本地进程。
 - **并行开发进展**：网页“看板”中的开发进展按项目、执行人、工具、状态和需求名称筛选本地开发任务，每页 20 条。有实质进展时，本地 Agent 在 `flowx_execution_checkpoint` 中携带可选的 `progressSummary`（最多 2000 字符），说明已完成什么、正在做什么；普通保活可省略。相同摘要重试不会重复写进度事件，终态和等待停止回执的任务不会被新摘要覆盖。使用新版客户端并重新加载 IDE 的 FlowX MCP/执行技能后，Agent 才能使用该参数；旧客户端仍可回报检查点，页面明确提示缺少具体进度。这里不自动读取 IDE 对话。
 - **完成回传**：完成报告要携带 handoff 返回的 `executionSessionId`。本地工具会按工作流的 `baseBranch` 与当前分支的共同基线收集已提交文件，因此提交并推送后工作区干净仍可以完成；分支不一致或存在待处理控制命令时会拒绝提交。
@@ -144,10 +145,12 @@ HTTP 记录列表默认 `page=1&pageSize=20`，`pageSize` 最大 100，并要求
 
 `flowx_list_version_work_items` 默认按创建时间倒序、ID 倒序分页；编辑工作项不会使其重新置顶。下一页原样传回 `nextCursor`，不解析或自行拼接游标。服务端兼容旧版基于更新时间的游标，并按对应工作项的创建时间继续定位；该工作项已移出版本或删除时，刷新列表重新开始分页。此排序调整复用现有 MCP 能力，无需升级本地包或重新加载工具。
 
+不确定工作项所在版本时，`flowx_list_version_work_items` 可省略 `versionId` 查询整个项目，此时使用 `page` 分页。缺陷工作流启动和本地交接的完整引导需要更新 `@flowx-ai/local` 并重新加载 IDE MCP；旧版本地包调用 `flowx_start_workflow` 启动缺陷时同样使用服务端的新流程。
+
 指派缺陷验证者时，先用 `flowx_list_organization_members(q?, page?, pageSize?)` 按姓名或账号查询当前组织，使用返回的成员 `id`。创建或更新时传 `verifierUserId`，更新省略时保留，传 `null` 清空。版本列表和详情中的 `members` 可按 `role=VERIFIER` 读取当前指派。使用成员查询工具需更新本地包并重新加载 IDE MCP。
 
 通过 `flowx_update_work_item` 将缺陷状态改为 `FIXED`、`WONT_FIX` 或 `CLOSED` 时，服务端会通知当前验证者。可同时提交 `resolution` 作为处理说明。验证者本人关闭缺陷时跳过验证提醒。
 
 BUG 工作项创建支持 `status`、`severity`、`expectedBehavior`、`actualBehavior`、`reproductionSteps`、`resolution`、`sourceProvider`、`sourceId`、`sourceUrl`、`affectedVersion`，以及 `ownerUserId`、`participantUserIds` 和 `verifierUserId`。来源字段用于去重，不写入 `remark`。
 
-本地 Agent 可以通过 FlowX MCP 查询版本工作项并领取执行项。版本工作项的 `kind` 可以是 `REQUIREMENT`（需求）、`ISSUE`（问题）或 `BUG`（缺陷）；三类记录共用执行计划和端侧领取协议。领取、完成、阻塞和取消都使用 `executionItemId`；领取和完成使用 `claimKey`，完成时可附带 `evidence`。领取成功后服务端会创建并返回绑定该执行项的 `executionSessionId`，用于端云执行追踪。多执行项计划不能通过工作流级入口整包领取，必须逐项领取；只有单执行项计划才允许工作流级本地启动。服务端负责依赖检查、并发保护、权限校验和幂等重试；Agent 不直接操作数据库，也不自行判断是否可以合并提测。常用工具为 `flowx_list_version_work_items`、`flowx_claim_execution_item`、`flowx_complete_execution_item`、`flowx_block_execution_item` 和 `flowx_cancel_execution_item`。
+本地 Agent 可以通过 FlowX MCP 查询版本工作项并领取执行项。版本工作项的 `kind` 可以是 `REQUIREMENT`（需求）、`ISSUE`（问题）或 `BUG`（缺陷）；三类记录共用执行计划和端侧领取协议。领取、完成、阻塞和取消都使用 `executionItemId`；领取和完成使用 `claimKey`，完成时可附带 `evidence`。领取成功后服务端会创建并返回绑定该执行项的 `executionSessionId`，并附带 `handoff`。之后可用 `flowx_get_task_context` 重新读取本人的 `handoff`。只有工作流处于执行阶段时才能领取。多执行项计划不能通过工作流级入口整包领取，必须逐项领取；只有单执行项计划才允许工作流级本地启动。服务端负责依赖检查、并发保护、权限校验和幂等重试；Agent 不直接操作数据库，也不自行判断是否可以合并提测。常用工具为 `flowx_list_version_work_items`、`flowx_claim_execution_item`、`flowx_complete_execution_item`、`flowx_block_execution_item` 和 `flowx_cancel_execution_item`。

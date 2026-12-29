@@ -21,8 +21,8 @@ export class CursorLocalController {
   }
 
   @Get('execution-items/:executionItemId/context')
-  getTaskContext(@Param('executionItemId') executionItemId: string) {
-    return this.cursorLocalService.getTaskContext(executionItemId);
+  getTaskContext(@Param('executionItemId') executionItemId: string, @Req() req: CursorLocalRequest) {
+    return this.cursorLocalService.getTaskContext(executionItemId, req.authSession);
   }
 }
 

@@ -50,11 +50,11 @@ Skill 模板通过统一的业务词汇及调用入口引导 Agent。
 | 入口 | 公共能力对应方式 |
 | --- | --- |
 | 项目与版本发现 | `flowx_list_projects` 查询项目、版本及仓库 |
-| 工作项列表 | `flowx_list_version_work_items` 统一查询三类工作项，保留过滤、游标和领域返回字段 |
+| 工作项列表 | `flowx_list_version_work_items` 统一查询三类工作项，保留过滤、游标和领域返回字段；省略 `versionId` 时按项目分页查询 |
 | 创建 | `flowx_create_work_item` 根据 `kind` 使用公共字段和类型专属字段 |
 | 更新 | `flowx_update_work_item` 按工作项 ID 只发送明确修改的字段 |
 | 关联对象查询 | 例如 `flowx_list_project_labels` 搜索真实项目标签；其他关联对象的发现能力随实际业务需求适配 |
-| 执行 | 复用工作流及执行项的领取、进度、证据、完成和控制工具 |
+| 执行 | `flowx_start_workflow` 统一启动三类工作项；`flowx_get_workflow_position` 提供执行项，`flowx_claim_execution_item` 和 `flowx_get_task_context` 返回本地交接信息；复用进度、证据、完成和控制工具 |
 | 操作引导 | `flowx-intake-requirement`、`flowx-destination`、`flowx-continue` 等既有 Skill 模板 |
 
 新增参与人这样的公共字段时，检查三种工作项类型的创建与更新 schema、真实参数映射、返回成员信息、组织成员发现能力、Skill 操作说明及兼容行为。更新省略参与人表示保留，传空数组表示清空。Agent 应通过授权的成员发现能力定位真实用户 ID。

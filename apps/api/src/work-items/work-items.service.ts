@@ -453,16 +453,30 @@ export class WorkItemsService {
     const item = await this.findOne(id, auth);
     if (item.kind === 'BUG') {
       const finishedWorkflowStatuses = ['DONE', 'FAILED'];
-      try {
-        return await this.prisma.workItem.delete({ where: {
-          id,
-          workflowRuns: { none: { status: { notIn: finishedWorkflowStatuses } } },
-          OR: [{ fixWorkflowRunId: null }, { fixWorkflowRun: { is: { status: { in: finishedWorkflowStatuses } } } }],
-          executionPlans: { none: { items: { some: { OR: [
+      const where: Prisma.WorkItemWhereUniqueInput = {
+        id,
+        workflowRuns: { none: { status: { notIn: finishedWorkflowStatuses } } },
+        OR: [{ fixWorkflowRunId: null }, { fixWorkflowRun: { is: { status: { in: finishedWorkflowStatuses } } } }],
+        executionPlans: { none: {
+          OR: [{ workflowRunId: null }, { workflowRun: { is: { status: { not: 'FAILED' } } } }],
+          items: { some: { OR: [
             { status: { notIn: ['READY', 'COMPLETED', 'CANCELLED'] } },
             { status: 'READY', executionPlan: { workflowRunId: { not: null } } },
-          ] } } } },
-        } });
+          ] } },
+        } },
+      };
+      const workflowIds = (item.workflowRuns ?? []).map((workflow) => workflow.id);
+      try {
+        if (!workflowIds.length) return await this.prisma.workItem.delete({ where });
+        // 工作流的阶段和仓库记录不级联删除，需在同一事务中先清理已结束的工作流。
+        const deleted = await this.prisma.$transaction(async (tx) => {
+          const locked = await tx.workItem.updateMany({ where, data: { updatedAt: item.updatedAt } });
+          if (locked.count !== 1) throw new ConflictException('缺陷已删除或仍有进行中的工作流或执行项，请刷新后重试。');
+          for (const workflowId of workflowIds) await this.workflowService.deleteWorkflowRunInTransaction(tx, workflowId);
+          return tx.workItem.delete({ where });
+        });
+        for (const workflowId of workflowIds) await this.workflowService.releaseDeletedWorkflowStorage(workflowId);
+        return deleted;
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
           throw new ConflictException('缺陷已删除或仍有进行中的工作流或执行项，请刷新后重试。');
@@ -475,7 +489,8 @@ export class WorkItemsService {
     }
     const activeWorkflow = item.workflowRuns.some((workflow) => !['DONE', 'FAILED'].includes(workflow.status));
     if (activeWorkflow) throw new ConflictException('工作项仍有进行中的工作流，不能删除。');
-    const unfinished = item.executionPlans.some((plan) => plan.items.some((executionItem) =>
+    const failedWorkflowIds = new Set(item.workflowRuns.filter((workflow) => workflow.status === 'FAILED').map((workflow) => workflow.id));
+    const unfinished = item.executionPlans.some((plan) => !(plan.workflowRunId && failedWorkflowIds.has(plan.workflowRunId)) && plan.items.some((executionItem) =>
       !['COMPLETED', 'CANCELLED'].includes(executionItem.status)
       && !(executionItem.status === 'READY' && plan.workflowRunId === null),
     ));
@@ -495,6 +510,9 @@ export class WorkItemsService {
     if (!plan) {
       if (splitMode !== 'SINGLE') {
         throw new ConflictException('AI 或人工拆解必须先建立并确认执行计划。');
+      }
+      if (item.kind === 'BUG') {
+        return this.workflowService.createWorkflowRun({ workItemId: id, repositoryIds: input.repositoryIds, aiProvider: input.aiProvider, splitMode });
       }
       plan = await this.prisma.executionPlan.create({
         data: {
@@ -523,8 +541,10 @@ export class WorkItemsService {
     if (!item) throw new NotFoundException('执行项不存在。');
     this.assertOrganization(item.executionPlan.workItem.project.workspace.organizationId, auth);
     await this.assertUserInOrganization(input.userId, item.executionPlan.workItem.project.workspace.organizationId);
+    const workflow = item.executionPlan.workflowRunId
+      ? await this.prisma.workflowRun?.findUnique({ where: { id: item.executionPlan.workflowRunId }, select: { status: true } })
+      : null;
     if (item.executionPlan.workflowRunId) {
-      const workflow = await this.prisma.workflowRun?.findUnique({ where: { id: item.executionPlan.workflowRunId }, select: { status: true } });
       if (workflow?.status === 'EXECUTION_PENDING') {
         const claimed = await this.workflowService.claimLocalExecution(
           item.executionPlan.workflowRunId,
@@ -539,10 +559,14 @@ export class WorkItemsService {
         return {
           ...(await this.prisma.executionItem.findUniqueOrThrow({ where: { id: executionItemId } })),
           executionSessionId: claimed.handoff.executionSessionId,
+          handoff: claimed.handoff,
         };
       }
+      if (workflow && workflow.status !== 'EXECUTION_RUNNING') {
+        throw new ConflictException(`工作流当前状态为 ${workflow.status}，尚未进入执行阶段或执行已结束，请稍后刷新再领取。`);
+      }
     }
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const current = await tx.executionItem.findUnique({ where: { id: executionItemId }, include: { executionPlan: { include: { workItem: { include: { project: { include: { workspace: true } } } } } } } });
       if (!current) throw new NotFoundException('执行项不存在。');
       const sameClaim = current.claimKey === input.claimKey;
@@ -601,6 +625,9 @@ export class WorkItemsService {
       const claimed = await tx.executionItem.findUniqueOrThrow({ where: { id: executionItemId } });
       return { ...claimed, executionSessionId: executionSession.id };
     });
+    if (!workflow) return result;
+    const handoff = await this.workflowService.findExecutionItemHandoff(executionItemId, input.userId);
+    return handoff ? { ...result, handoff } : result;
   }
 
   async completeExecutionItem(executionItemId: string, input: { userId: string; claimKey: string; summary?: string; evidence?: Record<string, unknown> }, auth?: AuthSession) {

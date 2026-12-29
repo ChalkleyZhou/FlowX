@@ -56,9 +56,8 @@ import {
 } from '../common/enums';
 import {
   applyBugFixContext,
-  buildBugFixExecutionFeedback,
   buildBugFixSpecPlan,
-  isDirectBugFixWorkflow,
+  isBugFixRunType,
   toBugFixPayload,
 } from './bug-fix-workflow.bootstrap';
 import { buildLocalChatRequirementBootstrap } from './local-chat-workflow.bootstrap';
@@ -239,49 +238,18 @@ export class WorkflowService {
   }
 
   async createLocalChatBugWorkflowRun(bugId: string, dto: StartBugFixWorkflowDto) {
-    const bug = await this.prisma.workItem.findUnique({
-      where: { id: bugId },
-      include: {
-        fixWorkflowRun: true,
-      },
-    });
+    await this.assertBugExists(bugId);
+    return this.createRequirementWorkflowRun(
+      { workItemId: bugId, repositoryIds: dto.repositoryIds, aiProvider: dto.aiProvider },
+      WorkflowRunType.LOCAL_CHAT,
+    );
+  }
+
+  private async assertBugExists(bugId: string) {
+    const bug = await this.prisma.workItem.findFirst({ where: { id: bugId, kind: 'BUG' }, select: { id: true } });
     if (!bug) {
       throw new NotFoundException('Bug not found.');
     }
-    if (!['OPEN', 'CONFIRMED'].includes(bug.status)) {
-      throw new BadRequestException('只有开放或已确认状态的缺陷可以发起本地 Chat 修复工作流。');
-    }
-    if (
-      bug.fixWorkflowRun &&
-      !['DONE', 'FAILED'].includes(bug.fixWorkflowRun.status)
-    ) {
-      throw new BadRequestException('该缺陷已有进行中的修复工作流。');
-    }
-
-    const repositoryIds =
-      dto.repositoryIds && dto.repositoryIds.length > 0
-        ? dto.repositoryIds
-        : bug.repositoryId
-          ? [bug.repositoryId]
-          : undefined;
-    const workflow = await this.createRequirementWorkflowRun(
-      {
-        workItemId: bug.id,
-        repositoryIds,
-        aiProvider: dto.aiProvider,
-      },
-      WorkflowRunType.LOCAL_CHAT,
-    );
-
-    await this.prisma.workItem.update({
-      where: { id: bug.id },
-      data: {
-        status: 'FIXING',
-        fixWorkflowRunId: workflow.id,
-      },
-    });
-
-    return workflow;
   }
 
   private async createRequirementWorkflowRun(dto: CreateWorkflowRunDto, runType: WorkflowRunType, sourceChangeId?: string, changePrototypeSnapshot?: PrototypeWorkflowSnapshot) {
@@ -293,6 +261,7 @@ export class WorkflowService {
       },
       include: {
         prototypeImport: true,
+        fixWorkflowRun: { select: { status: true } },
         project: {
           include: {
             workspace: {
@@ -317,18 +286,34 @@ export class WorkflowService {
         },
       },
     });
+    const bugFix = requirement.kind === 'BUG' && !sourceChangeId
+      && (runType === WorkflowRunType.FULL || runType === WorkflowRunType.LOCAL_CHAT);
+    if (bugFix) {
+      if (!['OPEN', 'CONFIRMED'].includes(requirement.status)) {
+        throw new BadRequestException('只有开放或已确认状态的缺陷可以发起修复工作流。');
+      }
+      if (requirement.fixWorkflowRun && !['DONE', 'FAILED'].includes(requirement.fixWorkflowRun.status)) {
+        throw new BadRequestException('该缺陷已有进行中的修复工作流。');
+      }
+      if (runType === WorkflowRunType.FULL) runType = WorkflowRunType.BUG_FIX;
+    }
     const prototypeSnapshot = sourceChangeId ? changePrototypeSnapshot ?? null : requirement.prototypeImport
       ? buildPrototypeWorkflowSnapshot(requirement.prototypeImport)
       : null;
     const requestedRepositoryIds = Array.from(
       new Set((dto.repositoryIds ?? []).map((value) => value.trim()).filter(Boolean)),
     );
-    const workspaceRepositories = requirement.workspace?.repositories ?? requirement.project.workspace.repositories ?? [];
+    const allWorkspaceRepositories = requirement.workspace?.repositories ?? requirement.project.workspace.repositories ?? [];
+    const workspaceRepositories = bugFix
+      ? allWorkspaceRepositories.filter((repository) => repository.status === 'ACTIVE')
+      : allWorkspaceRepositories;
     const workspaceRepositoryMap = new Map(
       workspaceRepositories.map((repository) => [repository.id, repository]),
     );
-    const defaultRepositories =
-      requirement.requirementRepositories.length > 0
+    const bugRepository = bugFix && requirement.repositoryId ? workspaceRepositoryMap.get(requirement.repositoryId) : undefined;
+    const defaultRepositories = bugRepository
+      ? [bugRepository]
+      : requirement.requirementRepositories.length > 0
         ? requirement.requirementRepositories.map((entry) => entry.repository)
         : workspaceRepositories;
     const selectedRepositories =
@@ -342,13 +327,16 @@ export class WorkflowService {
           })
         : defaultRepositories;
 
+    if (bugFix && selectedRepositories.length === 0) {
+      throw new BadRequestException('当前工作区没有可用仓库，无法发起修复工作流。');
+    }
     if (prototypeSnapshot && selectedRepositories.length === 0) {
       throw new BadRequestException('导入方案已确认，请先在项目工作区添加代码仓库，再继续研发。');
     }
     const selectedRepositoryIds = new Set(selectedRepositories.map((repository) => repository.id));
     const existingActiveWorkflows = await this.prisma.workflowRun.findMany({
       where: {
-        workItemId: dto.workItemId,
+        workItemId: bugFix && requirement.fixWorkItemId ? { in: [dto.workItemId, requirement.fixWorkItemId] } : dto.workItemId,
         status: {
           notIn: ['DONE', 'FAILED'],
         },
@@ -369,7 +357,9 @@ export class WorkflowService {
 
     if (conflictingWorkflow && !sourceChangeId) {
       throw new BadRequestException(
-        `该需求已有进行中的工作流 ${conflictingWorkflow.id} 与当前仓库范围冲突，请调整本次仓库选择后再启动。`,
+        bugFix
+          ? `该缺陷已有进行中的工作流 ${conflictingWorkflow.id}，请等待完成或调整仓库范围。`
+          : `该需求已有进行中的工作流 ${conflictingWorkflow.id} 与当前仓库范围冲突，请调整本次仓库选择后再启动。`,
       );
     }
 
@@ -380,7 +370,7 @@ export class WorkflowService {
       await this.repositorySyncService.syncWorkspaceRepositories(requirement.workspaceId);
     }
     const organizationId = requirement.workspace?.organizationId ?? requirement.project.workspace.organizationId;
-    const aiProvider = await this.aiInvocationContextService.resolveOnlineProvider(organizationId, dto.aiProvider);
+    const aiProvider = await this.resolveWorkflowStartProvider(organizationId, dto.aiProvider);
     const pendingExecutionPlan = await this.prisma.executionPlan.findFirst({
       where: { workItemId: dto.workItemId, workflowRunId: null },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -416,6 +406,14 @@ export class WorkflowService {
           aiProvider,
         },
       });
+
+      if (bugFix) {
+        const bound = await tx.workItem.updateMany({
+          where: { id: dto.workItemId, status: { in: ['OPEN', 'CONFIRMED'] } },
+          data: { status: 'FIXING', fixWorkflowRunId: workflow.id },
+        });
+        if (bound.count !== 1) throw new ConflictException('该缺陷已有进行中的修复工作流或状态已变化，请刷新后继续。');
+      }
 
       const plan = await tx.executionPlan.findFirst({
         where: { workItemId: dto.workItemId, workflowRunId: null },
@@ -472,7 +470,7 @@ export class WorkflowService {
             repository.defaultBranch?.trim() ||
             'main',
           workingBranch: this.buildWorkflowBranchName(
-            requirement.title,
+            bugFix ? `BugFix ${requirement.title}` : requirement.title,
             workflow.id,
             repository.name,
           ),
@@ -514,6 +512,23 @@ export class WorkflowService {
     return this.startPreparedRequirementWorkflow(workflow.id, selectedRepositories, sourceChangeId ? { workItemId: requirement.id, repositoryIds: [...selectedRepositoryIds], changeId: sourceChangeId } : undefined);
   }
 
+  /** 启动工作流不依赖在线 AI；未指定执行器且组织未配置凭据时先记录默认执行器。 */
+  private async resolveWorkflowStartProvider(organizationId: string | null | undefined, requested?: string | null) {
+    try {
+      return await this.aiInvocationContextService.resolveOnlineProvider(organizationId, requested);
+    } catch (error) {
+      if (requested?.trim() || !(error instanceof BadRequestException)) throw error;
+      return this.aiInvocationContextService.normalizeAiProvider(null);
+    }
+  }
+
+  private async releaseBugFixWorkflow(workflowId: string) {
+    await this.prisma.workItem.updateMany({
+      where: { fixWorkflowRunId: workflowId, status: 'FIXING' },
+      data: { status: 'CONFIRMED' },
+    });
+  }
+
   private async startPreparedRequirementWorkflow(workflowId: string, repositories: Array<{ id: string; name: string; url: string }>, restartScope?: { workItemId: string; repositoryIds: string[]; changeId: string }) {
     const before = await this.prisma.workflowRun.findUniqueOrThrow({ where: { id: workflowId } });
     if (!['CREATED', 'FAILED'].includes(before.status) || before.supersededByChangeId || (before.currentStage && before.currentStage !== 'REPOSITORY_GROUNDING')) {
@@ -528,10 +543,11 @@ export class WorkflowService {
     try {
       await this.repositorySyncService.prepareWorkflowRepositories(workflowId);
     } catch (error) {
-      await this.prisma.workflowRun.updateMany({
+      const failed = await this.prisma.workflowRun.updateMany({
         where: { id: workflowId, status: 'CREATED', updatedAt: lockedAt, supersededByChangeId: null },
         data: { status: 'FAILED' },
       });
+      if (failed.count === 1 && isBugFixRunType(before.runType)) await this.releaseBugFixWorkflow(workflowId);
       throw error;
     }
 
@@ -564,7 +580,8 @@ export class WorkflowService {
       });
     }).catch(async (error: unknown) => {
       // 准备期间出现新的活跃任务时，释放本轮 CREATED 占位，保留原轮供后续重试。
-      await this.prisma.workflowRun.updateMany({ where: { id: workflowId, status: 'CREATED', updatedAt: lockedAt, supersededByChangeId: null }, data: { status: 'FAILED' } });
+      const failed = await this.prisma.workflowRun.updateMany({ where: { id: workflowId, status: 'CREATED', updatedAt: lockedAt, supersededByChangeId: null }, data: { status: 'FAILED' } });
+      if (failed.count === 1 && isBugFixRunType(before.runType)) await this.releaseBugFixWorkflow(workflowId);
       throw error;
     });
 
@@ -573,199 +590,16 @@ export class WorkflowService {
     return startedWorkflow;
   }
 
-  async createBugFixWorkflowRun(bugId: string, dto: StartBugFixWorkflowDto, notifyRecipient?: WorkflowNotificationSession) {
-    const bug = await this.prisma.workItem.findUnique({
-      where: { id: bugId },
-      include: {
-        fixWorkflowRun: true,
-        workspace: {
-          include: {
-            repositories: {
-              where: { status: 'ACTIVE' },
-              orderBy: { createdAt: 'asc' },
-            },
-          },
-        },
-        project: true,
-      },
+  async createBugFixWorkflowRun(bugId: string, dto: StartBugFixWorkflowDto, _notifyRecipient?: WorkflowNotificationSession) {
+    await this.assertBugExists(bugId);
+    const startedWorkflow = await this.createWorkflowRun({
+      workItemId: bugId,
+      repositoryIds: dto.repositoryIds,
+      aiProvider: dto.aiProvider,
     });
-    if (!bug) {
-      throw new NotFoundException('Bug not found.');
-    }
-    if (!['OPEN', 'CONFIRMED'].includes(bug.status)) {
-      throw new BadRequestException('只有开放或已确认状态的缺陷可以发起修复工作流。');
-    }
-    if (
-      bug.fixWorkflowRun &&
-      !['DONE', 'FAILED'].includes(bug.fixWorkflowRun.status)
-    ) {
-      throw new BadRequestException('该缺陷已有进行中的修复工作流。');
-    }
-
-    const requestedRepositoryIds = Array.from(
-      new Set((dto.repositoryIds ?? []).map((value) => value.trim()).filter(Boolean)),
-    );
-    const workspaceRepositories = bug.workspace.repositories;
-    const workspaceRepositoryMap = new Map(
-      workspaceRepositories.map((repository) => [repository.id, repository]),
-    );
-    const defaultRepositories =
-      bug.repositoryId && workspaceRepositoryMap.has(bug.repositoryId)
-        ? [workspaceRepositoryMap.get(bug.repositoryId)!]
-        : workspaceRepositories;
-    const selectedRepositories =
-      requestedRepositoryIds.length > 0
-        ? requestedRepositoryIds.map((repositoryId) => {
-            const repository = workspaceRepositoryMap.get(repositoryId);
-            if (!repository) {
-              throw new NotFoundException(
-                'One or more selected repositories do not belong to the bug workspace.',
-              );
-            }
-            return repository;
-          })
-        : defaultRepositories;
-
-    if (selectedRepositories.length === 0) {
-      throw new BadRequestException('当前工作区没有可用仓库，无法发起修复工作流。');
-    }
-    const aiProvider = await this.aiInvocationContextService.resolveOnlineProvider(
-      bug.workspace.organizationId,
-      dto.aiProvider,
-    );
-
-    const selectedRepositoryIds = new Set(selectedRepositories.map((repository) => repository.id));
-    const existingActiveWorkflows = await this.prisma.workflowRun.findMany({
-      where: {
-        workItemId: { in: bug.fixWorkItemId ? [bug.id, bug.fixWorkItemId] : [bug.id] },
-        status: { notIn: ['DONE', 'FAILED'] },
-      },
-      include: { workflowRepositories: true },
-    });
-    const conflictingWorkflow = existingActiveWorkflows.find((workflowRun) =>
-      workflowRun.workflowRepositories.some((repository) =>
-        repository.repositoryId ? selectedRepositoryIds.has(repository.repositoryId) : false,
-      ),
-    );
-    if (conflictingWorkflow) {
-      throw new BadRequestException(
-        `该缺陷已有进行中的工作流 ${conflictingWorkflow.id}，请等待完成或调整仓库范围。`,
-      );
-    }
-
-    await this.repositorySyncService.syncWorkspaceRepositories(bug.workspaceId);
-
-    const workflow = await this.prisma.$transaction(async (tx) => {
-      const workflow = await tx.workflowRun.create({
-        data: {
-          workItemId: bug.id,
-          status: 'CREATED',
-          runType: WorkflowRunType.BUG_FIX,
-          aiProvider,
-        },
-      });
-
-      if (selectedRepositories.length > 0) {
-        const workflowRepositoryRecords = selectedRepositories.map((repository) => ({
-          repositoryId: repository.id,
-          name: repository.name,
-          url: repository.url,
-          baseBranch:
-            repository.currentBranch?.trim() ||
-            repository.defaultBranch?.trim() ||
-            'main',
-          workingBranch: this.buildWorkflowBranchName(
-            `BugFix ${bug.title}`,
-            workflow.id,
-            repository.name,
-          ),
-        }));
-
-        const createdWorkflowRepositories = await Promise.all(
-          workflowRepositoryRecords.map((repository) =>
-            tx.workflowRepository.create({
-              data: {
-                workflowRunId: workflow.id,
-                repositoryId: repository.repositoryId,
-                name: repository.name,
-                url: repository.url,
-                baseBranch: repository.baseBranch,
-                workingBranch: repository.workingBranch,
-                status: 'PENDING',
-              },
-            }),
-          ),
-        );
-
-        for (const repository of createdWorkflowRepositories) {
-          await tx.workflowRepository.update({
-            where: { id: repository.id },
-            data: {
-              localPath: this.repositorySyncService.buildWorkflowRepositoryPath(
-                workflow.id,
-                repository.id,
-                repository.name,
-              ),
-            },
-          });
-        }
-      }
-
-      await tx.workItem.update({
-        where: { id: bug.id },
-        data: {
-          status: 'FIXING',
-          fixWorkflowRunId: workflow.id,
-        },
-      });
-
-      return workflow;
-    });
-
-    try {
-      await this.repositorySyncService.prepareWorkflowRepositories(workflow.id);
-    } catch (error) {
-      await this.prisma.workflowRun.update({
-        where: { id: workflow.id },
-        data: { status: 'FAILED' },
-      });
-      await this.prisma.workItem.update({
-        where: { id: bug.id },
-        data: { status: 'CONFIRMED' },
-      });
-      throw error;
-    }
-
-    const startedWorkflow = await this.prisma.$transaction(async (tx) => {
-      await this.transitionWorkflow(tx, workflow.id, WorkflowRunStatus.CREATED, {
-        to: WorkflowRunStatus.REPOSITORY_GROUNDING_PENDING,
-        stage: StageType.REPOSITORY_GROUNDING,
-      });
-
-      await this.createStageExecution(tx, workflow.id, StageType.REPOSITORY_GROUNDING, {
-        input: {
-          workflowRunId: workflow.id,
-          repositories: selectedRepositories.map((repository) => ({
-            id: repository.id,
-            name: repository.name,
-            url: repository.url,
-          })),
-        },
-        status: StageExecutionStatus.RUNNING,
-        statusMessage: '正在准备缺陷修复所需仓库上下文',
-        startedAt: new Date(),
-      });
-
-      return tx.workflowRun.findUniqueOrThrow({
-        where: { id: workflow.id },
-        include: this.workflowInclude(),
-      });
-    });
-
-    this.startRepositoryGroundingJob(workflow.id, notifyRecipient);
 
     const refreshedBug = await this.prisma.workItem.findUniqueOrThrow({
-      where: { id: bug.id },
+      where: { id: bugId },
       include: {
         workspace: true,
         fixWorkflowRun: true,
@@ -777,7 +611,7 @@ export class WorkflowService {
       bug: refreshedBug,
       workItem: refreshedBug,
       workflowRun: startedWorkflow,
-      autoStart: dto.autoStart !== false,
+      autoStart: false,
     };
   }
 
@@ -985,6 +819,28 @@ export class WorkflowService {
       throw new ConflictException('当前工作流没有活动的执行会话，请先领取具体执行项。');
     }
     return this.buildLocalHandoffForWorkflow(workflow, workflow.status, executionSession, executionSession.executionItemId ?? undefined);
+  }
+
+  /** 返回执行项当前领取人的本地交接信息；没有活动本地会话时返回 null。 */
+  async findExecutionItemHandoff(executionItemId: string, userId: string) {
+    const session = await this.prisma.executionSession.findFirst({
+      where: {
+        executionItemId,
+        executorType: 'LOCAL',
+        claimedByUserId: userId,
+        status: { in: [...ACTIVE_EXECUTION_SESSION_STATUSES] },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!session?.workflowRunId) return null;
+    const workflow = await this.getWorkflowOrThrow(session.workflowRunId);
+    const stage = workflow.stageExecutions.filter((item) => item.stage === 'EXECUTION').sort((a, b) => b.attempt - a.attempt)[0];
+    const input = stage?.input;
+    if (workflow.status !== 'EXECUTION_RUNNING' || !stage || session.stageExecutionId !== stage.id
+      || !input || typeof input !== 'object' || Array.isArray(input) || input.executor !== 'LOCAL') {
+      return null;
+    }
+    return this.buildLocalHandoffForWorkflow(workflow, workflow.status, session, executionItemId);
   }
 
   /**
@@ -1209,6 +1065,13 @@ export class WorkflowService {
 
       if (!collectingBranches) await this.transitionWorkflow(tx, id, fromStatus, { to, stage });
 
+      if (to === WorkflowRunStatus.EXECUTION_PENDING || (to === WorkflowRunStatus.SPEC_PLAN_PENDING && workflow.currentStage === 'EXECUTION')) {
+        await this.resetExecutionItemsForRework(tx, workflow);
+      }
+      if (fromStatus === WorkflowRunStatus.FAILED || fromStatus === WorkflowRunStatus.DONE) {
+        await this.syncBugFixWorkflowOutcome(tx, workflow, 'rework');
+      }
+
       if (to === WorkflowRunStatus.REPOSITORY_GROUNDING_PENDING) {
         await this.createStageExecution(tx, id, StageType.REPOSITORY_GROUNDING, {
           input: {
@@ -1260,49 +1123,55 @@ export class WorkflowService {
   }
 
   async deleteWorkflowRun(id: string, options: WorkflowDeletionOptions = {}) {
-    await this.prisma.$transaction(async (tx) => {
-      await prepareWorkflowDeletion(tx, id, options);
-      await cleanupWorkflowDeletion(tx, id);
-      await tx.workItem.updateMany({
-        where: { sourceWorkflowRunId: id },
-        data: { sourceWorkflowRunId: null },
-      });
-
-      await tx.reviewFinding.deleteMany({
-        where: { workflowRunId: id },
-      });
-
-      await tx.reviewReport.deleteMany({
-        where: { workflowRunId: id },
-      });
-
-      await tx.codeExecution.deleteMany({
-        where: { workflowRunId: id },
-      });
-
-      await tx.stageExecution.deleteMany({
-        where: { workflowRunId: id },
-      });
-
-      await tx.workflowRepository.deleteMany({
-        where: { workflowRunId: id },
-      });
-
-      await tx.workflowRun.delete({
-        where: { id },
-      });
-    }).catch((error: unknown) => {
+    await this.prisma.$transaction((tx) => this.deleteWorkflowRunInTransaction(tx, id, options)).catch((error: unknown) => {
       if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2028', 'P2034', 'P1008'].includes(error.code)) {
         throw new ConflictException('工作流状态正在变化，请重新加载后再删除。');
       }
       throw error;
     });
 
+    await this.releaseDeletedWorkflowStorage(id);
+
+    return { success: true };
+  }
+
+  async deleteWorkflowRunInTransaction(tx: Prisma.TransactionClient, id: string, options: WorkflowDeletionOptions = {}) {
+    await prepareWorkflowDeletion(tx, id, options);
+    await cleanupWorkflowDeletion(tx, id);
+    await tx.workItem.updateMany({
+      where: { sourceWorkflowRunId: id },
+      data: { sourceWorkflowRunId: null },
+    });
+
+    await tx.reviewFinding.deleteMany({
+      where: { workflowRunId: id },
+    });
+
+    await tx.reviewReport.deleteMany({
+      where: { workflowRunId: id },
+    });
+
+    await tx.codeExecution.deleteMany({
+      where: { workflowRunId: id },
+    });
+
+    await tx.stageExecution.deleteMany({
+      where: { workflowRunId: id },
+    });
+
+    await tx.workflowRepository.deleteMany({
+      where: { workflowRunId: id },
+    });
+
+    await tx.workflowRun.delete({
+      where: { id },
+    });
+  }
+
+  async releaseDeletedWorkflowStorage(id: string) {
     const jobs = this.backgroundJobs();
     if (jobs.active.has(id)) jobs.deleted.add(id);
     await this.repositorySyncService.removeWorkflowStorage(id);
-
-    return { success: true };
   }
 
   async getHistory(id: string) {
@@ -1315,6 +1184,7 @@ export class WorkflowService {
     notifyRecipient?: WorkflowNotificationSession,
   ) {
     const workflow = await this.getWorkflowOrThrow(id);
+    await this.adoptConfiguredAiProvider(workflow);
     const aiExecutor = this.resolveAiExecutor(workflow.aiProvider);
     const aiProviderLabel = this.getAiProviderLabel(workflow.aiProvider);
     this.assertStageNotRunning(workflow, StageType.BRAINSTORM);
@@ -1410,6 +1280,7 @@ export class WorkflowService {
     notifyRecipient?: WorkflowNotificationSession,
   ) {
     const workflow = await this.getWorkflowOrThrow(id);
+    await this.adoptConfiguredAiProvider(workflow);
     const aiExecutor = this.resolveAiExecutor(workflow.aiProvider);
     const aiProviderLabel = this.getAiProviderLabel(workflow.aiProvider);
     this.assertStageNotRunning(workflow, StageType.DESIGN);
@@ -2456,6 +2327,7 @@ export class WorkflowService {
     notifyRecipient?: WorkflowNotificationSession,
   ) {
     const workflow = await this.getWorkflowOrThrow(id);
+    await this.adoptConfiguredAiProvider(workflow);
     const aiExecutor = this.resolveAiExecutor(workflow.aiProvider);
     const aiProviderLabel = this.getAiProviderLabel(workflow.aiProvider);
     this.assertStageNotRunning(workflow, StageType.SPEC_PLAN);
@@ -2769,6 +2641,7 @@ export class WorkflowService {
     notifyRecipient?: WorkflowNotificationSession,
   ) {
     const workflow = await this.getWorkflowOrThrow(id);
+    await this.adoptConfiguredAiProvider(workflow);
     const aiExecutor = this.resolveAiExecutor(workflow.aiProvider);
     const aiProviderLabel = this.getAiProviderLabel(workflow.aiProvider);
     this.assertStageNotRunning(workflow, StageType.EXECUTION);
@@ -2915,6 +2788,7 @@ export class WorkflowService {
     reviewProvider?: AIExecutorProvider,
   ) {
     const workflow = await this.getWorkflowOrThrow(id);
+    if (!reviewProvider) await this.adoptConfiguredAiProvider(workflow);
     const organizationId = workflow.workItem.workspace?.organizationId
       ?? workflow.workItem.project?.workspace?.organizationId;
     const aiProvider = await this.aiInvocationContextService.resolveOnlineProvider(
@@ -3327,10 +3201,13 @@ export class WorkflowService {
             : StageType.HUMAN_REVIEW,
       });
 
+      if (nextStatus === WorkflowRunStatus.EXECUTION_PENDING) {
+        await this.resetExecutionItemsForRework(tx, workflow);
+      }
+
       await this.syncBugFixWorkflowOutcome(
         tx,
-        id,
-        workflow.runType,
+        workflow,
         nextStatus === WorkflowRunStatus.DONE
           ? 'completed'
           : nextStatus === WorkflowRunStatus.FAILED
@@ -3610,7 +3487,7 @@ export class WorkflowService {
   }
 
   private workflowContext(workflow: Pick<WorkflowPayload, 'runType' | 'workItem'>) {
-    const workItem = applyBugFixContext(workflow, workflow.workItem);
+    const workItem = applyBugFixContext(workflow.workItem);
     return {
       id: workItem.id,
       title: workItem.title,
@@ -3629,7 +3506,7 @@ export class WorkflowService {
       if (typeof handoff?.workItem?.description === 'string') return handoff.workItem.description;
       // 历史领取没有快照时，只合成其实际读取修订内的变更，缺省修订为 0。
       const revision = readRequirementRevision(input);
-      return effectiveRequirementDescription({ ...applyBugFixContext(workflow, workflow.workItem), changes: (workflow.workItem.changes ?? []).filter((change) => change.revision <= revision) });
+      return effectiveRequirementDescription({ ...applyBugFixContext(workflow.workItem), changes: (workflow.workItem.changes ?? []).filter((change) => change.revision <= revision) });
     }
     return this.workflowContext(workflow).description;
   }
@@ -3648,7 +3525,7 @@ export class WorkflowService {
     const specPlan = await this.resolveConfirmedSpecPlan(workflow);
     const plans = workflow.workItem.executionPlans ?? [];
     const description = this.localRequirementDescription(workflow, 'EXECUTION');
-    const bugFix = isDirectBugFixWorkflow(workflow);
+    const bugFix = workflow.workItem.kind === 'BUG';
     const selectedExecutionItemId = executionItemId ?? executionSession.executionItemId ?? plans[0]?.items[0]?.id;
     const executionItem = plans.flatMap((plan) => plan.items).find((item) => item.id === selectedExecutionItemId) ?? {
       id: selectedExecutionItemId ?? executionSession.id,
@@ -5137,7 +5014,7 @@ export class WorkflowService {
     return latestStage.output as Record<string, unknown>;
   }
 
-  private startRepositoryGroundingJob(workflowId: string, notifyRecipient?: WorkflowNotificationSession) {
+  private startRepositoryGroundingJob(workflowId: string) {
     this.runInBackground(`grounding:${workflowId}`, async () => {
       try {
         await this.repositorySyncService.generateWorkflowRepositoryGrounding(workflowId);
@@ -5233,6 +5110,7 @@ export class WorkflowService {
             if (!bug) {
               throw new NotFoundException('Bug fix workflow is missing its linked bug.');
             }
+            await this.ensureWorkflowExecutionPlan(tx, groundedWorkflow);
             await this.applyBugFixBootstrap(
               tx,
               workflowId,
@@ -5256,23 +5134,6 @@ export class WorkflowService {
             });
           }
         });
-
-        if (groundedWorkflow.runType === WorkflowRunType.BUG_FIX) {
-          const bug = await this.prisma.workItem.findFirst({
-            where: { fixWorkflowRunId: workflowId },
-          });
-          if (bug) {
-            await this.runExecution(
-              workflowId,
-              buildBugFixExecutionFeedback(toBugFixPayload(bug)),
-              {
-                triggerType: 'bug_fix',
-                findingTitle: bug.title,
-              },
-              notifyRecipient,
-            );
-          }
-        }
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Repository grounding failed';
         const failedWorkflow = await this.prisma.workflowRun.findUnique({
@@ -5311,7 +5172,7 @@ export class WorkflowService {
             } });
           }
 
-          if (failedWorkflow?.runType === WorkflowRunType.BUG_FIX) {
+          if (isBugFixRunType(failedWorkflow?.runType)) {
             await tx.workItem.updateMany({
               where: { fixWorkflowRunId: workflowId, status: 'FIXING' },
               data: { status: 'CONFIRMED' },
@@ -5553,13 +5414,16 @@ export class WorkflowService {
       : WorkflowRunStatus.REVIEW_PENDING;
   }
 
+  private hasLinkedBug(workflow: Pick<WorkflowPayload, 'id' | 'runType' | 'workItem'>) {
+    return workflow.workItem?.fixWorkflowRunId === workflow.id || workflow.runType === WorkflowRunType.BUG_FIX;
+  }
+
   private async syncBugFixWorkflowOutcome(
     tx: Prisma.TransactionClient,
-    workflowRunId: string,
-    runType: string | null | undefined,
+    workflow: Pick<WorkflowPayload, 'id' | 'runType' | 'workItem'>,
     outcome: 'completed' | 'failed' | 'rework',
   ) {
-    if (runType !== WorkflowRunType.BUG_FIX) {
+    if (!this.hasLinkedBug(workflow)) {
       return;
     }
 
@@ -5570,8 +5434,49 @@ export class WorkflowService {
     };
 
     await tx.workItem.updateMany({
-      where: { fixWorkflowRunId: workflowRunId },
+      where: { fixWorkflowRunId: workflow.id },
       data: { status: statusByOutcome[outcome] },
+    });
+  }
+
+  /** 历史缺陷修复流没有执行计划，进入待执行前补齐，保证本地可以领取。 */
+  private async ensureWorkflowExecutionPlan(tx: Prisma.TransactionClient, workflow: WorkflowPayload) {
+    if (!this.hasLinkedBug(workflow)) return;
+    const existing = await tx.executionPlan.findFirst({ where: { workflowRunId: workflow.id }, select: { id: true } });
+    if (existing) return;
+    await tx.executionPlan.create({
+      data: {
+        workItemId: workflow.workItemId,
+        workflowRunId: workflow.id,
+        status: 'CONFIRMED',
+        strategy: 'SINGLE',
+        items: {
+          create: {
+            title: workflow.workItem.title,
+            description: workflow.workItem.description,
+            target: 'LOCAL',
+            ownerUserId: workflow.workItem.ownerUserId,
+            status: 'READY',
+          },
+        },
+      },
+    });
+  }
+
+  private async resetExecutionItemsForRework(tx: Prisma.TransactionClient, workflow: WorkflowPayload) {
+    await this.ensureWorkflowExecutionPlan(tx, workflow);
+    const plan = workflow.workItem.executionPlans?.find((item) => item.workflowRunId === workflow.id);
+    if (!plan?.items.some((item) => item.status === 'COMPLETED')) return;
+    await tx.executionItem.updateMany({
+      where: { executionPlanId: plan.id, status: 'COMPLETED' },
+      data: {
+        status: 'READY',
+        claimKey: null,
+        claimedAt: null,
+        completedAt: null,
+        completionSummary: null,
+        completionEvidence: Prisma.DbNull,
+      },
     });
   }
 
@@ -5614,7 +5519,7 @@ export class WorkflowService {
       source: 'local_chat_bootstrap',
       label: '本地 Chat 工作流',
       specPlanInput: { workItemId: workflow.workItem.id, repositoryNames },
-      specPlan: buildLocalChatRequirementBootstrap(applyBugFixContext(workflow, workflow.workItem)).specPlan,
+      specPlan: buildLocalChatRequirementBootstrap(applyBugFixContext(workflow.workItem)).specPlan,
     });
   }
 
@@ -5691,6 +5596,22 @@ export class WorkflowService {
       throw new BadRequestException(`Unsupported stage status: ${status}`);
     }
     return entry[0] as StageExecutionStatus;
+  }
+
+  /** 无在线 AI 时启动的工作流，在组织补配凭据后改用可用执行器。 */
+  private async adoptConfiguredAiProvider(workflow: WorkflowPayload) {
+    const organizationId = workflow.workItem?.workspace?.organizationId
+      ?? workflow.workItem?.project?.workspace?.organizationId;
+    if (!organizationId || typeof this.aiInvocationContextService.listOnlineProviders !== 'function') return;
+    const { defaultProvider, providers } = await this.aiInvocationContextService.listOnlineProviders(organizationId);
+    if (providers.some((provider) => provider.id === workflow.aiProvider)) return;
+    const next = defaultProvider ?? providers[0]?.id;
+    if (!next) return;
+    const updated = await this.prisma.workflowRun.updateMany({
+      where: { id: workflow.id, updatedAt: workflow.updatedAt },
+      data: { aiProvider: next, updatedAt: workflow.updatedAt },
+    });
+    if (updated.count === 1) workflow.aiProvider = next;
   }
 
   private resolveAiExecutor(provider?: string | null): AIExecutor {

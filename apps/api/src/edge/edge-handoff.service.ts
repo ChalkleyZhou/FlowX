@@ -43,6 +43,11 @@ export class EdgeHandoffService {
     return this.buildResult(dto, claimed.workflow, claimed.handoff);
   }
 
+  findOwnedHandoff(executionItemId: string, session?: EdgeWorkflowSession) {
+    if (!session?.user?.id) return Promise.resolve(null);
+    return this.workflowService.findExecutionItemHandoff(executionItemId, session.user.id);
+  }
+
   private buildResult(
     dto: StartEdgeHandoffDto,
     workflow: { id: string; status: string },

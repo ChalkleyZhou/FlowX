@@ -35,10 +35,9 @@ export function toBugFixPayload(bug: BugFixWorkItem): BugFixPayload {
   };
 }
 
-/** 直接挂在缺陷上的修复流在上下文边界组装缺陷信息；历史修复需求沿用已存储内容。 */
-export function isDirectBugFixWorkflow(workflow: { runType?: string | null; workItem: { kind?: string } }) {
-  return workflow.workItem.kind === 'BUG'
-    && (workflow.runType === WorkflowRunType.BUG_FIX || workflow.runType === WorkflowRunType.LOCAL_CHAT);
+/** 可能绑定缺陷修复状态的工作流类型。 */
+export function isBugFixRunType(runType: string | null | undefined) {
+  return runType === WorkflowRunType.BUG_FIX || runType === WorkflowRunType.LOCAL_CHAT;
 }
 
 export function buildBugFixContext(bug: BugFixPayload & { acceptanceCriteria?: string | null }) {
@@ -62,8 +61,9 @@ export function buildBugFixContext(bug: BugFixPayload & { acceptanceCriteria?: s
   };
 }
 
-export function applyBugFixContext<T extends BugFixWorkItem>(workflow: { runType?: string | null }, workItem: T): T {
-  if (!isDirectBugFixWorkflow({ runType: workflow.runType, workItem })) return workItem;
+/** 缺陷在上下文边界组装复现信息；历史修复需求沿用已存储内容。 */
+export function applyBugFixContext<T extends BugFixWorkItem>(workItem: T): T {
+  if (workItem.kind !== 'BUG') return workItem;
   return {
     ...workItem,
     ...buildBugFixContext({ ...toBugFixPayload(workItem), acceptanceCriteria: workItem.acceptanceCriteria }),

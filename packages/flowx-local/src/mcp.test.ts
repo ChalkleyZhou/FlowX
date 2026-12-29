@@ -998,6 +998,45 @@ describe('flowx-local MCP server', () => {
     await server.close();
   });
 
+  it('discovers a bug, starts its workflow and returns the local execution handoff', async () => {
+    const homeDir = makeHome();
+    delete process.env.FLOWX_API_TOKEN;
+    await writeCredentials({ apiBaseUrl: 'https://flowx.example/api', apiToken: 'fxpat_x' }, homeDir);
+    const handoff = { workflowRunId: 'wr_bug', executionSessionId: 'session-1', repositories: [{ workflowRepositoryId: 'repo-run-1', workingBranch: 'flowx/bug' }] };
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
+      const url = new URL(String(input));
+      urls.push(`${url.pathname}${url.search}`);
+      if (url.pathname === '/api/work-items') return Response.json(testPage([{ id: 'bug_1', kind: 'BUG', status: 'OPEN' }]));
+      if (url.pathname === '/api/workflow-runs') return Response.json({ id: 'wr_bug', runType: 'BUG_FIX', status: 'REPOSITORY_GROUNDING_PENDING' });
+      if (url.pathname === '/api/cursor-local/workflow-position') return Response.json(testPage([{ workflowRunId: 'wr_bug', kind: 'BUG', status: 'EXECUTION_PENDING', executionItems: [{ id: 'item-1', status: 'READY' }] }]));
+      if (url.pathname === '/api/execution-items/item-1/claim') return Response.json({ id: 'item-1', executionSessionId: 'session-1', handoff });
+      if (url.pathname === '/api/cursor-local/execution-items/item-1/context') return Response.json({ id: 'item-1', handoff });
+      throw new Error(`unexpected url: ${url}`);
+    }));
+    const { client, server } = await connectClient(homeDir);
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const result = await client.callTool({ name, arguments: args });
+      expect(result.isError).toBeUndefined();
+      return JSON.parse(String((result.content as Array<{ text: string }>)[0].text));
+    };
+
+    const tools = (await client.listTools()).tools;
+    expect(tools.find((tool) => tool.name === 'flowx_start_workflow')?.description).toContain('BUG');
+    const bugs = await call('flowx_list_version_work_items', { projectId: 'project-1', kind: 'BUG', status: 'OPEN', page: 1 });
+    expect(urls[0]).toBe('/api/work-items?projectId=project-1&page=1&kind=BUG&status=OPEN');
+    const run = await call('flowx_start_workflow', { workItemId: bugs.items[0].id, userConfirmedStart: true });
+    const position = await call('flowx_get_workflow_position', { workflowRunId: run.id });
+    const executionItemId = position.items[0].executionItems[0].id;
+    expect((await call('flowx_claim_execution_item', { executionItemId, claimKey: 'claim-1' })).handoff).toEqual(handoff);
+    expect((await call('flowx_get_task_context', { executionItemId })).handoff).toEqual(handoff);
+
+    const mixed = await client.callTool({ name: 'flowx_list_version_work_items', arguments: { projectId: 'project-1', cursor: 'c' } });
+    expect(mixed.isError).toBe(true);
+    await client.close();
+    await server.close();
+  });
+
   it('forwards workflow position lookup without deciding the stage locally', async () => {
     const homeDir = makeHome();
     delete process.env.FLOWX_API_TOKEN;

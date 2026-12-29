@@ -39,6 +39,16 @@ const OUTPUT_CONTRACTS: Record<Exclude<LocalWorkflowStage, null>, LocalOutputCon
 };
 
 const POSITION_BY_STATUS: Record<string, Omit<ResolvedLocalPosition, 'outputContract'> & { stage: LocalWorkflowStage }> = {
+  CREATED: {
+    localAction: 'none',
+    stage: null,
+    message: '正在准备代码仓库，请稍后重新查询流程位置。',
+  },
+  REPOSITORY_GROUNDING_PENDING: {
+    localAction: 'none',
+    stage: null,
+    message: '正在准备代码仓库，请稍后重新查询流程位置。',
+  },
   BRAINSTORM_PENDING: {
     localAction: 'generate',
     stage: 'brainstorm',

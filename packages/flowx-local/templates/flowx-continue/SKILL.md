@@ -7,16 +7,21 @@ description: 继续一条 FlowX 流程。先联网读取当前阶段，再让用
 
 在用户要继续、接手或提交一条 FlowX 流程时使用。本地产物可能已经写好，流程也可能由其他人做到一半。
 
+## 启动缺陷修复
+
+用户要修复一个尚未启动流程的缺陷时，用 `flowx_list_version_work_items` 按 `kind=BUG` 查找；不确定版本时省略 `versionId`。只有 `OPEN` 或 `CONFIRMED` 的缺陷可以启动。向用户展示缺陷和将使用的仓库，确认后以 `userConfirmedStart: true` 调用 `flowx_start_workflow`，再按下文读取流程位置。
+
 ## 先看服务器
 
 1. 调用 `flowx_get_workflow_position`。不要用聊天记录、本地文件或 `~/.flowx/current-workflow.json` 判断流程走到哪。
 2. 返回多条时，向用户展示标题和状态，等用户选定一条。
 3. 把选定流程的 `workflowRunId`、当前阶段和 `message` 告诉用户。
 4. `localAction` 为 `wait_for_confirmation`：说明停在网页确认，不要生成下一步。
-5. `localAction` 为 `none`：说明原因。没有可继续的流程时，再问要不要新建；新建走 `flowx-intake-requirement`。
-6. `localAction` 为 `generate`：只处理返回的当前 `stage`。`priorOutputs` 和 `artifacts` 只作上下文，不重做已提交阶段。
+5. `status` 为 `CREATED` 或 `REPOSITORY_GROUNDING_PENDING`：服务端正在准备仓库，稍等几秒后重新查询，不要领取执行项。
+6. `localAction` 为 `none`：说明原因。没有可继续的流程时，再问要不要新建；新建走 `flowx-intake-requirement`。
+7. `localAction` 为 `generate`：只处理返回的当前 `stage`。`priorOutputs` 和 `artifacts` 只作上下文，不重做已提交阶段。
 
-用户确认这条流程和当前阶段后，再 `flowx_bind_workflow`。`workflowRunId`、`executionSessionId` 和 `sourceFingerprint` 只来自当次服务端响应。已有这条流程时不要再走 `flowx-destination` 重选项目。
+用户确认这条流程和当前阶段后，构思、设计和 Spec & Plan 阶段再 `flowx_bind_workflow`；执行阶段按下文领取执行项。`workflowRunId`、`executionSessionId` 和 `sourceFingerprint` 只来自当次服务端响应。已有这条流程时不要再走 `flowx-destination` 重选项目。
 
 ## 这一段怎么生成
 
@@ -27,6 +32,18 @@ description: 继续一条 FlowX 流程。先联网读取当前阶段，再让用
 
 同一段对话里阶段没变，不要重复询问。换阶段或新开对话时重新调用 `flowx_get_workflow_position`。
 
+## 执行阶段先领取
+
+`stage` 为 `execution` 时，先取得本次交接信息，再开始开发：
+
+1. 从流程位置的 `executionItems` 中选择执行项。有多个可领取项时让用户选择。
+2. 执行项为 `READY`：用户确认后调用 `flowx_claim_execution_item`。`claimKey` 使用新的唯一值，例如 `<executionItemId>-<当前时间>`；网络失败重试时沿用同一个值。
+3. 执行项已由当前用户领取：调用 `flowx_get_task_context` 取回交接信息。
+4. 读取响应中的 `handoff`，记下 `workflowRunId`、`executionSessionId`，以及目标仓库的 `workflowRepositoryId`、`baseBranch` 和 `workingBranch`。缺陷的复现步骤、实际行为和预期行为在 `handoff.workItem` 中。
+5. 在对应仓库切到 `workingBranch`。该分支已存在（例如返工）时沿用已有提交；不存在时从 `baseBranch` 新建，不要用 `git checkout -B` 覆盖已有分支。
+
+没有 `handoff` 时停止并说明服务端返回的状态，不要猜测标识。
+
 ## 提交
 
 按当前阶段 handoff 提交，不要猜测标识：
@@ -34,7 +51,7 @@ description: 继续一条 FlowX 流程。先联网读取当前阶段，再让用
 - 构思：确认后的完整 `prd.md` 调用 `flowx_submit_brainstorm`。
 - 设计：确认后的 `design.md` 和 HTML 调用 `flowx_submit_design`。
 - Spec & Plan：先 `flowx_upload_artifact` 上传 `spec.md`（`SPEC_MARKDOWN`）和 `plan.md`（`PLAN_MARKDOWN`），再 `flowx_submit_spec_plan`。
-- 执行：先用本次 `executionSessionId` 调用 `flowx_execution_checkpoint`，处理待办命令；有实质进展时携带 `progressSummary`，说明已完成什么、正在做什么，普通保活可省略。再 `flowx_collect_git_report`，通过 `flowx_report_completion` 显式携带该会话 ID 提交。运行期间的检查点、取消和恢复规则见 `flowx-local-execution` 的“执行检查点与运行控制”，使用自己的开发技能时同样适用。
+- 执行：先用本次 `executionSessionId` 调用 `flowx_execution_checkpoint`，处理待办命令；有实质进展时携带 `progressSummary`，说明已完成什么、正在做什么，普通保活可省略。把改动提交并推送到 `workingBranch` 后，再 `flowx_collect_git_report`，通过 `flowx_report_completion` 显式携带 `handoff` 中的会话 ID 和 `workflowRepositoryId` 提交。运行期间的检查点、取消和恢复规则见 `flowx-local-execution` 的“执行检查点与运行控制”，使用自己的开发技能时同样适用。
 
 上传结果为 `queued: true` 时先执行 `flowx-local sync`，确认成功后再用 Artifact ID 完成阶段。指纹不一致时重新拉取 handoff，不复用旧产物。提交成功后停止，等待网页确认。
 

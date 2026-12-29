@@ -52,6 +52,7 @@ description: 仅在用户明确要求把事项新建、登记或发起到 FlowX 
    用户选择「启动」后，以 `userConfirmedStart: true` 调用 `flowx_start_workflow`。
    用户选择「先不启动」时结束，不调用 `flowx_start_workflow`。
    禁止在未确认时启动。
+   缺陷启动后会变为修复中，仓库准备完成后停在待执行阶段，由用户选择本地或云端执行。
 
 6. **启动后分支**
    - 展示启动结果，询问现在是否继续。

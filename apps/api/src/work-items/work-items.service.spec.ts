@@ -376,10 +376,13 @@ describe('WorkItemsService bug deletion', () => {
       id: 'bug-1',
       workflowRuns: { none: { status: { notIn: ['DONE', 'FAILED'] } } },
       OR: [{ fixWorkflowRunId: null }, { fixWorkflowRun: { is: { status: { in: ['DONE', 'FAILED'] } } } }],
-      executionPlans: { none: { items: { some: { OR: [
-        { status: { notIn: ['READY', 'COMPLETED', 'CANCELLED'] } },
-        { status: 'READY', executionPlan: { workflowRunId: { not: null } } },
-      ] } } } },
+      executionPlans: { none: {
+        OR: [{ workflowRunId: null }, { workflowRun: { is: { status: { not: 'FAILED' } } } }],
+        items: { some: { OR: [
+          { status: { notIn: ['READY', 'COMPLETED', 'CANCELLED'] } },
+          { status: 'READY', executionPlan: { workflowRunId: { not: null } } },
+        ] } },
+      } },
     } });
   });
 });

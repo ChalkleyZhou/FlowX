@@ -37,7 +37,7 @@ flowchart TD
 | 参与人 | ✓ | ✓ | ✓ | `WorkItemMember(role=PARTICIPANT)`，多选 |
 | 项目标签 | ✓ | ✓ | ✓ | 项目内 `WorkItemLabel` 关联 |
 | 评论、普通附件 | ✓ | ✓ | ✓ | `WorkItemComment`、`WorkItemAttachment`，目标共享能力 |
-| 工作流、执行计划 | ✓ | ✓ | ✓ | 按状态和类型确定可执行操作 |
+| 工作流、执行计划 | ✓ | ✓ | ✓ | 统一由 `WorkflowService.createWorkflowRun` 启动并绑定执行计划；缺陷跳过前置阶段 |
 | 需求专属内容、需求变更 | ✓ | — | — | 验收标准、功能模块、风险影响、产品需求文档及 `RequirementChange` |
 | 需求排期与构思 | ✓ | — | — | 需求规划、ideation 和既有排期服务 |
 | 严重程度、分支、预期与实际行为 | — | ✓ | ✓ | 问题与缺陷的现有内容字段 |
@@ -48,11 +48,13 @@ flowchart TD
 
 缺陷验证者负责复验。通用工作项和 `/bugs` 创建、更新共用组织成员校验与事务写入。创建省略 `verifierUserId` 时默认使用当前创建者，更新省略时保留，传 `null` 清空，传成员 ID 替换原验证者。详情通过 `members` 返回各角色，列表仅加载验证者关系。已修复且未指派时提示复验，状态仍可继续流转。云效导入和重新同步按成员映射写入，未匹配时保留已有值。
 
-缺陷详情通过 `POST /bugs/:id/fix-workflow` 发起 `BUG_FIX` 工作流，由 `WorkflowService` 负责 bootstrap、自动执行和结果回写。工作流的 `workItemId` 直接指向该缺陷，不再创建修复需求；执行、审查和端侧交接使用由缺陷字段组装的上下文。人工确认通过后缺陷更新为 `FIXED`。`fixWorkItemId` 仅保留历史修复需求关联，旧工作流不迁移，同一缺陷的新一轮修复同样直接挂在缺陷上。
+缺陷工作流与需求、问题共用 `WorkflowService.createWorkflowRun`。`POST /workflow-runs`、`POST /work-items/:id/workflow-runs` 和 `POST /bugs/:id/fix-workflow` 都走这条路径。缺陷须为 `OPEN` 或 `CONFIRMED`，创建 `BUG_FIX` 工作流时在同一事务中绑定执行计划、写入 `fixWorkflowRunId` 并把缺陷改为 `FIXING`。仓库准备完成后跳过构思和设计，停在 `EXECUTION_PENDING`，由用户选择本地或云端执行，完成后进入 `REVIEW_PENDING`。工作项为缺陷时，执行、审查和端侧交接都使用由缺陷字段组装的上下文。人工审核结果按 `fixWorkflowRunId` 回写缺陷状态：通过为 `FIXED`，返工为 `FIXING`，失败为 `CONFIRMED`。`fixWorkItemId` 仅保留历史修复需求关联，旧工作流不迁移，同一缺陷的新一轮修复同样直接挂在缺陷上。
 
 缺陷状态实际变为 `FIXED`、`WONT_FIX` 或 `CLOSED` 时，快速切换、完整编辑和通用更新均在保存成功后通知当前验证者。验证者本人关闭时跳过验证提醒。负责人、参与人和验证者按用户 ID 合并通知。仅修改验证者或重复保存相同状态时不触发验证提醒。
 
 三类工作项的工作流共用删除规则。删除工作流时，绑定执行计划中 `IN_PROGRESS` 和 `BLOCKED` 的执行项重置为 `READY`，`COMPLETED` 和 `CANCELLED` 保持不变；关联的 `FIXING` 缺陷恢复为 `CONFIRMED`。详见 [工作流删除](../../system-design.md#工作流删除)。
+
+返工或回退到执行及更早阶段时，已完成的执行项重置为 `READY`。失败工作流的执行项保留原状态以便恢复，但不出现在端侧任务列表，也不阻止删除工作项。删除缺陷时会一并删除其已结束的工作流。
 
 `WorkItemInsightService` 提供面向问答的工作项只读检索与统计，适用范围为指定组织内启用项目中的全部工作项类型。未完成指需求和问题的 `ACTIVE`、`OPEN`、`IN_PROGRESS`，以及缺陷的 `OPEN`、`CONFIRMED`、`REPRODUCING`、`FIXING`。成员筛选区分负责人、参与人和验证者。工作项详情仍由 `WorkItemsService` 读取。钉钉问答机器人复用这些服务，不提供写入。
 
@@ -101,7 +103,8 @@ flowchart TD
 - `BugDetailPage` 仍有独立的公共字段表单及保存路径。`/bugs` 的部分公共字段校验和写入也存在独立实现。保留缺陷专属流程的同时，逐步收敛到统一公共属性组件和领域服务。
 - 评论和普通附件目前主要通过缺陷专属 API 和页面使用，数据归属已经定义在工作项上。后续建成工作项公共能力时需同步补齐需求、问题及相应详情和权限。
 - 列表「导出全部」目前只在缺陷列表提供。后续接入需求、问题和版本工作台时，应复用各自列表的筛选与排序，并沿用 Web 的 `ListExportButton` 和 `list-export`。该能力仅供网页下载，本地工具不提供导出。
-- `BUG_FIX` 工作流沿用原有行为，不绑定执行计划，执行项不会出现在端侧任务列表。后续如需本地领取缺陷修复，应单独接入执行计划，并处理失败后的缺陷删除限制。
+- 升级前已在执行的 `BUG_FIX` 工作流按原逻辑结束；这类没有执行计划的工作流在返工或回退到执行阶段时补建执行计划。
+- `WorkItemDetailPage` 只在存在已确认且未绑定的执行计划时显示「启动工作流」，缺陷通常从缺陷详情发起。
 - 本地工作项工具通过 `flowx_list_organization_members` 发现组织成员，复用 `flowx_create_work_item` 和 `flowx_update_work_item` 写入验证者。负责人清空等契约仍有差异，见 [端侧已知差异及迁移方向](../../../packages/flowx-local/docs/tool-design.md#已知差异及迁移方向)。
 
 这些条目用于指导后续相关能力改造。当前入口是否已有完整支持，以实际代码及测试为准。
