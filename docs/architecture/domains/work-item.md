@@ -51,6 +51,8 @@ flowchart TD
 
 缺陷状态实际变为 `FIXED`、`WONT_FIX` 或 `CLOSED` 时，快速切换、完整编辑和通用更新均在保存成功后通知当前验证者。验证者本人关闭时跳过验证提醒。负责人、参与人和验证者按用户 ID 合并通知。仅修改验证者或重复保存相同状态时不触发验证提醒。
 
+`WorkItemInsightService` 提供面向问答的工作项只读检索与统计，适用范围为指定组织内启用项目中的全部工作项类型。未完成指需求和问题的 `ACTIVE`、`OPEN`、`IN_PROGRESS`，以及缺陷的 `OPEN`、`CONFIRMED`、`REPRODUCING`、`FIXING`。成员筛选区分负责人、参与人和验证者。工作项详情仍由 `WorkItemsService` 读取。钉钉问答机器人复用这些服务，不提供写入。
+
 ## 公共字段与操作语义
 
 - `ownerUserId` 表示工作项负责人。负责人和参与人均需通过组织归属校验。
@@ -73,6 +75,7 @@ flowchart TD
 | Web | `/requirements`、`/issues`、`/bugs`、版本工作台、`/work-items/:id`、`/bugs/:bugId` 及其他关联入口 |
 | 创建与导入 | 通用创建、版本快速创建、缺陷创建、原型导入、外部集成导入等实际写入入口 |
 | 本地工具 | `flowx_create_work_item`、`flowx_update_work_item`、`flowx_list_version_work_items` 等 |
+| 钉钉机器人 | `apps/api/src/dingtalk-robot`，只读统计和详情查询 |
 
 公共能力优先由 `WorkItemsService` 或工作项领域的共享能力服务提供。类型专属接口、版本接口和导入路径复用公共校验、写入及通知逻辑。Web 类型和 API 映射通过 `apps/web/src/types.ts` 与 `apps/web/src/api.ts`，端云共享契约和 MCP 参数需要同步检查 `packages/flowx-protocol` 与 `packages/flowx-local`。
 

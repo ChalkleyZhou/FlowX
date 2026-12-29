@@ -24,6 +24,7 @@ import { WorkflowModule } from './workflow/workflow.module';
 import { WorkspacesModule } from './workspaces/workspaces.module';
 import { PluginsModule } from './plugins/plugins.module';
 import { WorkItemsModule } from './work-items/work-items.module';
+import { DingTalkRobotModule } from './dingtalk-robot/dingtalk-robot.module';
 
 @Module({
   imports: [
@@ -52,6 +53,7 @@ import { WorkItemsModule } from './work-items/work-items.module';
     WorkflowModule,
     PluginsModule,
     WorkItemsModule,
+    DingTalkRobotModule,
   ],
   providers: [
     {

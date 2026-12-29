@@ -296,6 +296,29 @@ export class DingTalkNotificationService {
     return WORK_ITEM_STATUS_LABELS[value] ?? value;
   }
 
+  /** 用钉钉 staffId 换取 unionId；查询失败时抛错，便于调用方区分故障和未匹配。 */
+  async fetchStaffUnionId(staffId: string, corpId: string) {
+    const accessToken = await this.getAppAccessToken(corpId);
+    if (!accessToken) {
+      throw new Error('DingTalk access token is unavailable.');
+    }
+    const url = new URL('https://oapi.dingtalk.com/topapi/v2/user/get');
+    url.searchParams.set('access_token', accessToken);
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userid: staffId, language: 'zh_CN' }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const payload = (await response.json().catch(() => null)) as
+      | { errcode?: number | string; result?: { unionid?: string; unionId?: string } }
+      | null;
+    if (!response.ok || !payload || Number(payload.errcode ?? -1) !== 0) {
+      throw new Error(`DingTalk staff lookup failed: ${response.status} ${payload?.errcode ?? 'unknown'}`);
+    }
+    return this.pickString(payload.result?.unionid, payload.result?.unionId);
+  }
+
   async fetchStaffEmail(flowxUserId: string, corpId: string) {
     const staffId = await this.resolveStaffId(flowxUserId, corpId);
     if (!staffId) {

@@ -5,6 +5,7 @@ import { ReviewArtifactsModule } from '../review-artifacts/review-artifacts.modu
 import { WorkflowModule } from '../workflow/workflow.module';
 import { WorkItemsController } from './work-items.controller';
 import { WorkItemsService } from './work-items.service';
+import { WorkItemInsightService } from './work-item-insight.service';
 
-@Module({ imports: [AiModule, NotificationsModule, ReviewArtifactsModule, WorkflowModule], controllers: [WorkItemsController], providers: [WorkItemsService], exports: [WorkItemsService] })
+@Module({ imports: [AiModule, NotificationsModule, ReviewArtifactsModule, WorkflowModule], controllers: [WorkItemsController], providers: [WorkItemsService, WorkItemInsightService], exports: [WorkItemsService, WorkItemInsightService] })
 export class WorkItemsModule {}

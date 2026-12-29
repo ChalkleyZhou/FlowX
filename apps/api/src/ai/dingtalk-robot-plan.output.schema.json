@@ -1,0 +1,158 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "intent",
+    "queries"
+  ],
+  "properties": {
+    "intent": {
+      "enum": [
+        "QUERY",
+        "READ_ONLY",
+        "UNSUPPORTED",
+        "UNCLEAR"
+      ]
+    },
+    "queries": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tool",
+          "projectId",
+          "versionId",
+          "member",
+          "target",
+          "keyword",
+          "label",
+          "status",
+          "kind",
+          "priority",
+          "collection",
+          "memberRole",
+          "unfinishedOnly",
+          "workItemStatuses",
+          "severities",
+          "planningStatus",
+          "limit"
+        ],
+        "properties": {
+          "tool": {
+            "enum": [
+              "MEMBERS",
+              "PROJECTS",
+              "VERSIONS",
+              "REPOSITORIES",
+              "LABELS",
+              "WORK_ITEMS",
+              "WORK_ITEM_DETAIL",
+              "TASKS",
+              "TASK_CONTEXT",
+              "WORKFLOWS",
+              "WORKFLOW_DETAIL",
+              "CASE_LIBRARIES",
+              "CASE_MODULES",
+              "TEST_CASES",
+              "TEST_DESIGNS",
+              "TEST_REQUESTS",
+              "TEST_RUNS",
+              "TEST_REPORTS"
+            ]
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "versionId": {
+            "type": "string"
+          },
+          "member": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "keyword": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string"
+          },
+          "collection": {
+            "type": "string"
+          },
+          "memberRole": {
+            "enum": [
+              "OWNER",
+              "PARTICIPANT",
+              "VERIFIER"
+            ]
+          },
+          "unfinishedOnly": {
+            "type": "boolean"
+          },
+          "workItemStatuses": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "ACTIVE",
+                "OPEN",
+                "IN_PROGRESS",
+                "RESOLVED",
+                "CLOSED",
+                "WONT_FIX",
+                "CONFIRMED",
+                "REPRODUCING",
+                "FIXING",
+                "FIXED",
+                "VERIFIED",
+                "DONE",
+                "FAILED",
+                "CANCELLED",
+                "ARCHIVED"
+              ]
+            }
+          },
+          "severities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "LOW",
+                "MEDIUM",
+                "HIGH",
+                "CRITICAL"
+              ]
+            }
+          },
+          "planningStatus": {
+            "type": "string",
+            "enum": [
+              "",
+              "UNSCHEDULED",
+              "SCHEDULED",
+              "IN_PROGRESS",
+              "DONE"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
+        }
+      }
+    }
+  }
+}

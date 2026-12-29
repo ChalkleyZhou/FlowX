@@ -178,17 +178,20 @@ export class EdgeTasksService {
   async listWorkflowPositions(filters: PaginationQuery & {
     workspaceId?: string;
     workflowRunId?: string;
+    projectId?: string;
     session?: EdgeWorkflowSession;
     q?: string;
   }) {
     const paging = parsePagination(filters);
     const workspaceId = filters.workspaceId?.trim() || undefined;
+    const projectId = filters.projectId?.trim() || undefined;
     const workflowRunId = filters.workflowRunId?.trim() || undefined;
     const organizationId = filters.session?.organization?.id?.trim() || undefined;
     const where: Prisma.WorkflowRunWhereInput = {
         ...(workflowRunId ? { id: workflowRunId } : { status: { notIn: ['DONE', 'FAILED'] } }),
-        ...(workspaceId || organizationId ? { workItem: {
+        ...(workspaceId || projectId || organizationId ? { workItem: {
           ...(workspaceId ? { workspaceId } : {}),
+          ...(projectId ? { projectId } : {}),
           ...(organizationId ? { project: { workspace: { organizationId } } } : {}),
         } } : {}),
       };

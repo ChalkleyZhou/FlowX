@@ -64,4 +64,14 @@ describe('DingTalkNotificationService.fetchStaffEmail', () => {
     await expect(createService().fetchStaffEmail('user-1', 'corp-1')).resolves.toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('用 staffId 查询 unionId，查询失败时抛错', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ access_token: 'token-1', expires_in: 7200 }) });
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ errcode: 0, result: { unionid: 'union-1' } }) });
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ errcode: 88 }) });
+    const service = createService();
+    await expect(service.fetchStaffUnionId('staff-1', 'corp-1')).resolves.toBe('union-1');
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ userid: 'staff-1', language: 'zh_CN' });
+    await expect(service.fetchStaffUnionId('staff-1', 'corp-1')).rejects.toThrow('88');
+  });
 });
