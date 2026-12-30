@@ -79,7 +79,7 @@ description: 仅在用户明确要求把事项新建、登记或发起到 FlowX 
 - 编辑：`flowx_update_work_item`，只传用户要改的字段。创建人和创建时间不能改。
 - 标签：先查询工作项所属项目的已有标签，再传 `labelIds`。省略时保留原标签，`[]` 清空，非空数组整体替换；不自动继承来源工作项标签。标签仅为参考元信息，不改变工作流阶段、执行控制或人工确认门禁。
 - 移出版本：`flowx_update_work_item` 传 `versionId: null`。工作项保留，只解除版本归属。不要用 `flowx_delete_work_item` 代替。
-- 删除：先说明会移除工作流、构思、排期和原型材料，关联缺陷与问题会保留但解除关联。用户确认后才传 `userConfirmedDelete: true`。执行中，或已纳入测试设计、提测时，服务端会拒绝。
+- 删除：只有创建者或组织管理员（主管理员、子管理员）可以删除。先看 `flowx_list_version_work_items` 返回的 `canDelete`，为 `false` 或服务端以无权限拒绝时，告知用户联系创建者或管理员，不要重试。有权限时先说明会移除工作流、构思、排期和原型材料，关联缺陷与问题会保留但解除关联。用户确认后才传 `userConfirmedDelete: true`。执行中，或已纳入测试设计、提测时，服务端会拒绝。
 - 文字变更：`flowx_submit_work_item_change`。`SUPPLEMENT` 继续当前流程，`RESTART` 重新走一轮。确认原文和方式后才传 `userConfirmedChange: true`。同一次提交重试时复用同一个 `requestId`。
 - 换包重走：`flowx_submit_work_item_prototype_change`，传入用户确认的本地 `.zip` 路径，不超过 20 MiB。说明可留空。
 - 变更已保存但新流程还没启动：用户确认后调用 `flowx_retry_work_item_change`，不要再创建一条变更。

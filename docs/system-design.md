@@ -166,6 +166,8 @@ Workspace
 
 `GET /work-items/:id`、通用工作项创建、`PATCH /work-items/:id`、`GET /bugs/:id`、`PATCH /bugs/:id` 和 `PATCH /bugs/:id/status` 在响应中追加只读字段 `creatorName`，无法解析时为 `null`。解析逻辑位于 `apps/api/src/work-items/work-item-creator.service.ts`，与缺陷导出共用；列表接口不返回该字段，原有 `createdByUserId`、`createdByName`、`reportedByUserId` 保持不变。
 
+`DELETE /work-items/:id` 在组织归属校验后、业务状态校验前检查删除权限，判定逻辑位于 `apps/api/src/work-items/work-item-delete-permission.ts`。调用者必须是工作项所属项目组织的成员，且为创建者（`createdByUserId`，为空时取 `reportedByUserId`）或角色为 `admin`、`sub_admin`，否则返回 403。`GET /work-items`、`GET /projects/:projectId/versions/:versionId/work-items`、通用工作项创建、详情和更新，以及 `GET /bugs/:id`、`PATCH /bugs/:id`、`PATCH /bugs/:id/status` 在响应中追加 `canDelete`。该字段只表示身份权限，不代表已满足工作流和执行项的删除条件。
+
 `GET /bugs/export` 接收与 `GET /bugs` 相同的筛选和排序参数，`projectId` 必填，不分页。接口返回 `{ items, total }`，每项只包含导出字段，`members` 同时包含验证者和参与人，`creatorName` 依次取 `createdByName`、`createdByUserId` 对应用户和 `reportedByUser`。超过 10000 条时返回 400。Web 在浏览器中按所选字段生成 `.xlsx`。
 
 `POST /workflow-runs`、`POST /work-items/:id/workflow-runs` 和 `POST /bugs/:id/fix-workflow` 统一调用 `WorkflowService.createWorkflowRun`。目标为缺陷时要求 `OPEN` 或 `CONFIRMED`，默认使用缺陷绑定的仓库，否则使用工作区可用仓库；在同一事务中创建 `BUG_FIX` 工作流、绑定执行计划、写入 `fixWorkflowRunId` 并将缺陷置为 `FIXING`。`WorkflowRun.workItemId` 和缺陷专属接口响应中的 `workItem.id` 均为缺陷 ID。缺陷专属接口仍接受 `autoStart`，但响应固定返回 `autoStart: false`。工作项 `kind=BUG` 时，执行、审查和本地交接在上下文边界组装缺陷描述、复现步骤、实际行为和预期行为，不回写缺陷正文。历史上通过 `fixWorkItemId` 关联修复需求的旧工作流保持原关联并沿用其已存储内容。仓库 grounding 完成后跳过构思和设计，直接写入已完成的 `SPEC_PLAN`，停在 `EXECUTION_PENDING`。执行完成后进入 `REVIEW_PENDING`，人工审核结果按 `fixWorkflowRunId` 回写缺陷状态。升级前以 `triggerType=bug_fix` 启动的执行仍进入人工审核；此时若尚未进行 AI 审查，发起 AI 审查按首次审查处理。

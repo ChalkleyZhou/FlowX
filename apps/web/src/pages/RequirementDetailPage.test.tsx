@@ -22,7 +22,7 @@ vi.mock('../components/RequirementSchedulingPanel', () => ({ RequirementScheduli
 vi.mock('../components/RequirementChangesPanel', () => ({ RequirementChangesPanel: ({ requirementId }: { requirementId: string }) => <section data-changes-requirement={requirementId}>需求变更入口</section> }));
 
 const requirement: Requirement = {
-  id: 'requirement-1', title: '需求接续', description: '保留已有研发流程', acceptanceCriteria: '可以继续流程',
+  id: 'requirement-1', canDelete: true, title: '需求接续', description: '保留已有研发流程', acceptanceCriteria: '可以继续流程',
   ideationStatus: 'FINALIZED',
   project: { id: 'project-1', name: 'FlowX', workspace: { id: 'workspace-1', name: '研发', repositories: [] } },
   workflowRuns: [],
@@ -250,6 +250,13 @@ describe('RequirementDetailPage 流程接续', () => {
     expect(container.textContent).toContain('新的描述');
     expect(container.textContent).toContain('登录');
     expect(container.textContent).toContain('影响已登录会话');
+  });
+
+  it('没有删除权限时隐藏删除入口', async () => {
+    vi.mocked(api.getRequirement).mockResolvedValue({ ...requirement, canDelete: false });
+    await renderPage();
+    expect(container.textContent).toContain('需求接续');
+    expect(container.textContent).not.toContain('删除需求');
   });
 
   it('确认后删除需求并回到列表，取消或失败时留在详情', async () => {

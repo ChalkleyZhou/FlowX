@@ -13,8 +13,9 @@ export class WorkItemsController {
   constructor(private readonly workItemsService: WorkItemsService) {}
 
   @Get('work-items')
-  listGlobal(@Query() query: ListWorkItemsDto, @Req() req: WorkItemsRequest) {
-    return this.workItemsService.listGlobal(query, req.authSession);
+  async listGlobal(@Query() query: ListWorkItemsDto, @Req() req: WorkItemsRequest) {
+    const page = await this.workItemsService.listGlobal(query, req.authSession);
+    return { ...page, items: await this.workItemsService.withDeletePermission(page.items, req.authSession) };
   }
 
   @Post('work-items')
@@ -22,27 +23,33 @@ export class WorkItemsController {
     if (!dto.projectId || !dto.versionId) {
       throw new BadRequestException('创建工作项必须指定 projectId 和 versionId。');
     }
-    return this.workItemsService.create(dto.projectId, dto.versionId, dto, req.authSession);
+    return this.withDeletePermission(this.workItemsService.create(dto.projectId, dto.versionId, dto, req.authSession), req);
   }
 
   @Get('projects/:projectId/versions/:versionId/work-items')
-  list(@Param('projectId') projectId: string, @Param('versionId') versionId: string, @Query() query: ListWorkItemsDto, @Req() req: WorkItemsRequest) {
-    return this.workItemsService.listByVersion(projectId, versionId, query, req.authSession);
+  async list(@Param('projectId') projectId: string, @Param('versionId') versionId: string, @Query() query: ListWorkItemsDto, @Req() req: WorkItemsRequest) {
+    const page = await this.workItemsService.listByVersion(projectId, versionId, query, req.authSession);
+    return { ...page, items: await this.workItemsService.withDeletePermission(page.items, req.authSession) };
   }
 
   @Post('projects/:projectId/versions/:versionId/work-items')
   create(@Param('projectId') projectId: string, @Param('versionId') versionId: string, @Body() dto: CreateWorkItemDto, @Req() req: WorkItemsRequest) {
-    return this.workItemsService.create(projectId, versionId, dto, req.authSession);
+    return this.withDeletePermission(this.workItemsService.create(projectId, versionId, dto, req.authSession), req);
   }
 
   @Get('work-items/:id')
   findOne(@Param('id') id: string, @Req() req: WorkItemsRequest) {
-    return this.workItemsService.findOne(id, req.authSession);
+    return this.withDeletePermission(this.workItemsService.findOne(id, req.authSession), req);
   }
 
   @Patch('work-items/:id')
   update(@Param('id') id: string, @Body() dto: UpdateWorkItemDto, @Req() req: WorkItemsRequest) {
-    return this.workItemsService.update(id, dto, req.authSession);
+    return this.withDeletePermission(this.workItemsService.update(id, dto, req.authSession), req);
+  }
+
+  private async withDeletePermission<T extends { projectId: string }>(pending: Promise<T>, req: WorkItemsRequest) {
+    const [item] = await this.workItemsService.withDeletePermission([await pending], req.authSession);
+    return item;
   }
 
   @Delete('work-items/:id')

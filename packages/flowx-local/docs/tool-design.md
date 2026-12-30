@@ -53,6 +53,7 @@ Skill 模板通过统一的业务词汇及调用入口引导 Agent。
 | 工作项列表 | `flowx_list_version_work_items` 统一查询三类工作项，保留过滤、游标和领域返回字段；省略 `versionId` 时按项目分页查询 |
 | 创建 | `flowx_create_work_item` 根据 `kind` 使用公共字段和类型专属字段 |
 | 更新 | `flowx_update_work_item` 按工作项 ID 只发送明确修改的字段 |
+| 删除 | `flowx_delete_work_item` 由服务端校验创建者或组织管理员身份；列表、创建和更新工具透传 `canDelete`，旧客户端同样受服务端限制 |
 | 关联对象查询 | 例如 `flowx_list_project_labels` 搜索真实项目标签；其他关联对象的发现能力随实际业务需求适配 |
 | 执行 | `flowx_start_workflow` 统一启动三类工作项；`flowx_get_workflow_position` 提供执行项，`flowx_claim_execution_item` 和 `flowx_get_task_context` 返回本地交接信息；复用进度、证据、完成和控制工具 |
 | 操作引导 | `flowx-intake-requirement`、`flowx-destination`、`flowx-continue` 等既有 Skill 模板 |

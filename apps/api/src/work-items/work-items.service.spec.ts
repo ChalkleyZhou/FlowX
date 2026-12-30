@@ -364,6 +364,7 @@ describe('WorkItemsService bug organization', () => {
 describe('WorkItemsService bug deletion', () => {
   it('允许删除只有未启动默认执行项的缺陷，并在写入时校验执行状态', async () => {
     const prisma = {
+      userOrganization: { findUnique: vi.fn().mockResolvedValue({ role: 'admin' }) },
       workItem: {
         findUnique: vi.fn().mockResolvedValue({ id: 'bug-1', kind: 'BUG', project: { workspace: { organizationId: 'org-1' } } }),
         delete: vi.fn().mockResolvedValue({ id: 'bug-1' }),
@@ -371,7 +372,7 @@ describe('WorkItemsService bug deletion', () => {
     };
     const service = new WorkItemsService(prisma as never, {} as never);
 
-    await expect(service.remove('bug-1', { organization: { id: 'org-1' } })).resolves.toMatchObject({ id: 'bug-1' });
+    await expect(service.remove('bug-1', { user: { id: 'admin-1' }, organization: { id: 'org-1' } })).resolves.toMatchObject({ id: 'bug-1' });
     expect(prisma.workItem.delete).toHaveBeenCalledWith({ where: {
       id: 'bug-1',
       workflowRuns: { none: { status: { notIn: ['DONE', 'FAILED'] } } },
@@ -390,6 +391,7 @@ describe('WorkItemsService bug deletion', () => {
 describe('WorkItemsService requirement deletion', () => {
   it('允许删除只有未启动执行项的需求', async () => {
     const prisma = {
+      userOrganization: { findUnique: vi.fn().mockResolvedValue({ role: 'admin' }) },
       workItem: {
         findUnique: vi.fn().mockResolvedValue({
           id: 'requirement-1',
@@ -406,13 +408,14 @@ describe('WorkItemsService requirement deletion', () => {
     };
     const service = new WorkItemsService(prisma as never, {} as never);
 
-    await expect(service.remove('requirement-1', { organization: { id: 'org-1' } }))
+    await expect(service.remove('requirement-1', { user: { id: 'admin-1' }, organization: { id: 'org-1' } }))
       .resolves.toMatchObject({ id: 'requirement-1' });
     expect(prisma.workItem.delete).toHaveBeenCalledWith({ where: { id: 'requirement-1' } });
   });
 
   it('拒绝删除已绑定工作流但仍为 READY 的执行项', async () => {
     const prisma = {
+      userOrganization: { findUnique: vi.fn().mockResolvedValue({ role: 'admin' }) },
       workItem: {
         findUnique: vi.fn().mockResolvedValue({
           id: 'requirement-2',
@@ -429,7 +432,7 @@ describe('WorkItemsService requirement deletion', () => {
     };
     const service = new WorkItemsService(prisma as never, {} as never);
 
-    await expect(service.remove('requirement-2', { organization: { id: 'org-1' } }))
+    await expect(service.remove('requirement-2', { user: { id: 'admin-1' }, organization: { id: 'org-1' } }))
       .rejects.toThrow('请先完成或取消所有执行项后再删除工作项。');
     expect(prisma.workItem.delete).not.toHaveBeenCalled();
   });

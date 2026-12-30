@@ -295,6 +295,8 @@ export interface RequirementChangePayload {
 }
 
 export interface Requirement {
+  /** 当前用户是否有删除权限，仅创建者和组织管理员为 true。 */
+  canDelete?: boolean;
   updatedAt?: string;
   labels?: ProjectLabelSummary[];
   _count?: { workflowRuns?: number; assignments?: number; requirementRepositories?: number; ideationSessions?: number; ideationArtifacts?: number };
@@ -381,6 +383,8 @@ export interface WorkItem {
   executionPlans?: ExecutionPlan[];
   /** 服务端解析的创建者名称，仅详情、创建和更新接口返回。 */
   creatorName?: string | null;
+  /** 当前用户是否有删除权限，仅创建者和组织管理员为 true。 */
+  canDelete?: boolean;
   updatedAt: string;
   createdAt: string;
 }
@@ -743,6 +747,8 @@ export interface Bug {
   updatedAt?: string;
   /** 服务端解析的创建者名称，仅详情、编辑和状态切换接口返回。 */
   creatorName?: string | null;
+  /** 当前用户是否有删除权限，仅创建者和组织管理员为 true。 */
+  canDelete?: boolean;
   labels?: ProjectLabelSummary[];
   id: string;
   displayCode?: string | null;

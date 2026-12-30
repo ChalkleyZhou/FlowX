@@ -172,9 +172,11 @@ export function RequirementDetailPage() {
               <Link to={`/quality/test-designs/new?${new URLSearchParams({ projectId: requirement.project.id, projectVersionId: requirement.versionId ?? '', workItemId: requirement.id })}`}>准备测试</Link>
             </Button>
             <Button variant="outline" type="button" onClick={() => void openEdit()}>编辑</Button>
-            <Button variant="outline" type="button" disabled={deleting} onClick={() => void handleDelete()}>
-              {deleting ? '删除中...' : '删除需求'}
-            </Button>
+            {requirement.canDelete ? (
+              <Button variant="outline" type="button" disabled={deleting} onClick={() => void handleDelete()}>
+                {deleting ? '删除中...' : '删除需求'}
+              </Button>
+            ) : null}
             <Button variant="outline" asChild>
               <Link to={`/work-items/${requirement.id}#scheduling`}>排期</Link>
             </Button>

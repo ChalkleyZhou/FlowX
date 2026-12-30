@@ -6,17 +6,21 @@ export function OrganizationMemberMultiSelect({
   value,
   selectedMembers = [],
   onChange,
+  onClose,
   disabled = false,
 }: {
   value: string[];
   selectedMembers?: OrganizationMember[];
   onChange: (value: string[]) => void;
+  /** 选择框收起时触发，供调用方合并提交本次多选。 */
+  onClose?: () => void;
   disabled?: boolean;
 }) {
   const [members, setMembers] = useState<OrganizationMember[]>(selectedMembers);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const closeRef = useRef(onClose); closeRef.current = onClose;
   const selectedMemberKey = selectedMembers.map(member => member.id).join(',');
 
   useEffect(() => {
@@ -31,14 +35,26 @@ export function OrganizationMemberMultiSelect({
     return () => { active = false; };
   }, [selectedMemberKey]);
 
+  const closable = Boolean(onClose);
   useEffect(() => {
     if (!open) return;
+    function dismiss() {
+      setOpen(false);
+      closeRef.current?.();
+    }
     function close(event: MouseEvent) {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) dismiss();
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === 'Escape') dismiss();
     }
     document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, [open]);
+    if (closable) document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open, closable]);
 
   const options = useMemo(() => members.filter(member => {
     const text = `${member.displayName} ${member.account ?? ''} ${member.email ?? ''}`.toLowerCase();
@@ -46,8 +62,18 @@ export function OrganizationMemberMultiSelect({
   }), [members, query]);
 
   return (
-    <div ref={rootRef} className="relative">
-      <button type="button" className="flex min-h-10 w-full items-center justify-between rounded-md border border-input bg-card px-3 text-left text-sm" aria-label="参与人" aria-expanded={open} aria-haspopup="listbox" disabled={disabled} onClick={() => setOpen(current => !current)}>
+    <div
+      ref={rootRef}
+      className="relative"
+      onBlur={event => {
+        // 键盘移出选择框时同样收起；点击框内空白处 relatedTarget 为空，交给 mousedown 处理。
+        const next = event.relatedTarget;
+        if (!onClose || !open || !(next instanceof Node) || rootRef.current?.contains(next)) return;
+        setOpen(false);
+        onClose();
+      }}
+    >
+      <button type="button" className="flex min-h-10 w-full items-center justify-between rounded-md border border-input bg-card px-3 text-left text-sm" aria-label="参与人" aria-expanded={open} aria-haspopup="listbox" disabled={disabled} onClick={() => { setOpen(current => !current); if (open) onClose?.(); }}>
         <span className={value.length ? 'text-foreground' : 'text-muted-foreground'}>{value.length ? `已选 ${value.length} 人` : '选择参与人'}</span>
         <span className="text-xs text-muted-foreground">{open ? '收起' : '展开'}</span>
       </button>

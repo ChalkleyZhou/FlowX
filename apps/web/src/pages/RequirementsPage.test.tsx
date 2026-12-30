@@ -57,6 +57,7 @@ describe('RequirementsPage', () => {
 
   const requirement: Requirement = {
     id: 'requirement-1',
+    canDelete: true,
     updatedAt: 'requirement-cas',
     title: '端云设计闭环',
     description: '设计师在本地 OpenDesign 完成设计并回传 FlowX。',
@@ -793,6 +794,15 @@ describe('RequirementsPage', () => {
     expect(container.querySelector('tbody')?.textContent).not.toContain('新备注');
     expect(container.textContent).toContain('产品甲');
     expect(successToast).toHaveBeenCalledWith('需求已更新');
+  });
+
+  it.each([false, undefined])('canDelete 为 %s 时隐藏删除入口', async (canDelete) => {
+    vi.mocked(api.getRequirements).mockResolvedValue(paged([{ ...requirement, canDelete }]));
+    await act(async () => {
+      root?.render(<MemoryRouter initialEntries={['/work-items?projectId=project-1']}><RequirementsPage /></MemoryRouter>);
+    });
+    expect(container.textContent).toContain('端云设计闭环');
+    expect(container.querySelector('button[aria-label="删除需求：端云设计闭环"]')).toBeNull();
   });
 
   it('确认后删除需求并刷新列表，取消时不请求', async () => {

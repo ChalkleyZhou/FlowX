@@ -12,6 +12,7 @@ describe('ReviewArtifactsService bug change notifications', () => {
     };
     const updated = { ...bug, status };
     const prisma = {
+      project: { findMany: vi.fn().mockResolvedValue([]) },
       workItem: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
       $transaction: async (callback: (tx: typeof prisma) => Promise<unknown>) => callback(prisma),
     };
@@ -45,6 +46,7 @@ describe('ReviewArtifactsService bug change notifications', () => {
     };
     const fixed = { ...bug, status: 'FIXED', resolution: '修复导出' };
     const prisma = {
+      project: { findMany: vi.fn().mockResolvedValue([]) },
       workItem: {
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         findUniqueOrThrow: vi.fn().mockResolvedValueOnce(fixed).mockResolvedValue({ ...fixed, status: 'CLOSED' }),
@@ -75,6 +77,7 @@ describe('ReviewArtifactsService bug change notifications', () => {
     };
     const updated = { ...existing, ownerUserId: 'user-2', ownerUser: { id: 'user-2', displayName: '李四' } };
     const prisma = {
+      project: { findMany: vi.fn().mockResolvedValue([]) },
       projectVersion: { findFirst: vi.fn().mockResolvedValue({ id: 'version-1' }) },
       userOrganization: { findFirst: vi.fn().mockResolvedValue({ id: 'membership-1' }) },
       workItem: {

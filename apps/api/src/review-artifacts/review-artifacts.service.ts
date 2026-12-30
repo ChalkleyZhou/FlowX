@@ -1,3 +1,4 @@
+import { withWorkItemDeletePermission, type WorkItemDeleteActor } from '../work-items/work-item-delete-permission';
 import { loadWorkItemCreatorNames, resolveWorkItemCreatorName } from '../work-items/work-item-creator.service';
 import { prepareWorkItemMembers, replaceWorkItemMembers, verifierInclude } from '../work-items/work-item-members.service';
 import { assertProjectLabelIds, labelFilterWhere, labelIdsInput, replaceWorkItemLabels, withProjectLabels, workItemLabelsInclude } from '../projects/project-labels.service';
@@ -614,6 +615,11 @@ export class ReviewArtifactsService {
       include: { labels: workItemLabelsInclude, workspace: true, project: true, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, members: verifierInclude, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true }, orderBy: { createdAt: 'desc' },
     });
     return items.map(item => ({ ...withProjectLabels(item), workflowRun: item.sourceWorkflowRun, workflowRunId: item.sourceWorkflowRunId, workItemId: item.id }));
+  }
+
+  async withDeletePermission<T extends { projectId: string; createdByUserId?: string | null; reportedByUserId?: string | null }>(bug: T, auth?: WorkItemDeleteActor) {
+    const [result] = await withWorkItemDeletePermission(this.prisma, [bug], auth);
+    return result;
   }
 
   async getBug(id: string, db: Pick<Prisma.TransactionClient, 'workItem' | 'user'> = this.prisma) {

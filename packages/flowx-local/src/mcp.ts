@@ -1370,7 +1370,7 @@ export function createLocalMcpServer(options: LocalMcpOptions = {}) {
     {
       title: 'Delete FlowX Work Item',
       description:
-        'Delete a FlowX WorkItem only after showing the user that its workflows, ideation, schedule and prototype materials will be removed. Pass userConfirmedDelete=true only after explicit confirmation. The server rejects deletion while a stage is still running or the item is already in test design or a test request.',
+        'Delete a FlowX WorkItem only after showing the user that its workflows, ideation, schedule and prototype materials will be removed. Pass userConfirmedDelete=true only after explicit confirmation. The server rejects deletion while a stage is still running or the item is already in test design or a test request. Only the creator or an organization admin (admin or sub_admin) may delete; check canDelete from flowx_list_version_work_items first. The server returns 403 for other users.',
       inputSchema: z.object({
         workItemId: z.string().min(1),
         userConfirmedDelete: z.boolean(),

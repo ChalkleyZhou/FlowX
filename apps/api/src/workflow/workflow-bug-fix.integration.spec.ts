@@ -233,6 +233,7 @@ describe('缺陷修复工作流', () => {
     expect((await prisma.workItem.findUniqueOrThrow({ where: { id: bug.id } })).status).toBe('CONFIRMED');
     const listed = await tasks.listTasks({ projectId, pageSize: 100, session: authSession() });
     expect(listed.items.some((task) => task.workItemId === bug.id)).toBe(false);
+    await prisma.workItem.update({ where: { id: bug.id }, data: { reportedByUserId: 'dev-1' } });
     await expect(workItems.remove(bug.id, authSession())).resolves.toMatchObject({ id: bug.id });
   });
 

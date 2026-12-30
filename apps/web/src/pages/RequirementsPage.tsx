@@ -760,16 +760,18 @@ export function RequirementsPage() {
                     <UiButton variant="outline" size="sm" type="button" onClick={() => setEditingRequirement(item)}>
                       编辑
                     </UiButton>
-                    <UiButton
-                      variant="outline"
-                      size="sm"
-                      type="button"
-                      aria-label={`删除需求：${item.title}`}
-                      disabled={deletingRequirementId === item.id}
-                      onClick={() => void handleDeleteRequirement(item)}
-                    >
-                      {deletingRequirementId === item.id ? '删除中...' : '删除'}
-                    </UiButton>
+                    {item.canDelete ? (
+                      <UiButton
+                        variant="outline"
+                        size="sm"
+                        type="button"
+                        aria-label={`删除需求：${item.title}`}
+                        disabled={deletingRequirementId === item.id}
+                        onClick={() => void handleDeleteRequirement(item)}
+                      >
+                        {deletingRequirementId === item.id ? '删除中...' : '删除'}
+                      </UiButton>
+                    ) : null}
                   </>
                 )}
               />

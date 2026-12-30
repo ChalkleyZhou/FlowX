@@ -1,3 +1,4 @@
+import { assertCanDeleteWorkItem, withWorkItemDeletePermission, type WorkItemDeleteActor } from './work-item-delete-permission';
 import { resolveWorkItemCreatorName } from './work-item-creator.service';
 import { prepareWorkItemMembers, replaceWorkItemMembers, verifierInclude } from './work-item-members.service';
 import { assertProjectLabelIds, labelFilterWhere, labelIdsInput, replaceWorkItemLabels, withProjectLabels, workItemLabelsInclude } from '../projects/project-labels.service';
@@ -451,8 +452,13 @@ export class WorkItemsService {
     });
   }
 
+  async withDeletePermission<T extends { projectId: string; createdByUserId?: string | null; reportedByUserId?: string | null }>(items: T[], auth?: WorkItemDeleteActor) {
+    return withWorkItemDeletePermission(this.prisma, items, auth);
+  }
+
   async remove(id: string, auth?: AuthSession) {
     const item = await this.findOne(id, auth);
+    await assertCanDeleteWorkItem(this.prisma, item, item.project.workspace.organizationId, auth);
     if (item.kind === 'BUG') {
       const finishedWorkflowStatuses = ['DONE', 'FAILED'];
       const where: Prisma.WorkItemWhereUniqueInput = {

@@ -824,6 +824,26 @@ describe('flowx-local MCP server', () => {
     }
   });
 
+  it('exposes delete permission and surfaces a forbidden deletion', async () => {
+    const homeDir = makeHome();
+    delete process.env.FLOWX_API_TOKEN;
+    await writeCredentials({ apiBaseUrl: 'https://flowx.example/api', apiToken: 'fxpat_x' }, homeDir);
+    vi.stubGlobal('fetch', vi.fn(async (_input: string | URL | Request, init?: RequestInit) => init?.method === 'DELETE'
+      ? new Response(JSON.stringify({ message: '只有创建者或组织管理员可以删除工作项。' }), { status: 403 })
+      : new Response(JSON.stringify({ items: [{ id: 'req_1', canDelete: false }], nextCursor: null }), { status: 200 })));
+    const { client, server } = await connectClient(homeDir);
+    try {
+      const listed = await client.callTool({ name: 'flowx_list_version_work_items', arguments: { projectId: 'proj_1', versionId: 'ver-1' } });
+      expect(JSON.stringify(listed.content)).toMatch(/canDelete[^,}]*false/);
+      const forbidden = await client.callTool({ name: 'flowx_delete_work_item', arguments: { workItemId: 'req_1', userConfirmedDelete: true } });
+      expect(forbidden.isError).toBe(true);
+      expect(JSON.stringify(forbidden.content)).toContain('只有创建者或组织管理员可以删除工作项。');
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
   it('forwards requirement profile fields, edits, deletion and formal changes', async () => {
     const homeDir = makeHome();
     delete process.env.FLOWX_API_TOKEN;

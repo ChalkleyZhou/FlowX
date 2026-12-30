@@ -13,6 +13,8 @@ import { AssistBugDto } from './dto/assist-bug.dto';
 import { UpdateReviewFindingDto } from './dto/update-review-finding.dto';
 import { ReviewArtifactsService, type BugListFilterQuery } from './review-artifacts.service';
 
+type BugRequest = { authSession?: { user?: { id?: string; displayName?: string }; organization?: { id?: string | null } | null } };
+
 @Controller()
 export class ReviewArtifactsController {
   constructor(private readonly reviewArtifactsService: ReviewArtifactsService) {}
@@ -120,22 +122,22 @@ export class ReviewArtifactsController {
   }
 
   @Get('bugs/:id')
-  getBug(@Param('id') id: string) {
-    return this.reviewArtifactsService.getBug(id);
+  async getBug(@Param('id') id: string, @Req() request?: BugRequest) {
+    return this.reviewArtifactsService.withDeletePermission(await this.reviewArtifactsService.getBug(id), request?.authSession);
   }
 
   @Patch('bugs/:id')
-  updateBug(@Param('id') id: string, @Body() dto: UpdateBugDto, @Req() request: { authSession?: { user?: { id?: string; displayName?: string } } }) {
-    return this.reviewArtifactsService.updateBug(id, dto, request.authSession?.user);
+  async updateBug(@Param('id') id: string, @Body() dto: UpdateBugDto, @Req() request: BugRequest) {
+    return this.reviewArtifactsService.withDeletePermission(await this.reviewArtifactsService.updateBug(id, dto, request.authSession?.user), request.authSession);
   }
 
   @Patch('bugs/:id/status')
-  updateBugStatus(
+  async updateBugStatus(
     @Param('id') id: string,
     @Body() dto: UpdateBugStatusDto,
-    @Req() request: { authSession?: { user?: { id?: string; displayName?: string } } },
+    @Req() request: BugRequest,
   ) {
-    return this.reviewArtifactsService.updateBugStatus(id, dto, request.authSession?.user);
+    return this.reviewArtifactsService.withDeletePermission(await this.reviewArtifactsService.updateBugStatus(id, dto, request.authSession?.user), request.authSession);
   }
 
   @Get('bugs/:id/comments')

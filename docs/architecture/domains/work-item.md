@@ -37,6 +37,7 @@ flowchart TD
 | 参与人 | ✓ | ✓ | ✓ | `WorkItemMember(role=PARTICIPANT)`，多选 |
 | 项目标签 | ✓ | ✓ | ✓ | 项目内 `WorkItemLabel` 关联 |
 | 创建者、创建时间、更新时间 | ✓ | ✓ | ✓ | 只读，`creatorName`、`createdAt`、`updatedAt` |
+| 删除权限 | ✓ | ✓ | ✓ | 仅创建者和组织管理员，响应字段 `canDelete` |
 | 评论、普通附件 | ✓ | ✓ | ✓ | `WorkItemComment`、`WorkItemAttachment`，目标共享能力 |
 | 工作流、执行计划 | ✓ | ✓ | ✓ | 统一由 `WorkflowService.createWorkflowRun` 启动并绑定执行计划；缺陷跳过前置阶段 |
 | 需求专属内容、需求变更 | ✓ | — | — | 验收标准、功能模块、风险影响、产品需求文档及 `RequirementChange` |
@@ -64,6 +65,7 @@ flowchart TD
 - `ownerUserId` 表示工作项负责人。负责人和参与人均需通过组织归属校验。
 - 参与人通过 `participantUserIds` 写入，响应使用 `members` 中的 `PARTICIPANT` 角色。创建省略时无参与人，更新省略时保留成员，传空数组时清空参与人，变更参与人不得影响其他成员角色。
 - 创建者由服务端在创建时记录，不可编辑。通用创建写入 `createdByUserId`，需求专属创建和原型导入同时写入 `createdByName`，缺陷专属创建和审查转化写入 `reportedByUserId`。`creatorName` 由 `work-item-creator.service.ts` 统一解析，依次取 `createdByName`、`createdByUserId` 对应用户和 `reportedByUserId` 对应用户，均缺失时为 `null`。通用详情、创建、更新，缺陷详情、编辑、状态切换及缺陷导出返回该字段。
+- 删除工作项要求调用者是所属组织成员，并且是创建者或组织管理员（`admin`、`sub_admin`）。创建者取 `createdByUserId`，为空时取 `reportedByUserId`；不按 `createdByName` 判定，缺少创建者 ID 的历史数据仅管理员可删。负责人身份不授予删除权限。无权删除返回 403，判定先于工作流和执行项检查。`canDelete` 由服务端按当前调用者计算，只表示身份权限。
 - `updatedAt` 随工作项字段、状态、成员和标签的保存刷新，评论和普通附件的增删不刷新。
 - `labelIds` 使用项目标签 ID。更新时省略保留，空数组清空，标签跨版本保留且需要校验同一项目。
 - 可清空的单值字段，例如负责人和发布版本，通过 `null` 表达清空。各入口遵循统一 DTO、权限和兼容规则。
@@ -82,7 +84,7 @@ flowchart TD
 | 缺陷专属 API | `apps/api/src/review-artifacts` 的 `/bugs` 系列，承载现有缺陷专属操作 |
 | Web | `/requirements`、`/issues`、`/bugs`、版本工作台、`/work-items/:id`、`/bugs/:bugId` 及其他关联入口 |
 | 创建与导入 | 通用创建、版本快速创建、缺陷创建、原型导入、外部集成导入等实际写入入口 |
-| 本地工具 | `flowx_create_work_item`、`flowx_update_work_item`、`flowx_list_version_work_items` 等 |
+| 本地工具 | `flowx_create_work_item`、`flowx_update_work_item`、`flowx_delete_work_item`、`flowx_list_version_work_items` 等 |
 | 钉钉机器人 | `apps/api/src/dingtalk-robot`，只读统计和详情查询 |
 
 公共能力优先由 `WorkItemsService` 或工作项领域的共享能力服务提供。类型专属接口、版本接口和导入路径复用公共校验、写入及通知逻辑。Web 类型和 API 映射通过 `apps/web/src/types.ts` 与 `apps/web/src/api.ts`，端云共享契约和 MCP 参数需要同步检查 `packages/flowx-protocol` 与 `packages/flowx-local`。
@@ -103,9 +105,10 @@ flowchart TD
 ## 现存差异与迁移方向
 
 - `WorkItemDetailPage` 通过 `WorkItemEditDialog` 支持参与人编辑，但 `WorkItemMetaPanel` 展示和编辑负责人、优先级、发布版本及缺陷验证者。后续公共属性变更统一扩展属性组件并覆盖完整详情。
-- `BugDetailPage` 仍有独立的公共字段表单及保存路径。`/bugs` 的部分公共字段校验和写入也存在独立实现。保留缺陷专属流程的同时，逐步收敛到统一公共属性组件和领域服务。
+- `BugDetailPage` 仍有独立的公共字段表单及保存路径，属性通过 `PATCH /bugs/:id` 按字段即时保存，沿用相同的省略、清空、并发和通知语义。`/bugs` 的部分公共字段校验和写入也存在独立实现。保留缺陷专属流程的同时，逐步收敛到统一公共属性组件和领域服务。
 - 评论和普通附件目前主要通过缺陷专属 API 和页面使用，数据归属已经定义在工作项上。后续建成工作项公共能力时需同步补齐需求、问题及相应详情和权限。
 - 列表「导出全部」目前只在缺陷列表提供。后续接入需求、问题和版本工作台时，应复用各自列表的筛选与排序，并沿用 Web 的 `ListExportButton` 和 `list-export`。该能力仅供网页下载，本地工具不提供导出。
+- `RequirementsService.remove` 是未接入路由的旧删除实现，不包含删除权限校验，不得直接暴露。
 - 云效导入的缺陷以执行导入的人作为创建者、导入时间作为创建时间，尚未保存云效原始创建信息。工作项列表接口不返回 `creatorName`，本地工具 `flowx_list_version_work_items` 只提供原始创建者字段和时间，`flowx_create_work_item`、`flowx_update_work_item` 的响应透传 `creatorName`。
 - 升级前已在执行的 `BUG_FIX` 工作流按原逻辑结束；这类没有执行计划的工作流在返工或回退到执行阶段时补建执行计划。
 - `WorkItemDetailPage` 只在存在已确认且未绑定的执行计划时显示「启动工作流」，缺陷通常从缺陷详情发起。

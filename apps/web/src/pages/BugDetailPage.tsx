@@ -1,8 +1,10 @@
 import { BugVerifierField, getVerifier, bugStatusMessage } from '../components/BugVerifier';
 import { ProjectLabelSelect } from '../components/ProjectLabelSelect';
 import { WorkItemAuditInfo } from '../components/WorkItemAuditInfo';
-import type { ProjectLabelSummary } from '../types';
+import { useBugAutosave } from '../hooks/use-bug-autosave';
 import { useEffect, useState } from 'react';
+import { Check } from 'lucide-react';
+import { cn } from '../lib/utils';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useListPage } from '../hooks/use-list-page';
 import { ListPagination } from '../components/ListPagination';
@@ -87,17 +89,9 @@ export function BugDetailPage() {
     next: { bug: Bug; page: number } | null;
     loading: boolean;
   }>({ previous: null, next: null, loading: false });
-  const [labels, setLabels] = useState<ProjectLabelSummary[]>([]);
   const [draft, setDraft] = useState({
     title: '',
     description: '',
-    versionId: '',
-    ownerUserId: '',
-    verifierUserId: '',
-    participantUserIds: [] as string[],
-    status: 'OPEN',
-    severity: '',
-    priority: 'MEDIUM',
     branchName: '',
     expectedBehavior: '',
     actualBehavior: '',
@@ -106,6 +100,8 @@ export function BugDetailPage() {
   });
   const toast = useToast();
   const confirm = useConfirm();
+  const autosave = useBugAutosave(bugId, setBug, message => toast.error(message));
+  const meta = autosave.meta;
   const [storedBugFilters] = useStoredListFilters('bugs');
   const storedBugFilterKey = JSON.stringify(storedBugFilters);
 
@@ -123,18 +119,11 @@ export function BugDetailPage() {
     setLoading(true);
     try {
       const nextBug = await api.getBug(bugId);
+      if (!autosave.load(bugId, nextBug)) return;
       setBug(nextBug);
-      setLabels(nextBug.labels ?? []);
       setDraft({
         title: nextBug.title,
         description: nextBug.description,
-        versionId: nextBug.versionId ?? '',
-        ownerUserId: nextBug.ownerUserId ?? '',
-        verifierUserId: getVerifier(nextBug)?.id ?? '',
-        participantUserIds: (nextBug.members ?? []).filter(member => member.role === 'PARTICIPANT').map(member => member.user.id),
-        status: nextBug.status,
-        severity: nextBug.severity ?? '',
-        priority: nextBug.priority,
         branchName: nextBug.branchName ?? '',
         expectedBehavior: nextBug.expectedBehavior ?? '',
         actualBehavior: nextBug.actualBehavior ?? '',
@@ -171,11 +160,9 @@ export function BugDetailPage() {
   }
 
   async function changeStatus(status: string) {
-    if (!bug || status === bug.status) return;
+    if (!bug || !status || status === bug.status) return;
     try {
-      const nextBug = await api.updateBugStatus(bug.id, { status, updatedAt: bug.updatedAt });
-      setBug(nextBug);
-      setDraft(current => ({ ...current, status: nextBug.status }));
+      const nextBug = await autosave.write(latest => api.updateBugStatus(latest.id, { status, updatedAt: latest.updatedAt }));
       toast.success(bugStatusMessage(nextBug));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : '更新缺陷状态失败');
@@ -230,7 +217,7 @@ export function BugDetailPage() {
   }
 
   async function deleteBug() {
-    if (!bug || !bugId) return;
+    if (!bug?.canDelete || !bugId) return;
     const confirmed = await confirm({
       title: '删除缺陷',
       description: `删除「${bug.title}」后，缺陷、评论、附件和执行计划都会被移除。进行中的工作流或已启动但未结束的执行项会阻止删除。确认继续吗？`,
@@ -240,6 +227,7 @@ export function BugDetailPage() {
     if (!confirmed) return;
     try {
       await api.deleteBug(bugId);
+      autosave.abandon();
       toast.success('缺陷已删除');
       navigate(returnTo);
     } catch (error) {
@@ -261,6 +249,7 @@ export function BugDetailPage() {
     if (!bugId) return;
     setFixSubmitting(true);
     try {
+      if (!(await ensureMetaSaved())) return;
       const result = await api.startBugFixWorkflow(bugId, {
         repositoryIds: fixRepositoryIds,
         aiProvider: onlineAi?.onlineAvailable ? fixAiProvider ?? undefined : undefined,
@@ -278,13 +267,6 @@ export function BugDetailPage() {
   async function submit(values: {
     title: string;
     description: string;
-    versionId?: string | null;
-    ownerUserId?: string | null;
-    verifierUserId?: string | null;
-    participantUserIds?: string[];
-    status: string;
-    severity?: string;
-    priority: string;
     branchName?: string;
     expectedBehavior?: string;
     actualBehavior?: string;
@@ -301,26 +283,16 @@ export function BugDetailPage() {
     }
     setSaving(true);
     try {
-      const nextBug = await api.updateBug(bugId, {
+      const nextBug = await autosave.write(latest => api.updateBug(bugId, {
         ...values,
-        labelIds: labels.map(label => label.id),
-        updatedAt: bug?.updatedAt,
+        updatedAt: latest.updatedAt,
         reproductionSteps: values.reproductionSteps
           ? values.reproductionSteps.split('\n').map((item) => item.trim()).filter(Boolean)
           : [],
-      });
-      setBug(nextBug);
-      setLabels(nextBug.labels ?? []);
+      }));
       setDraft({
         title: nextBug.title,
         description: nextBug.description,
-        versionId: nextBug.versionId ?? '',
-        ownerUserId: nextBug.ownerUserId ?? '',
-        verifierUserId: getVerifier(nextBug)?.id ?? '',
-        participantUserIds: (nextBug.members ?? []).filter(member => member.role === 'PARTICIPANT').map(member => member.user.id),
-        status: nextBug.status,
-        severity: nextBug.severity ?? '',
-        priority: nextBug.priority,
         branchName: nextBug.branchName ?? '',
         expectedBehavior: nextBug.expectedBehavior ?? '',
         actualBehavior: nextBug.actualBehavior ?? '',
@@ -362,13 +334,6 @@ export function BugDetailPage() {
     await submit({
       title: draft.title.trim(),
       description: plainDescription,
-      versionId: draft.versionId || null,
-      ownerUserId: draft.ownerUserId || null,
-      verifierUserId: draft.verifierUserId || null,
-      participantUserIds: draft.participantUserIds,
-      status: draft.status,
-      ...(draft.severity ? { severity: draft.severity } : {}),
-      priority: draft.priority,
       branchName: draft.branchName.trim() || undefined,
       expectedBehavior: draft.expectedBehavior.trim() || undefined,
       actualBehavior: draft.actualBehavior.trim() || undefined,
@@ -450,8 +415,14 @@ export function BugDetailPage() {
     return () => { cancelled = true; };
   }, [bugId, returnTo, scope?.projectId, bug?.projectId, bug?.project?.id, storedBugFilterKey]);
 
-  function navigateToNeighbor(target: { bug: Bug; page: number } | null) {
-    if (!target) return;
+  async function ensureMetaSaved() {
+    if (await autosave.settle()) return true;
+    toast.error('工作项信息尚未保存，请先重试或还原');
+    return false;
+  }
+
+  async function navigateToNeighbor(target: { bug: Bug; page: number } | null) {
+    if (!target || !(await ensureMetaSaved())) return;
     const nextReturnUrl = new URL(returnTo, window.location.origin);
     if (target.page > 1) nextReturnUrl.searchParams.set('page', String(target.page));
     else nextReturnUrl.searchParams.delete('page');
@@ -484,7 +455,7 @@ export function BugDetailPage() {
                 type="button"
                 variant="outline"
                 disabled={navigation.loading || !navigation.previous}
-                onClick={() => navigateToNeighbor(navigation.previous)}
+                onClick={() => void navigateToNeighbor(navigation.previous)}
                 aria-label="查看上一条缺陷"
               >
                 上一条
@@ -493,7 +464,7 @@ export function BugDetailPage() {
                 type="button"
                 variant="outline"
                 disabled={navigation.loading || !navigation.next}
-                onClick={() => navigateToNeighbor(navigation.next)}
+                onClick={() => void navigateToNeighbor(navigation.next)}
                 aria-label="查看下一条缺陷"
               >
                 下一条
@@ -517,7 +488,7 @@ export function BugDetailPage() {
               <UiButton variant="outline" asChild>
                 <Link to={returnTo}>返回缺陷列表</Link>
               </UiButton>
-              <UiButton variant="destructive" onClick={() => void deleteBug()}>删除缺陷</UiButton>
+              {bug?.canDelete ? <UiButton variant="destructive" onClick={() => void deleteBug()}>删除缺陷</UiButton> : null}
               {bug?.fixWorkflowRun?.id ? (
                 <UiButton variant="outline" asChild>
                   <Link to={`/workflow-runs/${bug.fixWorkflowRun.id}`}>查看修复工作流</Link>
@@ -534,7 +505,7 @@ export function BugDetailPage() {
 
         {loading && !bug ? (
           <Card><CardContent className="flex min-h-48 items-center justify-center"><Spinner className="h-7 w-7" /></CardContent></Card>
-        ) : bug ? (
+        ) : bug && meta ? (
           <form className="flex flex-col gap-5" onSubmit={(event) => void handleSubmit(event)}>
             <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
               <div className="flex flex-col gap-5">
@@ -653,12 +624,39 @@ export function BugDetailPage() {
                 </Card>
               </div>
 
-              <aside className="flex flex-col gap-5">
+              <aside
+                key={bug.id}
+                className="flex flex-col gap-5"
+                // 搜索框回车不能触发左侧正文表单提交。
+                onKeyDown={event => { if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault(); }}
+              >
                 <Card>
-                  <CardHeader className="flex-row items-center justify-between space-y-0">
+                  <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
                     <SectionHeader eyebrow="Properties" title="工作项信息" />
+                    <span role="status" data-testid="bug-meta-save-state" className={cn('flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground', autosave.state === 'error' && 'text-danger')}>
+                      {autosave.state === 'saving' ? <><Spinner className="h-3.5 w-3.5" />保存中…</>
+                        : autosave.state === 'error' ? '保存失败'
+                          : autosave.state === 'saved' ? <><Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />已保存</>
+                            : '修改后自动保存'}
+                    </span>
                   </CardHeader>
                   <CardContent className="flex flex-col gap-4">
+                    {autosave.error ? (
+                      <Alert variant={autosave.error.kind === 'reloaded' ? 'default' : 'destructive'}>
+                        <AlertTitle>{autosave.error.kind === 'reloaded' ? '修改尚未保存' : '工作项信息保存失败'}</AlertTitle>
+                        <AlertDescription>{autosave.error.message}</AlertDescription>
+                        <div className="mt-2 flex gap-2">
+                          {autosave.error.kind === 'conflict' ? (
+                            <UiButton type="button" size="sm" variant="outline" onClick={autosave.reload}>刷新</UiButton>
+                          ) : (
+                            <>
+                              <UiButton type="button" size="sm" variant="outline" onClick={autosave.retry}>重试</UiButton>
+                              <UiButton type="button" size="sm" variant="ghost" onClick={autosave.discard}>还原</UiButton>
+                            </>
+                          )}
+                        </div>
+                      </Alert>
+                    ) : null}
                     <dl className="space-y-3 border-b border-border pb-4 text-sm">
                       <div className="flex items-center justify-between gap-3"><dt className="text-muted-foreground">所属项目</dt><dd className="truncate text-right">{bug.project?.name ?? '未绑定项目'}</dd></div>
                       <div className="flex items-center justify-between gap-3"><dt className="text-muted-foreground">所属工作区</dt><dd className="truncate text-right">{bug.workspace?.name ?? '未绑定工作区'}</dd></div>
@@ -666,23 +664,23 @@ export function BugDetailPage() {
                     <div className="flex flex-col gap-2">
                       <label className="text-sm font-medium text-foreground">发布版本</label>
                       <PagedSelect
-                        value={draft.versionId}
-                        selectedLabel={bug.version?.id === draft.versionId ? bug.version.name : undefined}
+                        value={meta.versionId}
+                        selectedLabel={bug.version?.id === meta.versionId ? bug.version.name : undefined}
                         label="发布版本"
                         placeholder="未挂版本"
                         allowClear
                         emptyLabel="未挂版本"
                         scopeKey={bug.projectId ?? bug.project?.id ?? ''}
                         loadPage={query => api.listProjectVersions(bug.projectId ?? bug.project?.id ?? '', query)}
-                        onValueChange={value => setDraft(current => ({ ...current, versionId: value }))}
-                        disabled={saving}
+                        onValueChange={value => autosave.update('versionId', value)}
+                        disabled={!autosave.editable}
                       />
                     </div>
                     <div className="flex flex-col gap-2">
                       <label className="text-sm font-medium text-foreground">负责人</label>
                       <PagedSelect
-                        value={draft.ownerUserId}
-                        selectedLabel={bug.ownerUser?.id === draft.ownerUserId ? bug.ownerUser.displayName : undefined}
+                        value={meta.ownerUserId}
+                        selectedLabel={bug.ownerUser?.id === meta.ownerUserId ? bug.ownerUser.displayName : undefined}
                         label="负责人"
                         placeholder="未指定负责人"
                         allowClear
@@ -692,31 +690,32 @@ export function BugDetailPage() {
                           const result = await api.getOrganizationMembers({ ...query, status: 'ACTIVE' });
                           return { ...result, items: result.items.map(member => ({ id: member.id, name: member.displayName ?? member.account ?? member.id })) };
                         }}
-                        onValueChange={value => setDraft(current => ({ ...current, ownerUserId: value }))}
-                        disabled={saving}
+                        onValueChange={value => autosave.update('ownerUserId', value)}
+                        disabled={!autosave.editable}
                       />
                     </div>
                     <BugVerifierField
-                      value={draft.verifierUserId}
+                      value={meta.verifierUserId}
                       selected={getVerifier(bug)}
                       status={bug.status}
-                      onChange={verifierUserId => setDraft(current => ({ ...current, verifierUserId }))}
-                      disabled={saving}
+                      onChange={verifierUserId => autosave.update('verifierUserId', verifierUserId)}
+                      disabled={!autosave.editable}
                     />
                     <div className="flex flex-col gap-2">
                       <label className="text-sm font-medium text-foreground">参与人</label>
                       <OrganizationMemberMultiSelect
-                        value={draft.participantUserIds}
+                        value={meta.participantUserIds}
                         selectedMembers={(bug.members ?? []).filter(member => member.role === 'PARTICIPANT').map(member => ({ id: member.user.id, displayName: member.user.displayName }))}
-                        onChange={participantUserIds => setDraft(current => ({ ...current, participantUserIds }))}
-                        disabled={saving}
+                        onChange={autosave.holdParticipants}
+                        onClose={autosave.commitParticipants}
+                        disabled={!autosave.editable}
                       />
                     </div>
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
                       <div className="flex flex-col gap-2">
                         <label className="text-sm font-medium text-foreground">优先级</label>
-                        <Select value={draft.priority} onValueChange={value => setDraft(current => ({ ...current, priority: value }))} disabled={saving}>
-                          <SelectTrigger><SelectValue /></SelectTrigger>
+                        <Select value={meta.priority} onValueChange={value => { if (value) autosave.update('priority', value); }} disabled={!autosave.editable}>
+                          <SelectTrigger aria-label="优先级"><SelectValue /></SelectTrigger>
                           <SelectContent>
                             <SelectItem value="LOW">{formatPriority('LOW')}</SelectItem>
                             <SelectItem value="MEDIUM">{formatPriority('MEDIUM')}</SelectItem>
@@ -727,8 +726,8 @@ export function BugDetailPage() {
                       </div>
                       <div className="flex flex-col gap-2">
                         <label className="text-sm font-medium text-foreground">严重级别</label>
-                        <Select value={draft.severity || undefined} onValueChange={value => setDraft(current => ({ ...current, severity: value }))} disabled={saving}>
-                          <SelectTrigger><SelectValue placeholder={formatSeverity(null)} /></SelectTrigger>
+                        <Select value={meta.severity || undefined} onValueChange={value => { if (value) autosave.update('severity', value); }} disabled={!autosave.editable}>
+                          <SelectTrigger aria-label="严重级别"><SelectValue placeholder={formatSeverity(null)} /></SelectTrigger>
                           <SelectContent>
                             <SelectItem value="LOW">{formatSeverity('LOW')}</SelectItem>
                             <SelectItem value="MEDIUM">{formatSeverity('MEDIUM')}</SelectItem>
@@ -739,7 +738,7 @@ export function BugDetailPage() {
                       </div>
                     </div>
                     <div className="flex items-center justify-between gap-3 text-sm"><span className="text-muted-foreground">当前状态</span><Badge variant="secondary">{formatBugStatus(bug.status)}</Badge></div>
-                    <div className="flex flex-col gap-2"><label className="text-sm font-medium text-foreground">标签</label><ProjectLabelSelect projectId={bug.projectId ?? bug.project?.id ?? ''} value={labels} onChange={setLabels} disabled={saving} /></div>
+                    <div className="flex flex-col gap-2"><label className="text-sm font-medium text-foreground">标签</label><ProjectLabelSelect projectId={bug.projectId ?? bug.project?.id ?? ''} value={meta.labels} onChange={labels => autosave.update('labels', labels)} disabled={!autosave.editable} /></div>
                     <WorkItemAuditInfo item={bug} />
                   </CardContent>
                 </Card>
