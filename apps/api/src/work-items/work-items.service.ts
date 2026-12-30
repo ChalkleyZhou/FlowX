@@ -1,3 +1,4 @@
+import { resolveWorkItemCreatorName } from './work-item-creator.service';
 import { prepareWorkItemMembers, replaceWorkItemMembers, verifierInclude } from './work-item-members.service';
 import { assertProjectLabelIds, labelFilterWhere, labelIdsInput, replaceWorkItemLabels, withProjectLabels, workItemLabelsInclude } from '../projects/project-labels.service';
 import { randomUUID } from 'node:crypto';
@@ -266,7 +267,7 @@ export class WorkItemsService {
     });
     if (!item) throw new NotFoundException('工作项不存在。');
     this.assertOrganization(item.project.workspace.organizationId, auth);
-    return withProjectLabels(item);
+    return { ...withProjectLabels(item), creatorName: await resolveWorkItemCreatorName(this.prisma, item) };
   }
 
   async update(id: string, dto: UpdateWorkItemDto, auth?: AuthSession) {
@@ -333,7 +334,8 @@ export class WorkItemsService {
     if (notificationChanges.ownerChanged || notificationChanges.statusChanged || participantChange) {
       this.workItemChangeNotificationService?.schedule(existing, updatedItem, notificationChanges, auth?.user?.displayName, participantChange);
     }
-    return withProjectLabels(updatedItem);
+    // 创建者不可修改，沿用更新前解析的名称。
+    return { ...withProjectLabels(updatedItem), creatorName: existing.creatorName };
   }
 
   async confirmPlan(id: string, planId: string, auth?: AuthSession) {

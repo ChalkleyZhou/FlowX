@@ -1,5 +1,6 @@
 import { BugVerifierField, getVerifier, bugStatusMessage } from '../components/BugVerifier';
 import { ProjectLabelSelect } from '../components/ProjectLabelSelect';
+import { WorkItemAuditInfo } from '../components/WorkItemAuditInfo';
 import type { ProjectLabelSummary } from '../types';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -739,6 +740,7 @@ export function BugDetailPage() {
                     </div>
                     <div className="flex items-center justify-between gap-3 text-sm"><span className="text-muted-foreground">当前状态</span><Badge variant="secondary">{formatBugStatus(bug.status)}</Badge></div>
                     <div className="flex flex-col gap-2"><label className="text-sm font-medium text-foreground">标签</label><ProjectLabelSelect projectId={bug.projectId ?? bug.project?.id ?? ''} value={labels} onChange={setLabels} disabled={saving} /></div>
+                    <WorkItemAuditInfo item={bug} />
                   </CardContent>
                 </Card>
               </aside>

@@ -1,4 +1,5 @@
 import { VerifierCell, verifierColumn } from './BugVerifier';
+import { WorkItemDateTime } from './WorkItemAuditInfo';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ProjectLabelBadges } from './ProjectLabelBadges';
@@ -30,6 +31,7 @@ export const bugListColumns: ResizableListColumn[] = [
   { id: 'workspace', label: '工作区', defaultWidth: 140, minWidth: 112 },
   { id: 'workflow', label: '来源工作流', defaultWidth: 148, minWidth: 120 },
   { id: 'createdAt', label: '创建时间', defaultWidth: 120, minWidth: 108, sortField: 'createdAt' },
+  { id: 'updatedAt', label: '更新时间', defaultWidth: 168, minWidth: 112, sortField: 'updatedAt' },
   { id: 'actions', label: '操作', defaultWidth: 200, minWidth: 148, sticky: true },
 ];
 
@@ -106,6 +108,7 @@ export function BugListTable({
                 {item.workflowRun?.id ? <Link className="text-primary hover:underline" to={`/workflow-runs/${item.workflowRun.id}`}>查看来源流程</Link> : sourceWorkflow}
               </ResizableListTableCell>
               <ResizableListTableCell columnId="createdAt" className="text-muted-foreground"><time dateTime={item.createdAt}>{formatCreatedAt(item.createdAt)}</time></ResizableListTableCell>
+              <ResizableListTableCell columnId="updatedAt" className="text-muted-foreground"><WorkItemDateTime value={item.updatedAt} /></ResizableListTableCell>
               <ResizableListTableCell columnId="actions"><div className="flex flex-nowrap gap-2">{renderActions(item)}</div></ResizableListTableCell>
             </tr>
           );

@@ -63,6 +63,21 @@ describe('WorkItemMetaPanel', () => {
     expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ priority: 'HIGH', ownerUserId: 'user-2' }));
   });
 
+  it.each(['REQUIREMENT', 'ISSUE', 'BUG'] as const)('%s 展示只读的创建者、创建时间和更新时间', async kind => {
+    const item = { ...workItem, kind, creatorName: '创建丙', createdAt: new Date(2026, 10, 18, 8, 30).toISOString(), updatedAt: new Date(2026, 11, 30, 16, 5).toISOString() };
+    const audit = () => Array.from(container.querySelectorAll('dl')).at(-1)!;
+    await act(async () => { root.render(<WorkItemMetaPanel workItem={item} onSaved={onSaved} />); });
+    expect(Array.from(audit().children).map(row => row.textContent)).toEqual(['创建者创建丙', '创建时间2026/11/18 08:30', '更新时间2026/12/30 16:05']);
+    await act(async () => { container.querySelector<HTMLButtonElement>('button')?.click(); });
+    expect(audit().textContent).toContain('创建丙');
+    expect(audit().querySelector('input, button')).toBeNull();
+  });
+
+  it('缺少创建者和时间时显示未记录', async () => {
+    await act(async () => { root.render(<WorkItemMetaPanel workItem={{ ...workItem, creatorName: null, createdAt: '', updatedAt: 'invalid' }} onSaved={onSaved} />); });
+    expect(Array.from(container.querySelectorAll('dl')).at(-1)!.textContent).toBe('创建者未记录创建时间未记录更新时间未记录');
+  });
+
   it('保存失败保留编辑态并显示错误', async () => {
     vi.mocked(api.updateWorkItem).mockRejectedValueOnce(new Error('保存冲突'));
     await act(async () => { root.render(<WorkItemMetaPanel workItem={workItem} onSaved={onSaved} />); });

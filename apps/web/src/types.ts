@@ -379,6 +379,8 @@ export interface WorkItem {
   reviewFinding?: { id: string; type: string; severity: string; title: string; description: string } | null;
   assignments?: RequirementAssignment[];
   executionPlans?: ExecutionPlan[];
+  /** 服务端解析的创建者名称，仅详情、创建和更新接口返回。 */
+  creatorName?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -739,6 +741,8 @@ export interface WorkItemComment {
 
 export interface Bug {
   updatedAt?: string;
+  /** 服务端解析的创建者名称，仅详情、编辑和状态切换接口返回。 */
+  creatorName?: string | null;
   labels?: ProjectLabelSummary[];
   id: string;
   displayCode?: string | null;

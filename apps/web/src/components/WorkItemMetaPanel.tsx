@@ -4,12 +4,13 @@ import { api } from '../api';
 import type { WorkItem } from '../types';
 import { formatPriority } from '../utils/label-utils';
 import { PagedSelect } from './PagedSelect';
+import { WorkItemAuditInfo } from './WorkItemAuditInfo';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 
-type EditableWorkItem = Pick<WorkItem, 'id' | 'kind' | 'members' | 'status' | 'updatedAt' | 'priority' | 'versionId' | 'version' | 'ownerUser' | 'projectId' | 'workspaceId'>;
+type EditableWorkItem = Pick<WorkItem, 'id' | 'kind' | 'members' | 'status' | 'updatedAt' | 'createdAt' | 'creatorName' | 'priority' | 'versionId' | 'version' | 'ownerUser' | 'projectId' | 'workspaceId'>;
 
 interface Props {
   workItem: EditableWorkItem;
@@ -150,6 +151,7 @@ export function WorkItemMetaPanel({ workItem, onSaved }: Props) {
             <div className="flex items-center justify-between gap-3"><dt className="text-muted-foreground">发布版本</dt><dd>{workItem.version?.name ?? '未挂版本'}</dd></div>
           </dl>
         )}
+        <WorkItemAuditInfo item={workItem} />
       </CardContent>
     </Card>
   );

@@ -36,6 +36,7 @@ flowchart TD
 | 验证者 | — | — | ✓ | `WorkItemMember(role=VERIFIER)`，可选单选 |
 | 参与人 | ✓ | ✓ | ✓ | `WorkItemMember(role=PARTICIPANT)`，多选 |
 | 项目标签 | ✓ | ✓ | ✓ | 项目内 `WorkItemLabel` 关联 |
+| 创建者、创建时间、更新时间 | ✓ | ✓ | ✓ | 只读，`creatorName`、`createdAt`、`updatedAt` |
 | 评论、普通附件 | ✓ | ✓ | ✓ | `WorkItemComment`、`WorkItemAttachment`，目标共享能力 |
 | 工作流、执行计划 | ✓ | ✓ | ✓ | 统一由 `WorkflowService.createWorkflowRun` 启动并绑定执行计划；缺陷跳过前置阶段 |
 | 需求专属内容、需求变更 | ✓ | — | — | 验收标准、功能模块、风险影响、产品需求文档及 `RequirementChange` |
@@ -62,6 +63,8 @@ flowchart TD
 
 - `ownerUserId` 表示工作项负责人。负责人和参与人均需通过组织归属校验。
 - 参与人通过 `participantUserIds` 写入，响应使用 `members` 中的 `PARTICIPANT` 角色。创建省略时无参与人，更新省略时保留成员，传空数组时清空参与人，变更参与人不得影响其他成员角色。
+- 创建者由服务端在创建时记录，不可编辑。通用创建写入 `createdByUserId`，需求专属创建和原型导入同时写入 `createdByName`，缺陷专属创建和审查转化写入 `reportedByUserId`。`creatorName` 由 `work-item-creator.service.ts` 统一解析，依次取 `createdByName`、`createdByUserId` 对应用户和 `reportedByUserId` 对应用户，均缺失时为 `null`。通用详情、创建、更新，缺陷详情、编辑、状态切换及缺陷导出返回该字段。
+- `updatedAt` 随工作项字段、状态、成员和标签的保存刷新，评论和普通附件的增删不刷新。
 - `labelIds` 使用项目标签 ID。更新时省略保留，空数组清空，标签跨版本保留且需要校验同一项目。
 - 可清空的单值字段，例如负责人和发布版本，通过 `null` 表达清空。各入口遵循统一 DTO、权限和兼容规则。
 - 工作项更新沿用服务端 `updatedAt` 乐观并发控制。多字段修改和关联写入保持事务一致性，变更通知走统一工作项通知服务。
@@ -103,6 +106,7 @@ flowchart TD
 - `BugDetailPage` 仍有独立的公共字段表单及保存路径。`/bugs` 的部分公共字段校验和写入也存在独立实现。保留缺陷专属流程的同时，逐步收敛到统一公共属性组件和领域服务。
 - 评论和普通附件目前主要通过缺陷专属 API 和页面使用，数据归属已经定义在工作项上。后续建成工作项公共能力时需同步补齐需求、问题及相应详情和权限。
 - 列表「导出全部」目前只在缺陷列表提供。后续接入需求、问题和版本工作台时，应复用各自列表的筛选与排序，并沿用 Web 的 `ListExportButton` 和 `list-export`。该能力仅供网页下载，本地工具不提供导出。
+- 云效导入的缺陷以执行导入的人作为创建者、导入时间作为创建时间，尚未保存云效原始创建信息。工作项列表接口不返回 `creatorName`，本地工具 `flowx_list_version_work_items` 只提供原始创建者字段和时间，`flowx_create_work_item`、`flowx_update_work_item` 的响应透传 `creatorName`。
 - 升级前已在执行的 `BUG_FIX` 工作流按原逻辑结束；这类没有执行计划的工作流在返工或回退到执行阶段时补建执行计划。
 - `WorkItemDetailPage` 只在存在已确认且未绑定的执行计划时显示「启动工作流」，缺陷通常从缺陷详情发起。
 - 本地工作项工具通过 `flowx_list_organization_members` 发现组织成员，复用 `flowx_create_work_item` 和 `flowx_update_work_item` 写入验证者。负责人清空等契约仍有差异，见 [端侧已知差异及迁移方向](../../../packages/flowx-local/docs/tool-design.md#已知差异及迁移方向)。

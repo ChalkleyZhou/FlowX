@@ -34,6 +34,8 @@ describe('缺陷导出', () => {
     expect(ids).toContain('displayCode');
     expect(ids).toContain('title');
     expect(ids).toContain('verifier');
+    expect(ids).toContain('updatedAt');
+    expect(defaultListExportFieldIds(fields, new Set(['updatedAt']))).not.toContain('updatedAt');
     expect(ids).not.toContain('description');
     expect(ids).not.toContain('workspace');
     expect(ids).not.toContain('participants');

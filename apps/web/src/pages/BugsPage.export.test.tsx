@@ -63,6 +63,7 @@ it('默认勾选当前显示列，并按已生效的筛选和排序导出', asyn
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain('41');
   expect(field('标题').checked).toBe(true);
   expect(field('工作区').checked).toBe(false);
+  expect(field('更新时间').checked).toBe(true);
   expect(field('创建者').checked).toBe(false);
   await click(field('创建者'));
   await click(button('开始导出'));
@@ -78,6 +79,18 @@ it('默认勾选当前显示列，并按已生效的筛选和排序导出', asyn
   expect(headers).not.toContain('工作区');
   expect(toast.success).toHaveBeenCalledWith('已导出 1 条缺陷');
   expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it('列表展示更新时间并支持按更新时间排序', async () => {
+  vi.mocked(api.getBugs).mockResolvedValue({ items: [{ id: 'bug-1', title: '登录失败', description: '描述', status: 'OPEN', priority: 'HIGH', createdAt: new Date(2026, 11, 28, 9, 0).toISOString(), updatedAt: new Date(2026, 11, 30, 16, 5).toISOString() }], total: 1, page: 1, pageSize: 20, totalPages: 1 });
+  await render('/bugs?projectId=p1');
+  expect(vi.mocked(api.getBugs).mock.calls[0][0]).toMatchObject({ sortBy: 'createdAt', sortOrder: 'desc' });
+  const headers = Array.from(container.querySelectorAll('th')).map(node => node.textContent?.trim());
+  const index = headers.indexOf('更新时间');
+  expect(headers[index - 1]).toBe('创建时间');
+  expect(container.querySelectorAll('tbody td')[index].textContent).toBe('2026/12/30 16:05');
+  await click(container.querySelector<HTMLButtonElement>('button[aria-label="按更新时间排序"]')!);
+  expect(vi.mocked(api.getBugs).mock.lastCall?.[0]).toMatchObject({ sortBy: 'updatedAt' });
 });
 
 it('支持全选和恢复默认，未选字段时不能导出', async () => {

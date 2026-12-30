@@ -1,3 +1,4 @@
+import { loadWorkItemCreatorNames, resolveWorkItemCreatorName } from '../work-items/work-item-creator.service';
 import { prepareWorkItemMembers, replaceWorkItemMembers, verifierInclude } from '../work-items/work-item-members.service';
 import { assertProjectLabelIds, labelFilterWhere, labelIdsInput, replaceWorkItemLabels, withProjectLabels, workItemLabelsInclude } from '../projects/project-labels.service';
 import { filterValue, parseFilterValues, parsePagination, pageResult, type PaginationQuery } from '../common/pagination';
@@ -590,26 +591,19 @@ export class ReviewArtifactsService {
       select: {
         id: true, displayCode: true, title: true, description: true, status: true, severity: true, priority: true,
         branchName: true, expectedBehavior: true, actualBehavior: true, reproductionSteps: true, resolution: true,
-        remark: true, sourceUrl: true, createdAt: true, updatedAt: true, createdByUserId: true, createdByName: true,
-        labels: workItemLabelsInclude, project: named, workspace: named, version: named, ownerUser: user, reportedByUser: user,
+        remark: true, sourceUrl: true, createdAt: true, updatedAt: true, createdByUserId: true, createdByName: true, reportedByUserId: true,
+        labels: workItemLabelsInclude, project: named, workspace: named, version: named, ownerUser: user,
         members: { select: { role: true, user }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
         sourceWorkflowRun: workflow, fixWorkflowRun: workflow,
       },
     });
     if (rows.length > MAX_BUG_EXPORT_ROWS) throw limitError();
 
-    // createdByUserId 没有关联关系，批量补齐创建者名称。
-    const creatorIds = Array.from(new Set(rows.flatMap(row => row.createdByUserId && !row.createdByName?.trim() ? [row.createdByUserId] : [])));
-    const creatorNames = new Map<string, string | null>();
-    for (let offset = 0; offset < creatorIds.length; offset += 500) {
-      const creators = await this.prisma.user.findMany({ where: { id: { in: creatorIds.slice(offset, offset + 500) } }, ...user });
-      for (const creator of creators) creatorNames.set(creator.id, creator.displayName);
-    }
-
-    const items = rows.map(({ createdByUserId, createdByName, reportedByUser, sourceWorkflowRun, ...row }) => ({
+    const creatorName = await loadWorkItemCreatorNames(this.prisma, rows);
+    const items = rows.map(({ createdByUserId, createdByName, reportedByUserId, sourceWorkflowRun, ...row }) => ({
       ...withProjectLabels(row),
       workflowRun: sourceWorkflowRun,
-      creatorName: createdByName?.trim() || (createdByUserId ? creatorNames.get(createdByUserId) : null) || reportedByUser?.displayName || null,
+      creatorName: creatorName({ createdByUserId, createdByName, reportedByUserId }),
     }));
     return { items, total: items.length };
   }
@@ -622,10 +616,10 @@ export class ReviewArtifactsService {
     return items.map(item => ({ ...withProjectLabels(item), workflowRun: item.sourceWorkflowRun, workflowRunId: item.sourceWorkflowRunId, workItemId: item.id }));
   }
 
-  async getBug(id: string, db: Pick<Prisma.TransactionClient, 'workItem'> = this.prisma) {
+  async getBug(id: string, db: Pick<Prisma.TransactionClient, 'workItem' | 'user'> = this.prisma) {
     const bug = await db.workItem.findFirst({ where: { id, kind: 'BUG' }, include: { labels: workItemLabelsInclude, workspace: true, project: { include: { workspace: { include: { organization: true } } } }, version: { select: { id: true, name: true } }, ownerUser: { select: { id: true, displayName: true, avatarUrl: true } }, members: { include: { user: { select: { id: true, displayName: true } } }, orderBy: { createdAt: 'asc' } }, sourceWorkflowRun: true, fixWorkflowRun: true, fixWorkItem: true, reviewFinding: true, executionPlans: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], include: { items: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] } } } } });
     if (!bug) throw new NotFoundException('Bug not found.');
-    return { ...withProjectLabels(bug), workflowRun: bug.sourceWorkflowRun, workflowRunId: bug.sourceWorkflowRunId, workItemId: bug.id };
+    return { ...withProjectLabels(bug), creatorName: await resolveWorkItemCreatorName(db, bug), workflowRun: bug.sourceWorkflowRun, workflowRunId: bug.sourceWorkflowRunId, workItemId: bug.id };
   }
 
   async updateBug(id: string, dto: UpdateBugDto, actor?: { id?: string; displayName?: string }) {
@@ -683,7 +677,8 @@ export class ReviewArtifactsService {
     if (notificationChanges.ownerChanged || notificationChanges.statusChanged || participantChange) {
       this.workItemChangeNotificationService?.schedule(bug, updated, notificationChanges, actor?.displayName, participantChange);
     }
-    return { ...withProjectLabels(updated), workflowRun: updated.sourceWorkflowRun, workflowRunId: updated.sourceWorkflowRunId, workItemId: updated.id };
+    // 创建者不可修改，沿用更新前解析的名称。
+    return { ...withProjectLabels(updated), creatorName: bug.creatorName, workflowRun: updated.sourceWorkflowRun, workflowRunId: updated.sourceWorkflowRunId, workItemId: updated.id };
   }
 
   async updateBugStatus(id: string, dto: { status: string; updatedAt?: string }, actor?: { id?: string; displayName?: string }) {
