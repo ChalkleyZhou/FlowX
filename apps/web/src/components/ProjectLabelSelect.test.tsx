@@ -11,7 +11,7 @@ vi.mock('../api', () => ({ api: { listProjectLabels: vi.fn() } }));
 const selected: ProjectLabelSummary = { id: 'old', name: '已有标签', color: 'RED' };
 describe('项目标签多选', () => {
  let root: Root; let container: HTMLDivElement;
- beforeEach(() => { (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true; container = document.createElement('div');document.body.append(container);root=createRoot(container);vi.mocked(api.listProjectLabels).mockResolvedValue({items:[{id:'new',projectId:'p1',name:'新标签',color:'BLUE',updatedAt:'',workItemCount:0}],total:21,page:1,pageSize:20,totalPages:2}); });
+ beforeEach(() => { (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true; container = document.createElement('div');document.body.append(container);root=createRoot(container);vi.mocked(api.listProjectLabels).mockImplementation(async (_projectId, query) => { const page = query?.page ?? 1; return { items: [{ id: page === 1 ? 'new' : 'later', projectId: 'p1', name: page === 1 ? '新标签' : '后续标签', color: 'BLUE', updatedAt: '', workItemCount: 0 }], total: 21, page, pageSize: 20, totalPages: 2 }; }); });
  afterEach(() => { act(()=>root.unmount()); container.remove(); vi.clearAllMocks(); });
  const settle = async () => { await act(async()=> { await new Promise(resolve=>setTimeout(resolve,10)); }); };
  function Demo({projectId='p1'}:{projectId?:string}) { const [value,setValue]=useState([selected]);return <><ProjectLabelSelect projectId={projectId} value={value} onChange={setValue}/><output>{value.map(x=>x.id).join(',')}</output></>; }
@@ -21,7 +21,15 @@ describe('项目标签多选', () => {
   act(()=>container.querySelector<HTMLButtonElement>('[role="checkbox"]')!.click());
   expect(container.querySelector('output')?.textContent).toBe('old,new');expect(container.querySelector('[role="checkbox"]')).not.toBeNull();
   const link=container.querySelector<HTMLAnchorElement>('a');expect(link?.target).toBe('_blank');expect(link?.href).toContain('tab=labels');
-  act(()=>Array.from(container.querySelectorAll('button')).find(x=>x.textContent==='下一页')!.click());await settle();expect(container.querySelector('output')?.textContent).toBe('old,new');
+  expect(container.textContent).not.toContain('上一页');
+  expect(container.textContent).not.toContain('下一页');
+  const list = container.querySelector('[aria-label="可选标签"]')!;
+  act(() => { list.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 40 })); });
+  await settle();
+  expect(api.listProjectLabels).toHaveBeenLastCalledWith('p1', { page: 2, pageSize: 20, q: undefined });
+  expect(container.textContent).toContain('新标签');
+  expect(container.textContent).toContain('后续标签');
+  expect(container.querySelector('output')?.textContent).toBe('old,new');
  });
  it('失败展示重试并保留已选，刷新不静默清空',async()=>{
   vi.mocked(api.listProjectLabels).mockRejectedValue(new Error('没有权限'));
