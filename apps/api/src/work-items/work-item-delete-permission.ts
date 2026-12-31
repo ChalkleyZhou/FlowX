@@ -30,6 +30,12 @@ export async function assertCanDeleteWorkItem(db: MembershipReader, item: Creato
   if (!canDelete(item)) throw new ForbiddenException('只有创建者或组织管理员可以删除工作项。');
 }
 
+/** 评论沿用同一判定，创建者只取评论作者。 */
+export async function assertCanDeleteWorkItemComment(db: MembershipReader, comment: { createdByUserId: string | null }, organizationId: string, actor?: WorkItemDeleteActor) {
+  const canDelete = await loadWorkItemDeletePermission(db, organizationId, actor);
+  if (!canDelete({ createdByUserId: comment.createdByUserId })) throw new ForbiddenException('只有评论作者或组织管理员可以删除评论。');
+}
+
 /** 为接口响应补充 canDelete，组织归属与删除校验一致，取项目所在工作区。 */
 export async function withWorkItemDeletePermission<T extends CreatorIds & { projectId: string }>(
   db: MembershipReader & Pick<Prisma.TransactionClient, 'project'>,

@@ -741,6 +741,8 @@ export interface WorkItemComment {
   updatedAt: string;
   createdByUser?: { id: string; displayName: string; avatarUrl?: string | null } | null;
   attachments?: WorkItemAttachment[];
+  /** 当前用户是否有删除权限，仅评论作者和组织管理员为 true。 */
+  canDelete?: boolean;
 }
 
 export interface Bug {

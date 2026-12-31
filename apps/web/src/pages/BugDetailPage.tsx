@@ -83,6 +83,7 @@ export function BugDetailPage() {
   const [attachments, setAttachments] = useState<WorkItemAttachment[]>([]);
   const [commentDraft, setCommentDraft] = useState('');
   const [commentSubmitting, setCommentSubmitting] = useState(false);
+  const [deletingCommentIds, setDeletingCommentIds] = useState<string[]>([]);
   const [attachmentUploading, setAttachmentUploading] = useState(false);
   const [navigation, setNavigation] = useState<{
     previous: { bug: Bug; page: number } | null;
@@ -156,6 +157,29 @@ export function BugDetailPage() {
       toast.error(error instanceof Error ? error.message : '添加评论失败');
     } finally {
       setCommentSubmitting(false);
+    }
+  }
+
+  async function deleteComment(comment: WorkItemComment) {
+    if (!bugId || !comment.canDelete || deletingCommentIds.includes(comment.id)) return;
+    const chars = Array.from(comment.content);
+    const preview = chars.length > 60 ? `${chars.slice(0, 60).join('')}…` : comment.content;
+    const confirmed = await confirm({
+      title: '删除评论',
+      description: <span className="[overflow-wrap:anywhere]">确认删除{comment.createdByUser?.displayName ?? comment.createdByName}的评论「{preview}」吗？删除后这条评论不再显示，也无法在页面上恢复。</span>,
+      confirmLabel: '删除评论',
+      destructive: true,
+    });
+    if (!confirmed) return;
+    setDeletingCommentIds(current => [...current, comment.id]);
+    try {
+      await api.deleteBugComment(bugId, comment.id);
+      setComments(current => current.filter(item => item.id !== comment.id));
+      toast.success('评论已删除');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '删除评论失败');
+    } finally {
+      setDeletingCommentIds(current => current.filter(id => id !== comment.id));
     }
   }
 
@@ -768,14 +792,24 @@ export function BugDetailPage() {
         {bug ? <Card>
           <CardHeader className="pb-4"><SectionHeader eyebrow="Collaboration" title="评论与附件" description="记录处理进展，并集中管理缺陷相关文件。" /></CardHeader>
           <CardContent className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.75fr)]">
-            <div className="space-y-5">
+            <div className="min-w-0 space-y-5">
                 <div className="space-y-3">
-                  {comments.length === 0 ? <p className="text-sm text-muted-foreground">还没有评论。</p> : comments.map(comment => (
-                    <div key={comment.id} className="rounded-md border border-border bg-muted/30 p-3">
-                      <div className="mb-1 flex items-center justify-between gap-2 text-xs text-muted-foreground"><span className="font-medium text-foreground">{comment.createdByUser?.displayName ?? comment.createdByName}</span><span>{new Date(comment.createdAt).toLocaleString()}</span></div>
-                      <p className="whitespace-pre-wrap text-sm leading-6">{comment.content}</p>
-                    </div>
-                  ))}
+                  {comments.length === 0 ? <p className="text-sm text-muted-foreground">还没有评论。</p> : comments.map(comment => {
+                    const author = comment.createdByUser?.displayName ?? comment.createdByName;
+                    const deleting = deletingCommentIds.includes(comment.id);
+                    return (
+                      <div key={comment.id} className="rounded-md border border-border bg-muted/30 p-3">
+                        <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 text-xs text-muted-foreground">
+                          <span className="min-w-0 break-words font-medium text-foreground">{author}</span>
+                          <div className="ml-auto flex items-center gap-1">
+                            <span>{new Date(comment.createdAt).toLocaleString()}</span>
+                            {comment.canDelete ? <UiButton type="button" variant="ghost" size="sm" className="-my-2 -mr-2 px-2 text-xs" aria-label={`删除${author}的评论`} disabled={deleting} onClick={() => void deleteComment(comment)}>{deleting ? '删除中...' : '删除'}</UiButton> : null}
+                          </div>
+                        </div>
+                        <p className="whitespace-pre-wrap break-words text-sm leading-6">{comment.content}</p>
+                      </div>
+                    );
+                  })}
                 </div>
                 <form className="space-y-2" onSubmit={(event) => void submitComment(event)}>
                   <Textarea value={commentDraft} onChange={event => setCommentDraft(event.target.value)} rows={3} placeholder="补充处理进展或验证结果" />

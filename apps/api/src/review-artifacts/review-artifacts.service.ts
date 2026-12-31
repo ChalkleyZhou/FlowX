@@ -1,4 +1,4 @@
-import { withWorkItemDeletePermission, type WorkItemDeleteActor } from '../work-items/work-item-delete-permission';
+import { assertCanDeleteWorkItemComment, loadWorkItemDeletePermission, withWorkItemDeletePermission, type WorkItemDeleteActor } from '../work-items/work-item-delete-permission';
 import { loadWorkItemCreatorNames, resolveWorkItemCreatorName } from '../work-items/work-item-creator.service';
 import { prepareWorkItemMembers, replaceWorkItemMembers, verifierInclude } from '../work-items/work-item-members.service';
 import { assertProjectLabelIds, labelFilterWhere, labelIdsInput, replaceWorkItemLabels, withProjectLabels, workItemLabelsInclude } from '../projects/project-labels.service';
@@ -706,39 +706,59 @@ export class ReviewArtifactsService {
     return after;
   }
 
-  async getBugComments(id: string) {
-    await this.getBug(id);
-    return this.prisma.workItemComment.findMany({
+  private async withCommentDeletePermission<T extends { createdByUserId: string | null }>(comments: T[], organizationId: string, auth?: WorkItemDeleteActor) {
+    if (!comments.length) return [];
+    const canDelete = await loadWorkItemDeletePermission(this.prisma, organizationId, auth);
+    return comments.map(comment => ({ ...comment, canDelete: canDelete({ createdByUserId: comment.createdByUserId }) }));
+  }
+
+  private async getBugComment(id: string, commentId: string) {
+    const comment = await this.prisma.workItemComment.findFirst({
+      where: { id: commentId, workItemId: id, deletedAt: null, workItem: { kind: 'BUG' } },
+      include: { workItem: { select: { project: { select: { workspace: { select: { organizationId: true } } } } } } },
+    });
+    if (!comment) throw new NotFoundException('评论不存在。');
+    return { ...comment, organizationId: comment.workItem.project.workspace.organizationId };
+  }
+
+  async getBugComments(id: string, auth?: WorkItemDeleteActor) {
+    const bug = await this.getBug(id);
+    const comments = await this.prisma.workItemComment.findMany({
       where: { workItemId: id, deletedAt: null },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       include: { createdByUser: { select: { id: true, displayName: true, avatarUrl: true } }, attachments: true },
     });
+    return this.withCommentDeletePermission(comments, bug.project.workspace.organizationId, auth);
   }
 
-  async createBugComment(id: string, dto: { content: string }, userId: string | null, displayName: string) {
-    await this.getBug(id);
+  async createBugComment(id: string, dto: { content: string }, auth?: WorkItemDeleteActor & { user?: { displayName?: string } | null }) {
+    const bug = await this.getBug(id);
     const content = dto.content.trim();
     if (!content) throw new BadRequestException('评论内容不能为空。');
-    return this.prisma.workItemComment.create({
-      data: { workItemId: id, content, createdByUserId: userId, createdByName: displayName.trim() || '未记录' },
+    const comment = await this.prisma.workItemComment.create({
+      data: { workItemId: id, content, createdByUserId: auth?.user?.id ?? null, createdByName: auth?.user?.displayName?.trim() || '未记录' },
       include: { createdByUser: { select: { id: true, displayName: true, avatarUrl: true } }, attachments: true },
     });
+    const [result] = await this.withCommentDeletePermission([comment], bug.project.workspace.organizationId, auth);
+    return result;
   }
 
-  async updateBugComment(id: string, commentId: string, dto: { content: string }, userId: string | null) {
-    const comment = await this.prisma.workItemComment.findFirst({ where: { id: commentId, workItemId: id, deletedAt: null } });
-    if (!comment) throw new NotFoundException('评论不存在。');
+  async updateBugComment(id: string, commentId: string, dto: { content: string }, auth?: WorkItemDeleteActor) {
+    const comment = await this.getBugComment(id, commentId);
+    const userId = auth?.user?.id;
     if (!userId || comment.createdByUserId !== userId) throw new ForbiddenException('只有评论作者可以修改评论。');
     const content = dto.content.trim();
     if (!content) throw new BadRequestException('评论内容不能为空。');
-    return this.prisma.workItemComment.update({ where: { id: commentId }, data: { content }, include: { createdByUser: { select: { id: true, displayName: true, avatarUrl: true } }, attachments: true } });
+    const updated = await this.prisma.workItemComment.update({ where: { id: commentId }, data: { content }, include: { createdByUser: { select: { id: true, displayName: true, avatarUrl: true } }, attachments: true } });
+    const [result] = await this.withCommentDeletePermission([updated], comment.organizationId, auth);
+    return result;
   }
 
-  async deleteBugComment(id: string, commentId: string, userId: string | null) {
-    const comment = await this.prisma.workItemComment.findFirst({ where: { id: commentId, workItemId: id, deletedAt: null } });
-    if (!comment) throw new NotFoundException('评论不存在。');
-    if (!userId || comment.createdByUserId !== userId) throw new ForbiddenException('只有评论作者可以删除评论。');
-    await this.prisma.workItemComment.update({ where: { id: commentId }, data: { deletedAt: new Date() } });
+  async deleteBugComment(id: string, commentId: string, auth?: WorkItemDeleteActor) {
+    const comment = await this.getBugComment(id, commentId);
+    await assertCanDeleteWorkItemComment(this.prisma, comment, comment.organizationId, auth);
+    const { count } = await this.prisma.workItemComment.updateMany({ where: { id: commentId, deletedAt: null }, data: { deletedAt: new Date() } });
+    if (count !== 1) throw new NotFoundException('评论不存在。');
     return { ok: true };
   }
 

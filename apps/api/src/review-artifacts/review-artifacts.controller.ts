@@ -141,23 +141,23 @@ export class ReviewArtifactsController {
   }
 
   @Get('bugs/:id/comments')
-  getBugComments(@Param('id') id: string) {
-    return this.reviewArtifactsService.getBugComments(id);
+  getBugComments(@Param('id') id: string, @Req() request?: BugRequest) {
+    return this.reviewArtifactsService.getBugComments(id, request?.authSession);
   }
 
   @Post('bugs/:id/comments')
-  createBugComment(@Param('id') id: string, @Body() dto: CreateWorkItemCommentDto, @Req() request: { user?: { id?: string; displayName?: string } }) {
-    return this.reviewArtifactsService.createBugComment(id, dto, request.user?.id ?? null, request.user?.displayName ?? '未记录');
+  createBugComment(@Param('id') id: string, @Body() dto: CreateWorkItemCommentDto, @Req() request: BugRequest) {
+    return this.reviewArtifactsService.createBugComment(id, dto, request.authSession);
   }
 
   @Patch('bugs/:id/comments/:commentId')
-  updateBugComment(@Param('id') id: string, @Param('commentId') commentId: string, @Body() dto: UpdateWorkItemCommentDto, @Req() request: { user?: { id?: string } }) {
-    return this.reviewArtifactsService.updateBugComment(id, commentId, dto, request.user?.id ?? null);
+  updateBugComment(@Param('id') id: string, @Param('commentId') commentId: string, @Body() dto: UpdateWorkItemCommentDto, @Req() request: BugRequest) {
+    return this.reviewArtifactsService.updateBugComment(id, commentId, dto, request.authSession);
   }
 
   @Delete('bugs/:id/comments/:commentId')
-  deleteBugComment(@Param('id') id: string, @Param('commentId') commentId: string, @Req() request: { user?: { id?: string } }) {
-    return this.reviewArtifactsService.deleteBugComment(id, commentId, request.user?.id ?? null);
+  deleteBugComment(@Param('id') id: string, @Param('commentId') commentId: string, @Req() request: BugRequest) {
+    return this.reviewArtifactsService.deleteBugComment(id, commentId, request.authSession);
   }
 
   @Get('bugs/:id/attachments')
