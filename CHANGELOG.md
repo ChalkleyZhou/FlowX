@@ -6,7 +6,6 @@
 
 ### 新增（2026-12-31）
 
-- `flowx-local setup` 支持 Antigravity。默认安装会把 FlowX Skill 写到 `~/.gemini/config/skills/`，并把 MCP 合并进 `~/.gemini/config/mcp_config.json`。已安装用户可执行 `flowx-local setup antigravity`。网页「本地启动」继续支持 Cursor、Codex 和 WorkBuddy。
 - 缺陷详情支持删除评论，仅评论作者和组织管理员（主管理员、子管理员）可用。删除前需要确认，没有记录作者账号的评论只能由管理员删除。评论接口新增 `canDelete`，无权删除时网页隐藏入口，直接调用返回 403。
 
 ### 修复（2026-12-31）
@@ -117,6 +116,12 @@
 - 版本工作项及统一需求/问题列表默认按创建时间倒序，编辑描述、标签或状态不再改变列表位置；版本游标同步按创建时间分页并兼容旧游标。
 - 设计项目永久删除能力：仅组织主管理员可删除，执行中项目拒绝删除，并明确事务清理、Web 确认和测试范围。
 - 新增项目永久删除：仅组织主管理员可在项目列表或项目设置中确认删除；执行中的工作流或本地任务会阻止删除。
+
+## [0.9.2] - 2026-12-31
+
+### 变更
+
+- 发布 `@flowx-ai/local@0.9.2`，安装脚本改为安装该版本。`flowx-local setup` 和 `update` 支持 Antigravity：Skill 写到 `~/.gemini/config/skills/`，MCP 合并进 `~/.gemini/config/mcp_config.json`。已安装用户执行 `flowx-local update` 或 `flowx-local setup antigravity` 后，重新加载 IDE 的 FlowX MCP。`@flowx-ai/protocol` 仍为 `0.8.0`。
 
 ## [0.9.0] - 2026-11-23
 

@@ -22,7 +22,7 @@ flowx-local login
 
 ## 自动更新
 
-`@flowx-ai/local@0.9.1` 已包含以下自动更新能力；已有 `0.7.2` 用户请先执行一次 `flowx-local update` 或重新运行站点安装脚本，再重新加载 IDE 的 FlowX MCP。
+`@flowx-ai/local@0.9.2` 已包含以下自动更新能力；已有 `0.7.2` 用户请先执行一次 `flowx-local update` 或重新运行站点安装脚本，再重新加载 IDE 的 FlowX MCP。
 
 默认在 CLI 启动、IDE 连接 FlowX MCP、调用 MCP 工具或网页请求本地服务时触发后台检查。五分钟内复用结果，空闲时不轮询；检查、下载和安装不阻塞本次操作。只自动安装 npm 官方源 `latest` 指向的稳定版本，新版校验失败或网络不可用时继续使用现有版本。
 
