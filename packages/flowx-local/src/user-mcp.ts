@@ -5,7 +5,7 @@ import { parse, stringify } from 'smol-toml';
 
 const STRIP_ENV_KEYS = new Set(['FLOWX_API_TOKEN', 'FLOWX_API_BASE_URL']);
 
-export type UserMcpTarget = 'cursor' | 'codex' | 'od' | 'workbuddy';
+export type UserMcpTarget = 'cursor' | 'codex' | 'od' | 'workbuddy' | 'antigravity';
 
 export type UpsertUserMcpInput = {
   homeDir: string;
@@ -32,7 +32,9 @@ export function upsertUserMcp(input: UpsertUserMcpInput): UpsertUserMcpResult {
   for (const target of input.targets) {
     const path = target === 'cursor' || target === 'workbuddy'
       ? upsertJsonMcp(join(input.homeDir, `.${target}`, 'mcp.json'), input.flowxBin, nodeExecPath, input.skipUnchanged)
-      : target === 'codex' ? upsertCodexMcp(input.homeDir, input.flowxBin, nodeExecPath, input.skipUnchanged) : undefined;
+      : target === 'antigravity'
+        ? upsertJsonMcp(join(input.homeDir, '.gemini', 'config', 'mcp_config.json'), input.flowxBin, nodeExecPath, input.skipUnchanged)
+        : target === 'codex' ? upsertCodexMcp(input.homeDir, input.flowxBin, nodeExecPath, input.skipUnchanged) : undefined;
     if (path) written.push(path);
   }
   return { written };
@@ -59,6 +61,10 @@ function upsertJsonMcp(mcpPath: string, flowxBin: string, nodeExecPath: string, 
 
 function parseJsonMcp(mcpPath: string): Record<string, unknown> {
   const raw = readFileSync(mcpPath, 'utf8');
+  // Antigravity 可能留下空的 mcp_config.json，按尚未配置处理。
+  if (!raw.trim()) {
+    return {};
+  }
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);

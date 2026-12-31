@@ -47,6 +47,43 @@ describe('flowx-local update helpers', () => {
     expect(existsSync(resolveSkillInstallPaths('codex', homeDir, 'flowx-local-test')[0])).toBe(false);
   });
 
+  it('刷新 Antigravity 原版 Skill 与 mcp_config.json，保留其他服务', () => {
+    const homeDir = mkdtempSync(join(tmpdir(), 'flowx-refresh-agy-'));
+    refreshHomes.push(homeDir);
+    const previousPackageDir = join(homeDir, 'previous');
+    const nextPackageDir = join(homeDir, 'next');
+    const skill = resolveSkillInstallPaths('antigravity', homeDir, 'flowx-continue')[0];
+    for (const name of ['flowx-continue']) {
+      const previous = join(previousPackageDir, 'templates', name, 'SKILL.md');
+      const next = join(nextPackageDir, 'templates', name, 'SKILL.md');
+      mkdirSync(dirname(previous), { recursive: true });
+      mkdirSync(dirname(next), { recursive: true });
+      writeFileSync(previous, 'old');
+      writeFileSync(next, 'new');
+    }
+    mkdirSync(dirname(skill), { recursive: true });
+    writeFileSync(skill, 'old');
+    mkdirSync(join(homeDir, '.gemini', 'config'), { recursive: true });
+    writeFileSync(
+      join(homeDir, '.gemini', 'config', 'mcp_config.json'),
+      JSON.stringify({ mcpServers: { flowx: { command: 'old', args: ['mcp'] }, other: { command: 'keep' } } }),
+    );
+    refreshUpdatedIntegrations({
+      homeDir,
+      previousPackageDir,
+      nextPackageDir,
+      flowxBin: '/stable/dist/index.js',
+    });
+    expect(readFileSync(skill, 'utf8')).toBe('new');
+    const config = JSON.parse(readFileSync(join(homeDir, '.gemini', 'config', 'mcp_config.json'), 'utf8')) as {
+      mcpServers: { flowx: { command: string; args: string[] }; other: { command: string } };
+    };
+    expect(config.mcpServers.flowx.command).toBe(process.execPath);
+    expect(config.mcpServers.flowx.args).toEqual(['/stable/dist/index.js', 'mcp']);
+    expect(config.mcpServers.other).toEqual({ command: 'keep' });
+    expect(existsSync(join(homeDir, '.antigravity', 'mcp.json'))).toBe(false);
+  });
+
   it('MCP 已指向稳定入口时不重写配置，避免触发 IDE 无谓重载', () => {
     const homeDir = mkdtempSync(join(tmpdir(), 'flowx-refresh-'));
     refreshHomes.push(homeDir);
@@ -79,7 +116,16 @@ describe('flowx-local update helpers', () => {
   it('auto-picks all default targets when none exist', () => {
     const homeDir = join(tmpdir(), `flowx-update-${Date.now()}`);
     const picked = pickUpdateTargets(homeDir);
-    expect(picked).toEqual(['cursor', 'codex', 'od', 'workbuddy']);
+    expect(picked).toEqual(['cursor', 'codex', 'od', 'workbuddy', 'antigravity']);
+  });
+
+  it('auto-picks antigravity when only Antigravity skills exist', () => {
+    const homeDir = join(tmpdir(), `flowx-update-${Date.now()}-agy`);
+    const skill = resolveSkillInstallPaths('antigravity', homeDir)[0];
+    ensureFile(skill);
+
+    const picked = pickUpdateTargets(homeDir);
+    expect(picked).toEqual(['antigravity']);
   });
 
   it('respects explicit targetsRaw even if other skills exist', () => {

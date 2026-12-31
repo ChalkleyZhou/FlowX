@@ -1,6 +1,6 @@
 # FlowX 本地 Agent 使用指南
 
-把 FlowX 接到本机 Cursor / Codex / WorkBuddy。Skill 是流程说明，MCP 是工具，安装脚本会一起写入。
+把 FlowX 接到本机 Cursor / Codex / WorkBuddy / Antigravity。Skill 是流程说明，MCP 是工具，安装脚本会一起写入。
 
 ## 安装
 
@@ -18,7 +18,7 @@ irm https://<当前站点>/install.ps1 | iex
 flowx-local login
 ```
 
-不需要预先安装 Node.js。脚本会优先复用已有的 Node.js 20+；没有可用版本时，会把固定版本的 FlowX 私有 runtime 安装到 `~/.flowx/runtime`，再把包和启动器安装到 `~/.flowx`。之后注册后台服务（macOS LaunchAgent / Linux systemd --user / Windows 计划任务），检测到 Cursor / Codex 时询问是否写入继续流程、需求登记、产品构思、Spec & Plan、本地执行、本地冒烟、操作去向这几个 FlowX Skill 和 MCP。WorkBuddy 请再执行 `flowx-local setup workbuddy`。`login` 只粘贴设置页生成的 `fxpat_…`。
+不需要预先安装 Node.js。脚本会优先复用已有的 Node.js 20+；没有可用版本时，会把固定版本的 FlowX 私有 runtime 安装到 `~/.flowx/runtime`，再把包和启动器安装到 `~/.flowx`。之后注册后台服务（macOS LaunchAgent / Linux systemd --user / Windows 计划任务），检测到 Cursor / Codex 时询问是否写入继续流程、需求登记、产品构思、Spec & Plan、本地执行、本地冒烟、操作去向这几个 FlowX Skill 和 MCP。WorkBuddy 请再执行 `flowx-local setup workbuddy`。Antigravity 请再执行 `flowx-local setup antigravity`，会把 Skill 写到 `~/.gemini/config/skills/`，并把 FlowX MCP 合并进 `~/.gemini/config/mcp_config.json`。`login` 只粘贴设置页生成的 `fxpat_…`。
 
 ## 自动更新
 
@@ -48,7 +48,7 @@ flowx-local login
 - **Spec & Plan**：确认当前阶段后生成 `spec-plan.json`、`spec.md` 和 `plan.md`。先用 `flowx_upload_artifact` 分别上传两个 Markdown 文件，再以返回的 Artifact ID 调用 `flowx_submit_spec_plan`；回传后仍在网页人工确认。
 - **多人多端冒烟**：使用 `flowx_create_smoke_run` 创建目标端矩阵，或用 `flowx_list_smoke_tasks` 查看已有轮次。每位开发者按目标端调用 `flowx_claim_smoke_task` 领取未占用用例，上传日志、截图、JUnit 或 coverage 后由原领取人调用 `flowx_submit_smoke_report`。不能代用他人会话回传；同一用例的多人结果会在服务端汇总，原始结果不会相互覆盖。
 
-旧 Skill 名 `flowx-brainstorm-spec` 请执行 `flowx-local update`。无参数的 `flowx-local update` 只刷新本机已有 Skill 的目标；已在用 Cursor / Codex、尚未装 WorkBuddy 的用户，请执行 `flowx-local setup workbuddy` 或 `flowx-local update workbuddy`。更细的设计回传格式见仓库 `docs/opendesign-design-stage.md`。
+旧 Skill 名 `flowx-brainstorm-spec` 请执行 `flowx-local update`。无参数的 `flowx-local update` 只刷新本机已有 Skill 的目标；已在用 Cursor / Codex、尚未装 WorkBuddy 的用户，请执行 `flowx-local setup workbuddy` 或 `flowx-local update workbuddy`。尚未接入 Antigravity 的用户，请执行 `flowx-local setup antigravity`。网页「本地启动」可选 Cursor / Codex / WorkBuddy。更细的设计回传格式见仓库 `docs/opendesign-design-stage.md`。
 
 ## 多人开发的分支交付
 

@@ -33,13 +33,14 @@ afterEach(() => {
 });
 
 describe('flowx-local setup', () => {
-  it('defaults targets to cursor,codex,od,workbuddy', () => {
-    expect(parseSetupTargets()).toEqual(['cursor', 'codex', 'od', 'workbuddy']);
-    expect(parseSetupTargets('')).toEqual(['cursor', 'codex', 'od', 'workbuddy']);
+  it('defaults targets to cursor,codex,od,workbuddy,antigravity', () => {
+    expect(parseSetupTargets()).toEqual(['cursor', 'codex', 'od', 'workbuddy', 'antigravity']);
+    expect(parseSetupTargets('')).toEqual(['cursor', 'codex', 'od', 'workbuddy', 'antigravity']);
   });
 
   it('parses comma-separated targets and rejects unknown ones', () => {
     expect(parseSetupTargets('cursor,workbuddy')).toEqual(['cursor', 'workbuddy']);
+    expect(parseSetupTargets('antigravity')).toEqual(['antigravity']);
     expect(() => parseSetupTargets('vscode')).toThrow(/Unknown setup target/);
   });
 
@@ -61,6 +62,12 @@ describe('flowx-local setup', () => {
     ]);
     expect(resolveSkillInstallPaths('workbuddy', '/tmp/home', 'flowx-intake-requirement')).toEqual([
       '/tmp/home/.workbuddy/skills/flowx-intake-requirement/SKILL.md',
+    ]);
+    expect(resolveSkillInstallPaths('antigravity', '/tmp/home')).toEqual([
+      '/tmp/home/.gemini/config/skills/flowx-product-prd/SKILL.md',
+    ]);
+    expect(resolveSkillInstallPaths('antigravity', '/tmp/home', 'flowx-intake-requirement')).toEqual([
+      '/tmp/home/.gemini/config/skills/flowx-intake-requirement/SKILL.md',
     ]);
     expect(resolveSkillInstallPaths('codex', '/tmp/home', 'flowx-spec-plan')).toEqual([
       '/tmp/home/.agents/skills/flowx-spec-plan/SKILL.md',
@@ -203,6 +210,27 @@ describe('flowx-local setup', () => {
 
     expect(result.written).toContain(getConfigPath({ homeDir: home }));
     expect(result.written).toContain(taskXmlPath);
+  });
+
+  it('writes Antigravity skills and user MCP', async () => {
+    const home = makeHome();
+    await runSetup({
+      homeDir: home,
+      targets: 'antigravity',
+      apiBaseUrl: 'https://flowx.example/api',
+      flowxBin: '/bin/flowx-local',
+      installService: vi.fn(),
+    });
+    const prd = join(home, '.gemini', 'config', 'skills', 'flowx-product-prd', 'SKILL.md');
+    const intake = join(home, '.gemini', 'config', 'skills', 'flowx-intake-requirement', 'SKILL.md');
+    const mcpPath = join(home, '.gemini', 'config', 'mcp_config.json');
+    expect(existsSync(prd)).toBe(true);
+    expect(existsSync(intake)).toBe(true);
+    const mcp = JSON.parse(readFileSync(mcpPath, 'utf8')) as {
+      mcpServers?: { flowx?: { command?: string; env?: Record<string, string> } };
+    };
+    expect(mcp.mcpServers?.flowx?.command).toBe('/bin/flowx-local');
+    expect(mcp.mcpServers?.flowx?.env?.FLOWX_API_TOKEN).toBeUndefined();
   });
 
   it('writes WorkBuddy skills and user MCP', async () => {

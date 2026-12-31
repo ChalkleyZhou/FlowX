@@ -17,7 +17,7 @@ export function refreshUpdatedIntegrations(options: {
   homeDir: string; previousPackageDir: string; nextPackageDir: string; flowxBin: string;
 }): string[] {
   const skipped: string[] = [];
-  for (const target of ['cursor', 'codex', 'od', 'workbuddy'] as const) {
+  for (const target of ['cursor', 'codex', 'od', 'workbuddy', 'antigravity'] as const) {
     for (const skill of SETUP_SKILL_NAMES) {
       for (const path of resolveSkillInstallPaths(target, options.homeDir, skill)) {
         if (!existsSync(path)) continue;
@@ -32,10 +32,12 @@ export function refreshUpdatedIntegrations(options: {
     }
     if (target === 'od') continue;
     const path = target === 'codex' ? join(options.homeDir, '.codex', 'config.toml')
+      : target === 'antigravity' ? join(options.homeDir, '.gemini', 'config', 'mcp_config.json')
       : join(options.homeDir, `.${target}`, 'mcp.json');
     if (!existsSync(path)) continue;
     try {
       const raw = readFileSync(path, 'utf8');
+      if (target !== 'codex' && !raw.trim()) continue;
       const document = target === 'codex' ? parse(raw) : JSON.parse(raw) as Record<string, unknown>;
       const servers = target === 'codex' ? document.mcp_servers : document.mcpServers;
       if (!servers || typeof servers !== 'object' || !('flowx' in servers)) continue;
@@ -55,7 +57,7 @@ export function pickUpdateTargets(
     return parseSetupTargets(targetsRaw);
   }
 
-  const candidates: SetupTarget[] = ['cursor', 'codex', 'od', 'workbuddy'];
+  const candidates: SetupTarget[] = ['cursor', 'codex', 'od', 'workbuddy', 'antigravity'];
   const existing: SetupTarget[] = [];
 
   for (const target of candidates) {

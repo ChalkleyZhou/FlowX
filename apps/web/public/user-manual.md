@@ -32,7 +32,7 @@ FlowX 把研发流程拆成可中断、可确认的阶段，核心目标是：
 
 ## 本地 Agent 与 OpenDesign
 
-本机用 Cursor / Codex / WorkBuddy 或 OpenDesign 时，先安装再 `login`（安装器不要求预先安装 Node.js）：
+本机用 Cursor / Codex / WorkBuddy / Antigravity 或 OpenDesign 时，先安装再 `login`（安装器不要求预先安装 Node.js）：
 
 macOS / Linux：
 
@@ -48,7 +48,7 @@ irm https://<当前站点>/install.ps1 | iex
 flowx-local login
 ```
 
-完整说明见 **[本地 Agent](/local-agent)**。
+Antigravity 安装后请再执行 `flowx-local setup antigravity`。完整说明见 **[本地 Agent](/local-agent)**。
 
 包含自动更新能力的本地包默认在使用时触发后台检查，五分钟内复用结果，本次操作照常执行。新版校验成功后，下次启动 CLI 或重新加载 IDE 的 FlowX MCP 生效；本地服务等当前请求结束后切换。自动更新保留自定义 Skill，可用 `flowx-local status` 查看版本与更新状态，在 `~/.flowx/local.json` 设置 `autoUpdate: false` 关闭检查。当前已发布的 `@flowx-ai/local@0.9.1` 已包含该能力；已有 `0.7.2` 用户请先手动运行一次 `flowx-local update`。
 

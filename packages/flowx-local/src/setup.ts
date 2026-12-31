@@ -9,7 +9,7 @@ import { promptApiBaseUrl as defaultPromptApiBaseUrl } from './login.js';
 import { upsertUserMcp } from './user-mcp.js';
 import { installUserService } from './user-service.js';
 
-export type SetupTarget = 'cursor' | 'codex' | 'od' | 'workbuddy';
+export type SetupTarget = 'cursor' | 'codex' | 'od' | 'workbuddy' | 'antigravity';
 
 export type SetupOptions = {
   homeDir?: string;
@@ -41,7 +41,7 @@ export const SETUP_SKILL_NAMES = [
 ] as const;
 export type SetupSkillName = (typeof SETUP_SKILL_NAMES)[number];
 
-const DEFAULT_TARGETS: SetupTarget[] = ['cursor', 'codex', 'od', 'workbuddy'];
+const DEFAULT_TARGETS: SetupTarget[] = ['cursor', 'codex', 'od', 'workbuddy', 'antigravity'];
 
 export function parseSetupTargets(raw?: string): SetupTarget[] {
   const text = raw?.trim();
@@ -55,11 +55,11 @@ export function parseSetupTargets(raw?: string): SetupTarget[] {
   if (parts.length === 0) {
     return [...DEFAULT_TARGETS];
   }
-  const allowed: SetupTarget[] = ['cursor', 'codex', 'od', 'workbuddy'];
+  const allowed: SetupTarget[] = ['cursor', 'codex', 'od', 'workbuddy', 'antigravity'];
   const targets: SetupTarget[] = [];
   for (const part of parts) {
     if (!allowed.includes(part as SetupTarget)) {
-      throw new Error(`Unknown setup target: ${part}. Use cursor, codex, od, and/or workbuddy.`);
+      throw new Error(`Unknown setup target: ${part}. Use cursor, codex, od, workbuddy, and/or antigravity.`);
     }
     if (!targets.includes(part as SetupTarget)) {
       targets.push(part as SetupTarget);
@@ -88,6 +88,9 @@ export function resolveSkillInstallPaths(
   }
   if (target === 'workbuddy') {
     return [join(homeDir, '.workbuddy', 'skills', skillName, 'SKILL.md')];
+  }
+  if (target === 'antigravity') {
+    return [join(homeDir, '.gemini', 'config', 'skills', skillName, 'SKILL.md')];
   }
   return [join(homeDir, '.agents', 'skills', skillName, 'SKILL.md')];
 }
@@ -171,8 +174,8 @@ export async function runSetup(options: SetupOptions = {}): Promise<SetupResult>
 
   upsertUserMcp({
     homeDir,
-    targets: targets.filter((target): target is 'cursor' | 'codex' | 'workbuddy' =>
-      target === 'cursor' || target === 'codex' || target === 'workbuddy',
+    targets: targets.filter((target): target is 'cursor' | 'codex' | 'workbuddy' | 'antigravity' =>
+      target === 'cursor' || target === 'codex' || target === 'workbuddy' || target === 'antigravity',
     ),
     flowxBin: bin,
   });
